@@ -354,6 +354,52 @@ search; an existing name-search row gets its session and times from a later Meet
 from the smartnotes doc id; backup/restore keeps the new fields and remaps `sessionid`; the upgrade
 step on a site with rows (defaults applied). Mutation-check each guard.
 
+### 3.10 M8 implementation spec (2026-10-21; D6 and D8 as recommended)
+
+M8 makes §3.7 visible. Decisions taken by default, to revisit after real use: D6 extras are hidden
+from students until a teacher shows them; D8 `extraminutes` = 2.
+
+1. **Placement rule** (pure function in `recording_locator`, unit-tested): for a row with a session
+   and a recorded span (`recordingstart` > 0), `main` when the span overlaps the session's scheduled
+   `[eventdate, eventdate + duration]` and lasts at least `extraminutes`, else `extra`. A row
+   without a recorded span (name search, manual) keeps `main`: the rule never demotes data it
+   cannot measure, so sites upgrading with only name-search rows see no change.
+2. **When it runs**: on insert, and when the sync fills `recordingstart`/`sessionid` of an existing
+   row; never on a row with `placementmanual = 1`. An `extra` inserted by the sync is stored with
+   `visible = 0` (D6), using the existing visibility flag and its show/hide action; a row the
+   teacher promotes to `main` becomes visible.
+3. **Teacher override**: Actions menu items "Show as a class recording" (`recordingmakemain`) and
+   "Move to other videos" (`recordingmakeextra`) through a new web service
+   `mod_googlemeet_set_recording_placement` (`classes/external/`, `ajax => true`; cmid and recording
+   id validated as one activity, `require_capability('mod/googlemeet:editrecording')`, guest rejected,
+   sets `placement` and `placementmanual = 1`, triggers the existing `recording_updated` event),
+   wired in `amd/src/recordings_table.js` like the show/hide action, `amd/build` rebuilt.
+4. **List and cards**: the recordings list (both views) shows `main` rows as today; `extra` rows go
+   to a collapsed `<details>` "Other videos of this meeting" (`recordingextras`, help text with the
+   threshold) below the main list, smaller, not paginated with the main rows. Students see only
+   visible extras; when none, the section is absent.
+5. **Recorded span**: a row with a recorded span shows `recordedspan` ("Recorded 10:57–11:08 (11 min)")
+   and, when it ended more than one minute after the session's scheduled end,
+   `recordingrunspastend`. A slim bar (CSS only, `role="img"` with the span text as its label)
+   draws the scheduled span and the recorded span on one axis from
+   `min(session start, recording start)` to `max(session end, recording end)`. Bootstrap 5 classes
+   only (5.2+), plugin-owned class names, colours from theme tokens with fallbacks, no inline style
+   except the computed `left`/`width` percentages.
+6. **Hub**: the recording hub page shows the same span line.
+7. **Setting**: `googlemeet/extraminutes` (admin text, integer 0-60, default 2) with en/pt_br strings.
+8. **Texts**: the §5 keys `recordedspan`, `recordingextras`, `recordingextras_help`,
+   `recordingmakemain`, `recordingmakeextra`, `recordingrunspastend`, plus `extraminutes`,
+   `extraminutes_desc` and the WS/event descriptions it needs.
+
+Out of scope: the mobile app template, M5 manual linking, the sync-panel findings of
+`docs/ux-review/` (M9).
+
+Tests: placement rule cases (overlap, before the session, after it, too short, no span, manual
+flag); the sync stores an extra hidden and a main visible; a row the teacher placed is never
+recomputed; the WS (capability, other activity's recording rejected, guest, event); the list
+context splits main and extras and hides invisible extras from students; Behat smoke: a teacher sees
+"Other videos of this meeting" with a seeded extra and moves it to the class recordings.
+
 ## 4. Stages
 
 | Stage | Content | Gate |
