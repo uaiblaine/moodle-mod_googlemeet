@@ -99,8 +99,22 @@ Run 2 (2026-10-21 11:37, same activity after the owner moved its schedule to dai
 | Recording file delay | 21/10 recording `ENDED` at 11:08 and still **no file 29 min later** (20/10: 6 min). The sync must keep `ENDED` recordings pending, not give up |
 | Auto-sync | `autosynchours` 4, both sessions due, 0 attempts, no sync log row; the `process_autosync` scheduled task shows **last run 2026-10-20 17:12, next run 17:15**, 18 h before the probe: the task has not run since. That, not the plugin's selection query, is why the activity "never synced" |
 
+Run 3 (2026-10-21 12:39, after the owner ran `process_autosync` by hand at 11:39):
+
+| Question | Observed |
+|---|---|
+| Manual task run | Imported the 20/10 MP4 (row #1, found by the name search), wrote `lastsync`, logged `auto success`, and **closed session #15** |
+| Cron afterwards | `process_autosync` still shows **next run 11:45** an hour later: cron is not running it (the manual run got the task lock, so no hung run holds it). Probably the whole cron, not this task |
+| Recording file delay | 21/10 recording ended 11:08, MP4 created **11:46** (38 min); the Meet API had it `ENDED` until then |
+| Calendar | 4 attachments on the single 20/10 event (both days' MP4 and notes) |
+
 What this changes:
 
+- **Autosync closes a session on the wrong fact.** `process_autosync::classify_outcome()` returns
+  `success` when the sync inserted, updated or restored *anything* in the activity, and closes every
+  due session of it. Run 3 closed session #15 (20/10 10:45-11:00) with a recording made at 17:06,
+  outside that session. With the locator (M2) a session closes only when a recording assigned to
+  *that* session is stored; a session whose Meet recording is still `ENDED` stays open for retry.
 - **Watch the task itself.** `admin_status.php` should flag `process_autosync` (and the Calendar
   adhoc tasks) when its last run is older than an hour: the activity list said "never synced"
   without saying the task had stopped.
