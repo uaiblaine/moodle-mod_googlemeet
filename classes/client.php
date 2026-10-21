@@ -495,54 +495,9 @@ class client {
         if ($this->check_login()) {
             $service = new rest($this->get_user_oauth_client());
 
-            $parents = $this->get_meet_recordings_parents_query($service);
-            $meetingcode = self::extract_meeting_code((string)($googlemeet->url ?? ''));
-            if ($meetingcode === null) {
-                debugging('mod_googlemeet: could not extract meeting code from URL for activity #' .
-                    ($googlemeet->id ?? '?') . '; Drive sync will use name/filter matching only.', DEBUG_DEVELOPER);
-                $meetingcode = '';
-            }
-            $name = $googlemeet->name;
-            $customfilter = trim($googlemeet->recordingfilter ?? '');
-
-            // Always match the meeting code and the activity name, plus the custom filter when set,
-            // so a custom filter that matches no filename does not hide the recordings.
-            $conditions = [];
-            if ($meetingcode !== '') {
-                $conditions[] = 'name contains "' . $this->drive_quote($meetingcode) . '"';
-            }
-            $conditions[] = 'name contains "' . $this->drive_quote($name) . '"';
-            if (!empty($customfilter) && $customfilter !== $name) {
-                $conditions[] = 'name contains "' . $this->drive_quote($customfilter) . '"';
-            }
-            $namefilter = '(' . implode(' or ', $conditions) . ')';
-
-            // Without a Meet Recordings folder, search all of the user's Drive (no parent filter).
-            if (empty($parents)) {
-                $recordingparams = [
-                    'q' => 'trashed = false and
-                            mimeType = "video/mp4" and
-                            "me" in owners and
-                            ' . $namefilter,
-                    'pageSize' => 100,
-                    'fields' => 'nextPageToken, files(id,name,permissionIds,createdTime,videoMediaMetadata,webViewLink)',
-                ];
-            } else {
-                $recordingparams = [
-                    'q' => '(' . $parents . ') and
-                            trashed = false and
-                            mimeType = "video/mp4" and
-                            "me" in owners and
-                            ' . $namefilter,
-                    'pageSize' => 1000,
-                    'fields' => 'nextPageToken, files(id,name,permissionIds,createdTime,videoMediaMetadata,webViewLink)',
-                ];
-            }
-
-            $recordings = $this->list_all_pages($service, $recordingparams);
-
-            // Additional filtering for duplicate check across activities.
-            $recordings = $this->filter_recordings_for_activity($recordings, $meetingcode, $name, $googlemeet->id, $customfilter);
+            $found = $this->list_drive_recordings($service, $googlemeet);
+            $parents = $found['parents'];
+            $recordings = $found['files'];
 
             // Remove sync param to avoid redirect loop (skipped when running in cron).
             $url = null;
@@ -674,6 +629,70 @@ class client {
 
             redirect($url, $message, null, $messagetype);
         }
+    }
+
+    /**
+     * Drive videos the name search attributes to an activity (no write, no permission change).
+     *
+     * Used by syncrecordings() and, unchanged, by cli/probe_recording_sources.php so the probe shows
+     * exactly what the sync would see.
+     *
+     * @param rest $service Drive REST service of the organiser.
+     * @param stdClass $googlemeet Activity record.
+     * @return array ['parents' => Drive parent clause ('' without a Meet Recordings folder),
+     *               'files' => Drive file objects after filter_recordings_for_activity()].
+     */
+    public function list_drive_recordings($service, $googlemeet): array {
+        $parents = $this->get_meet_recordings_parents_query($service);
+        $meetingcode = self::extract_meeting_code((string)($googlemeet->url ?? ''));
+        if ($meetingcode === null) {
+            debugging('mod_googlemeet: could not extract meeting code from URL for activity #' .
+                ($googlemeet->id ?? '?') . '; Drive sync will use name/filter matching only.', DEBUG_DEVELOPER);
+            $meetingcode = '';
+        }
+        $name = $googlemeet->name;
+        $customfilter = trim($googlemeet->recordingfilter ?? '');
+
+        // Always match the meeting code and the activity name, plus the custom filter when set,
+        // so a custom filter that matches no filename does not hide the recordings.
+        $conditions = [];
+        if ($meetingcode !== '') {
+            $conditions[] = 'name contains "' . $this->drive_quote($meetingcode) . '"';
+        }
+        $conditions[] = 'name contains "' . $this->drive_quote($name) . '"';
+        if (!empty($customfilter) && $customfilter !== $name) {
+            $conditions[] = 'name contains "' . $this->drive_quote($customfilter) . '"';
+        }
+        $namefilter = '(' . implode(' or ', $conditions) . ')';
+
+        // Without a Meet Recordings folder, search all of the user's Drive (no parent filter).
+        if (empty($parents)) {
+            $recordingparams = [
+                'q' => 'trashed = false and
+                        mimeType = "video/mp4" and
+                        "me" in owners and
+                        ' . $namefilter,
+                'pageSize' => 100,
+                'fields' => 'nextPageToken, files(id,name,permissionIds,createdTime,videoMediaMetadata,webViewLink)',
+            ];
+        } else {
+            $recordingparams = [
+                'q' => '(' . $parents . ') and
+                        trashed = false and
+                        mimeType = "video/mp4" and
+                        "me" in owners and
+                        ' . $namefilter,
+                'pageSize' => 1000,
+                'fields' => 'nextPageToken, files(id,name,permissionIds,createdTime,videoMediaMetadata,webViewLink)',
+            ];
+        }
+
+        $recordings = $this->list_all_pages($service, $recordingparams);
+
+        // Additional filtering for duplicate check across activities.
+        $recordings = $this->filter_recordings_for_activity($recordings, $meetingcode, $name, $googlemeet->id, $customfilter);
+
+        return ['parents' => $parents, 'files' => $recordings];
     }
 
     /**

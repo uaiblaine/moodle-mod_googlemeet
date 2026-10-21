@@ -67,6 +67,29 @@ class rest extends \core\oauth2\rest {
                 ],
                 'response' => 'json',
             ],
+            // Read-only, for cli/probe_recording_sources.php: the attachments Meet adds to the event.
+            'getevent' => [
+                'endpoint' => 'https://www.googleapis.com/calendar/v3/calendars/{calendarid}/events/{eventid}',
+                'method' => 'get',
+                'args' => [
+                    'calendarid' => PARAM_RAW,
+                    'eventid' => PARAM_RAW,
+                ],
+                'response' => 'json',
+            ],
+            'eventinstances' => [
+                'endpoint' => 'https://www.googleapis.com/calendar/v3/calendars/{calendarid}/events/{eventid}/instances',
+                'method' => 'get',
+                'args' => [
+                    'calendarid' => PARAM_RAW,
+                    'eventid' => PARAM_RAW,
+                    'timeMin' => PARAM_RAW,
+                    'timeMax' => PARAM_RAW,
+                    'maxResults' => PARAM_INT,
+                    'pageToken' => PARAM_RAW,
+                ],
+                'response' => 'json',
+            ],
             'deleteevent' => [
                 'endpoint' => 'https://www.googleapis.com/calendar/v3/calendars/{calendarid}/events/{eventid}',
                 'method' => 'delete',
@@ -107,6 +130,16 @@ class rest extends \core\oauth2\rest {
                     'alt' => PARAM_RAW,
                 ],
                 'response' => 'raw',
+            ],
+            // Metadata as JSON; 'get' above answers raw because it also downloads file bodies.
+            'filemetadata' => [
+                'endpoint' => 'https://www.googleapis.com/drive/v3/files/{fileid}',
+                'method' => 'get',
+                'args' => [
+                    'fileid' => PARAM_RAW,
+                    'fields' => PARAM_RAW,
+                ],
+                'response' => 'json',
             ],
             'export' => [
                 'endpoint' => 'https://www.googleapis.com/drive/v3/files/{fileid}/export',

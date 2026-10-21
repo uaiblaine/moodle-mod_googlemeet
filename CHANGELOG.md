@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `cli/probe_recording_sources.php`: a read-only probe that, for the last past sessions of one
+  activity, lists what the Google Calendar event attachments, the Google Meet REST API
+  (recordings, transcripts, Gemini notes) and the current Drive name search each return, next to
+  the stored recordings, with their Drive folders. Stage M0 of `docs/recording-lookup-plan.md`.
+  The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
+  the probe reports exactly what the sync sees.
+
 ### Fixed
 
 - PHP 8.1+ deprecation "json_decode(): Passing null to parameter #1" when editing an activity

@@ -214,4 +214,37 @@ class meet_api_source implements source {
         }
         return $participants;
     }
+
+    /**
+     * Recordings, transcripts or Gemini notes of one conference.
+     *
+     * The three Meet collections share one shape: a state, start and end times, and the Drive file
+     * the artifact was saved to (driveDestination for a recording, docsDestination for a document).
+     *
+     * @param string $conference Conference resource name (conferenceRecords/...).
+     * @param string $kind 'recordings', 'transcripts' or 'smartnotes'.
+     * @return array[] Each: ['name' => string, 'state' => string, 'start' => int, 'end' => int,
+     *                 'fileid' => string ('' until the file is generated), 'exporturi' => string].
+     * @throws scope_exception When the token lacks the Meet scope.
+     * @throws \coding_exception On an unknown kind.
+     */
+    public function list_artifacts(string $conference, string $kind): array {
+        $keys = ['recordings' => 'recordings', 'transcripts' => 'transcripts', 'smartnotes' => 'smartNotes'];
+        if (!isset($keys[$kind])) {
+            throw new \coding_exception('Unknown Meet artifact kind: ' . $kind);
+        }
+        $artifacts = [];
+        foreach ($this->list_all($kind, ['parent' => $conference], $keys[$kind]) as $item) {
+            $destination = $item->driveDestination ?? $item->docsDestination ?? null;
+            $artifacts[] = [
+                'name' => (string)($item->name ?? ''),
+                'state' => (string)($item->state ?? ''),
+                'start' => self::parse_time($item->startTime ?? ''),
+                'end' => self::parse_time($item->endTime ?? ''),
+                'fileid' => (string)($destination->file ?? $destination->document ?? ''),
+                'exporturi' => (string)($destination->exportUri ?? ''),
+            ];
+        }
+        return $artifacts;
+    }
 }
