@@ -83,14 +83,27 @@ with the Meet scope granted. One sample: read each line as "seen once", not as G
 | Calendar attachment titles | Video: the file name. Notes: **"Anotações do Gemini"** (localised, not the file name) |
 | Meet API for the same conference | `recordings` FILE_GENERATED → the same MP4 id; `smartNotes` FILE_GENERATED → the notes Doc; **`transcripts` FILE_GENERATED → the same notes Doc** |
 | `smartNotes` endpoint | Answered (available on this account; GA status still not documented) |
-| Folder | `Meu Drive / Google Meet / Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00`: one sub-folder **per conference**, named after title and start (recurring series not probed yet) |
+| Folder | `Meu Drive / Google Meet / Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00`, named after the title and the **first** conference: run 2 shows the next day's notes in the same sub-folder, so it is per meeting (Calendar event or Meet space), not per conference |
 | File names | `Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00 - Recording` (English suffix in a pt-BR account) and `Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00 - Anotações do Gemini` (localised suffix) |
 | Timing | Conference ended 17:08; notes Doc created 17:11, MP4 created 17:14 |
 | Today's name search | Found the MP4 (name starts with the activity name), searching the whole Drive since no "Meet Recordings" folder exists |
 | Stored rows | **0**, about 11 h after the session ended: the sync had not imported a file the name search finds. Cause not established (autosync off for the activity, cron, or a failed attempt): read `googlemeet_events.autosynced/syncattempts/nextsyncattempt` and `googlemeet_sync_log` for activity 1 |
 
+Run 2 (2026-10-21 11:37, same activity after the owner moved its schedule to daily 10:45-11:00):
+
+| Question | Observed |
+|---|---|
+| Calendar event after the schedule edit | Still a **single event on 2026-10-20 18:00**: the edit (the one that hit the `question_get_default_category()` error) did not reach Google Calendar |
+| Calendar attachments of a single event used on two days | **3 attachments on the one event**: the 20/10 MP4 and notes and the 21/10 notes. Meet attaches every conference of the link to the same event, so a Calendar attachment says nothing about which session it belongs to: the session comes from the file's (or Meet's) times |
+| Meet API | Both conferences listed; 21/10 10:57-11:08 overlaps the 10:45-11:00 session (a `main` that runs 8 min past the end, §3.7) |
+| Recording file delay | 21/10 recording `ENDED` at 11:08 and still **no file 29 min later** (20/10: 6 min). The sync must keep `ENDED` recordings pending, not give up |
+| Auto-sync | `autosynchours` 4, both sessions due, 0 attempts, no sync log row; the `process_autosync` scheduled task shows **last run 2026-10-20 17:12, next run 17:15**, 18 h before the probe: the task has not run since. That, not the plugin's selection query, is why the activity "never synced" |
+
 What this changes:
 
+- **Watch the task itself.** `admin_status.php` should flag `process_autosync` (and the Calendar
+  adhoc tasks) when its last run is older than an hour: the activity list said "never synced"
+  without saying the task had stopped.
 - **The transcript is not a separate file here.** Meet points `transcripts` at the Gemini notes Doc,
   which carries the transcript itself (as a tab of that Doc, to be confirmed). §1.4 stands
   (looking for `.txt`/`.vtt` finds nothing) and the fix is no longer "export the transcript Doc"
