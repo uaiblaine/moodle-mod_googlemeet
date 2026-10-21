@@ -13,9 +13,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (recordings, transcripts, Gemini notes) and the current Drive name search each return, next to
   the stored recordings, with their Drive folders. Stage M0 of `docs/recording-lookup-plan.md`.
   The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
-  the probe reports exactly what the sync sees.
+  the probe reports exactly what the sync sees. The probe also prints the auto-sync state of the
+  activity (hours setting, per-session attempts, task runs, last sync log rows).
+
+### Changed
+
+- The Drive sync moves a recording to the activity trash only when Drive confirms its file is gone
+  (404 or in the Drive trash), no longer whenever the name search did not return it; any other
+  answer keeps the recording. It now also runs when the search finds nothing, so a deleted file is
+  trashed in that case too. Stage M1 of `docs/recording-lookup-plan.md`.
 
 ### Fixed
+
+- Saving the settings of an existing activity failed with "Call to undefined function
+  question_get_default_category()": core creates the module's question category right after
+  `update_instance` for a module with `FEATURE_USES_QUESTIONS` and does not load `questionlib.php`
+  itself (it is loaded only when the course settings navigation was built earlier in the request,
+  which is why the Behat run and the PHPUnit suite never hit it). The add and update callbacks now
+  load it. The data was already saved when the error appeared.
 
 - PHP 8.1+ deprecation "json_decode(): Passing null to parameter #1" when editing an activity
   saved without recurrence (`googlemeet.days` is NULL), when reading an AI analysis still being

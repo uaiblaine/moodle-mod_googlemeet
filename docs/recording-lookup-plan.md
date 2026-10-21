@@ -1,7 +1,7 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
-Status: PROPOSED (2026-10-21). M0 done (results in §2.1); M1-M6 not started. Owner decisions
-D1-D5 at the end.
+Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2); M2-M8 not started.
+Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
 
@@ -166,6 +166,9 @@ Why not the alternatives:
 | `sessionid` | int(10) NULL, FK `googlemeet_events.id` | the session the recording belongs to (not `eventid`: on `googlemeet` that name already holds the Google Calendar event id) |
 | `conferencerecord` | char(255) NULL | `conferenceRecords/{id}` when found through the Meet API |
 | `timelinked` | int(10) NOT NULL DEFAULT 0 | when a manual link was made |
+| `recordingstart`, `recordingend` | int(10) NOT NULL DEFAULT 0 | what was actually recorded (Meet `startTime`/`endTime`; 0 when only Drive knows the file) |
+| `placement` | char(8) NOT NULL DEFAULT 'main' | `main` or `extra` (§3.7) |
+| `placementmanual` | int(1) NOT NULL DEFAULT 0 | 1 when a teacher set the placement, so the sync never recomputes it |
 
 `install.xml` and `db/upgrade.php` in the same commit; step `2026042001`. Backup and restore carry
 the new fields (`sessionid` remapped through the events mapping). No user-linked data: privacy is
@@ -190,7 +193,62 @@ Drive id is checked against the organiser's ownership, never trusted from the cl
 | `googlemeet/recordingsources` (multicheckbox) | Meet API, Calendar, name search | D2 decides whether name search stays on |
 | `googlemeet/sessionwindowbefore` (minutes) | 60 | how early a conference may start and still belong to a session |
 | `googlemeet/sessionwindowafter` (minutes) | 180 | how late it may end |
+| Activity override of both windows | empty = site value | owner requirement §3.7; validated against the caps there |
+| `googlemeet/extraminutes` (minutes) | 2 | a recording shorter than this is an extra (§3.7) |
 | Meet scope request | when attendance **or** the `meetapi` source is on | `scope::site_enabled()` widens; the existing relink notice covers teachers who must grant it again |
+
+### 3.7 Main recordings and extras (owner requirement, 2026-10-21)
+
+The owner expects several recordings per meeting, inside and outside the schedule: automatic
+recording, a participant who opens the wrong meeting link, a camera left on. Each recording gets a
+**placement**:
+
+- **main**: its recorded span overlaps the scheduled session and it is at least `extraminutes` long;
+- **extra**: everything else the window accepted (before or after the schedule, too short), and any
+  recording a teacher demotes. A recording that runs far past the end (more than the window after)
+  keeps `main` but is flagged "runs N min past the end".
+
+Signals worth showing beside an extra or a flagged main (no decision is taken on them):
+recording continues after every participant but the organiser left (Meet `participantSessions`,
+already read for attendance); an empty or very short transcript.
+
+Limits that bound the settings: Google stops a recording at **8 hours** (Meet help, read through a
+search snippet only), and a meeting lasts at most **24 hours** (Workspace comparison page, not
+verified). So `window before + session + window after` is capped at 24 h in the form and the admin
+setting, and a session longer than 8 h expects several main recordings.
+
+Interface: the session row shows the scheduled span and each recorded span on one time bar
+(started, finished, duration). Main recordings play as today; extras sit below in a collapsed,
+smaller "Other videos of this meeting" list with their span. A teacher can promote or demote one
+(`placementmanual = 1`). Extras are hidden from students by default (D6).
+
+### 3.8 Meeting rules per activity (owner requirement, 2026-10-21)
+
+A form section "Meeting rules" applied to the Meet space of the activity with Meet REST
+`spaces.patch` under scope **`meetings.space.settings` (non-sensitive)**, explicit `updateMask` per
+field. What the documentation says (research 2026-10-21):
+
+| Rule | SpaceConfig field | Status for a Calendar-created meeting |
+|---|---|---|
+| Record automatically | `artifactConfig.recordingConfig.autoRecordingGeneration` | GA (2025-04-29); the guide says auto artifacts work for meetings created from Calendar |
+| Transcribe automatically | `artifactConfig.transcriptionConfig.autoTranscriptionGeneration` | same |
+| Take notes with Gemini automatically | `artifactConfig.smartNotesConfig.autoSmartNotesGeneration` | same; needs a Gemini licence |
+| Who can join without knocking | `accessType` OPEN / TRUSTED / RESTRICTED | GA field; not documented for spaces other apps created: probe first |
+| Host management | `moderation`, `moderationRestrictions` (chat, reactions, present, join as viewer) | GA (2025-04-29); same doubt |
+| Attendance report | `attendanceReportGenerationType` | not documented for Calendar spaces: probe first |
+
+Two facts the owner's wording does not match:
+
+- "Automatic" starts **when someone with the privilege to record joins** (the organiser, a host or
+  co-host), not when any participant joins. A student alone in the room does not start a
+  recording. That also limits the wrong-link case: `accessType = RESTRICTED` (only invitees enter
+  without knocking) is the rule that addresses it.
+- Only the **organiser** may set these, so the patch runs with the organiser's token, as the
+  Calendar sync already does, and fails silently for anyone else (documented risk): the result of
+  each patch is written to the sync log and shown in `admin_status.php`.
+
+Recording and Gemini depend on the Workspace edition and licences, which the API pages do not
+list: the form shows the rules, and a failed patch says which rule Google refused.
 
 ## 4. Stages
 
@@ -203,6 +261,12 @@ Drive id is checked against the organiser's ownership, never trusted from the cl
 | **M4** name search tightened | §3.1 source 3; the `Bate-papo Moodle 2` collision as a test | — |
 | **M5** manual linking | §3.3, §3.5, modal (`amd/src`, `mdl grunt`), Behat smoke with the offline issuer | `security-diff-read` skill over the diff (file ids from the client) |
 | **M6** texts and help | §5; README "How recordings are found" | lang lockstep |
+| **M7** meeting rules | §3.8: probe `spaces.get` on `spaces/{meetingCode}` of a Calendar meeting (read the current config), then the form section, an adhoc task that patches on save and on organiser change, sync-log rows | probe answers which fields a Calendar space accepts |
+| **M8** placement and time bar | §3.7: placement on insert, teacher override, the session time bar, extras list | Behat smoke; visual check |
+| **M9** UX/UI review | screenshots and notes of every plugin page (teacher, student, admin) saved to `docs/ux-review/` for a later brainstorm; no code | — |
+
+Done: M0 (`72ad7cc`, results `51e3f6b`), M1 (trash on the file's state; mutation-checked: making
+the sync trash every row the search missed reddens `test_sync_keeps_row_missing_from_search_while_file_exists`).
 
 Every stage: version bump `20260420XX` + `CHANGELOG.md`; release `v5.2-r2` after M6. Full
 pipeline once per pull request (fleet rule 4).
@@ -243,6 +307,31 @@ Keys are new unless marked (changed). Both files stay alphabetically sorted.
 | `unlinkrecording` | Unlink recording | Desvincular gravação |
 | `unlinkrecording_confirm` | Unlink "{$a}" from this activity? The file stays in Google Drive. | Desvincular "{$a}" desta atividade? O arquivo continua no Google Drive. |
 
+Texts for §3.7 and §3.8:
+
+| Key | en | pt_br |
+|---|---|---|
+| `meetingrules` | Meeting rules | Regras da reunião |
+| `meetingrules_help` | Applied to the Google Meet room of this activity by the organiser's Google account. "Automatically" starts when the organiser, a host or a co-host joins, not when any participant joins. Some rules need a Google Workspace edition or a Gemini licence; a rule Google refuses is reported on the sync status page. | Aplicadas à sala do Google Meet desta atividade pela conta Google do organizador. "Automaticamente" começa quando o organizador, um anfitrião ou um coanfitrião entra, não quando qualquer participante entra. Algumas regras exigem uma edição do Google Workspace ou uma licença do Gemini; uma regra recusada pelo Google aparece na página de status da sincronização. |
+| `meetingrule_autorecording` | Record automatically | Gravar automaticamente |
+| `meetingrule_autotranscription` | Transcribe automatically | Transcrever automaticamente |
+| `meetingrule_autosmartnotes` | Take notes with Gemini automatically | Fazer anotações com o Gemini automaticamente |
+| `meetingrule_access` | Who can join without asking | Quem pode entrar sem pedir |
+| `meetingrule_access_default` | Organisation default | Padrão da organização |
+| `meetingrule_access_open` | Anyone with the link | Qualquer pessoa com o link |
+| `meetingrule_access_trusted` | People in the organisation and invited guests | Pessoas da organização e convidados |
+| `meetingrule_access_restricted` | Only invited people | Somente pessoas convidadas |
+| `meetingrule_default` | Organisation default | Padrão da organização |
+| `meetingrule_on` | On | Ligado |
+| `meetingrule_off` | Off | Desligado |
+| `recordedspan` | Recorded {$a->start}–{$a->end} ({$a->duration}) | Gravado das {$a->start} às {$a->end} ({$a->duration}) |
+| `recordingextras` | Other videos of this meeting | Outros vídeos desta reunião |
+| `recordingextras_help` | Recordings made outside the scheduled time or shorter than {$a} minutes. They are hidden from students until you show them. | Gravações feitas fora do horário agendado ou com menos de {$a} minutos. Ficam ocultas para os alunos até você exibi-las. |
+| `recordingmakemain` | Show as a class recording | Exibir como gravação da aula |
+| `recordingmakeextra` | Move to other videos | Mover para outros vídeos |
+| `recordingrunspastend` | Recording continued {$a} min after the scheduled end | A gravação continuou {$a} min após o fim agendado |
+| `sessionwindow_toolong` | The session window cannot exceed 24 hours, the longest Google Meet meeting. | A janela da sessão não pode passar de 24 horas, a duração máxima de uma reunião do Google Meet. |
+
 `sync_info` today points at a `notifications.google.com` tracking URL while showing
 `support.google.com/meet/answer/9308681` as its text; the rewrite links the real Help Center page
 (the final markup keeps the existing `<p>`/`<a>` structure).
@@ -258,8 +347,16 @@ Keys are new unless marked (changed). Both files stay alphabetically sorted.
 - **D3 Who may link manually.** Organiser only (same rule as the sync today) or any teacher with
   `syncgoogledrive` linking a video their own Google account owns. Recommendation: organiser only;
   a video in someone else's Drive breaks when that person leaves.
-- **D4 Window defaults.** 60 minutes before, 180 after, site-wide. Per activity only if a real case
-  needs it.
+- **D4 Window defaults.** 60 minutes before, 180 after, site-wide, with a per-activity override
+  (owner requirement §3.7), capped at 24 h in total.
 - **D5 Calendar Docs without the Meet API.** M0 showed localised titles ("Anotações do Gemini") and
   the transcript inside the notes Doc. Recommendation: kind from the Meet API when it answers,
   otherwise from the MIME type only (Google Doc = notes with transcript); never from the title.
+- **D6 Extras for students.** Hidden from students until a teacher shows them (recommended: a
+  wrong-link or camera-left-on recording should never reach students unreviewed), or visible in
+  the collapsed list.
+- **D7 Meeting rules defaults.** Which rules a new activity starts with (recommendation: all
+  "organisation default", i.e. no patch, until the teacher picks one), and whether the site can
+  lock some of them.
+- **D8 Short-recording threshold.** `extraminutes` = 2 by default; the owner's real recordings of
+  2026-10-21/22 will show whether 2 is right.

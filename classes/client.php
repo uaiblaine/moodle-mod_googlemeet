@@ -505,8 +505,6 @@ class client {
                 $url = new moodle_url($PAGE->url);
                 $url->remove_params(['sync']);
             }
-            $stats = ['inserted' => 0, 'updated' => 0, 'deleted' => 0, 'trashed' => 0, 'restored' => 0];
-
             $recordingscount = $recordings ? count($recordings) : 0;
             if ($recordingscount > 0) {
                 // In inline mode, pre-fetch existing rows so we only do heavy enrichment
@@ -608,13 +606,19 @@ class client {
                         $recordings[$i]->unprocessed = true;
                     }
                 }
-
-                $result = recordings::sync_recordings($googlemeet->id, $recordings, $deferenrichment);
-                $stats = $result['stats'];
-            } else {
-                // No recordings found, but still update lastsync time.
-                $DB->set_field('googlemeet', 'lastsync', time(), ['id' => $googlemeet->id]);
             }
+
+            // Also when the search found nothing: a stored row whose Drive file is gone still goes to the
+            // trash, and lastsync is written either way.
+            $result = recordings::sync_recordings(
+                $googlemeet->id,
+                $recordings ?: [],
+                $deferenrichment,
+                function (array $driveids) use ($service): array {
+                    return $this->drive_files_gone($service, $driveids);
+                }
+            );
+            $stats = $result['stats'];
 
             if ($noredirect) {
                 $stats['found'] = $recordingscount;
@@ -693,6 +697,36 @@ class client {
         $recordings = $this->filter_recordings_for_activity($recordings, $meetingcode, $name, $googlemeet->id, $customfilter);
 
         return ['parents' => $parents, 'files' => $recordings];
+    }
+
+    /**
+     * The Drive files among $driveids that are gone: deleted (404) or in the owner's Drive trash.
+     *
+     * Any other answer (a permission error, a Google outage) keeps the file: the sync only trashes a
+     * recording on a fact about its own file, never on a failed or empty lookup.
+     *
+     * @param object $service Drive REST service of the organiser.
+     * @param array $driveids Drive file ids (strings).
+     * @return array The ids that are gone.
+     */
+    public function drive_files_gone($service, array $driveids): array {
+        $gone = [];
+        foreach ($driveids as $driveid) {
+            try {
+                $file = helper::request($service, 'filemetadata', ['fileid' => $driveid, 'fields' => 'id,trashed']);
+                if (!empty($file->trashed)) {
+                    $gone[] = $driveid;
+                }
+            } catch (\Throwable $e) {
+                if (preg_match('/^\s*404\b/', $e->getMessage())) {
+                    $gone[] = $driveid;
+                } else {
+                    $message = "mod_googlemeet: Drive state of {$driveid} unknown, recording kept: " . $e->getMessage();
+                    debugging($message, DEBUG_DEVELOPER);
+                }
+            }
+        }
+        return $gone;
     }
 
     /**

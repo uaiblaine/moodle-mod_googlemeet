@@ -96,7 +96,8 @@ class recording_probe {
      * @param int $googlemeetid Activity id.
      * @param int $count Number of sessions.
      * @param int $now Current time.
-     * @return array[] Each: ['id' => int, 'start' => int, 'end' => int].
+     * @return array[] Each: ['id' => int, 'start' => int, 'end' => int] and the autosync columns
+     *                 'autosynced', 'syncattempts', 'nextsyncattempt'.
      */
     public static function load_sessions(int $googlemeetid, int $count, int $now): array {
         global $DB;
@@ -106,7 +107,7 @@ class recording_probe {
             'googlemeetid = :googlemeetid AND eventdate <= :now',
             ['googlemeetid' => $googlemeetid, 'now' => $now],
             'eventdate DESC',
-            'id, eventdate, duration',
+            'id, eventdate, duration, autosynced, syncattempts, nextsyncattempt',
             0,
             max(1, $count)
         );
@@ -116,6 +117,9 @@ class recording_probe {
                 'id' => (int)$record->id,
                 'start' => (int)$record->eventdate,
                 'end' => (int)$record->eventdate + (int)$record->duration,
+                'autosynced' => (int)$record->autosynced,
+                'syncattempts' => (int)$record->syncattempts,
+                'nextsyncattempt' => (int)$record->nextsyncattempt,
             ];
         }
         return $sessions;
@@ -184,7 +188,7 @@ class recording_probe {
      * @param array $sessions Sessions as returned by load_sessions().
      * @param int $now Current time.
      * @return array Report: 'activity', 'window', 'sessions', 'calendar', 'meet', 'namesearch',
-     *               'stored', 'files' and 'answers' (see render_text() for the meaning of each).
+     *               'stored', 'autosync', 'files' and 'answers' (see render_text() for the meaning of each).
      */
     public function run(array $sessions, int $now): array {
         $from = $sessions ? $sessions[0]['start'] - max($this->before, DAYSECS) : $now - 30 * DAYSECS;
@@ -204,6 +208,7 @@ class recording_probe {
             'meet' => $this->probe_meet($sessions, $from, $now),
             'namesearch' => $this->probe_namesearch($sessions),
             'stored' => $this->load_stored(),
+            'autosync' => $this->load_autosync_state(),
         ];
         $report['files'] = $this->describe_files($report);
         $report['answers'] = self::answers($report);
@@ -394,6 +399,54 @@ class recording_probe {
             ];
         }
         return $stored;
+    }
+
+    /**
+     * What the autosync task knows about the activity, to explain a sync that never happened.
+     *
+     * @return array ['autosynchours' => int, 'lastsync' => int, 'maxattempts' => int,
+     *               'task' => ['found' => bool, 'disabled' => bool, 'lastruntime' => int, 'nextruntime' => int],
+     *               'log' => the last sync_log rows, newest first, as arrays].
+     */
+    private function load_autosync_state(): array {
+        global $DB;
+
+        $record = $DB->get_record('googlemeet', ['id' => $this->googlemeet->id], 'autosynchours, lastsync');
+        $task = $DB->get_record(
+            'task_scheduled',
+            ['classname' => '\\' . \mod_googlemeet\task\process_autosync::class],
+            'disabled, lastruntime, nextruntime'
+        );
+        $log = [];
+        $rows = $DB->get_records(
+            sync_log::TABLE,
+            ['googlemeetid' => $this->googlemeet->id],
+            'id DESC',
+            'id, kind, status, timequeued, timefinished, message',
+            0,
+            5
+        );
+        foreach ($rows as $row) {
+            $log[] = [
+                'kind' => (string)$row->kind,
+                'status' => (string)$row->status,
+                'timequeued' => (int)$row->timequeued,
+                'timefinished' => (int)$row->timefinished,
+                'message' => (string)$row->message,
+            ];
+        }
+        return [
+            'autosynchours' => (int)($record->autosynchours ?? 0),
+            'lastsync' => (int)($record->lastsync ?? 0),
+            'maxattempts' => max(1, (int)get_config('googlemeet', 'maxsyncattempts')),
+            'task' => [
+                'found' => (bool)$task,
+                'disabled' => !empty($task->disabled),
+                'lastruntime' => (int)($task->lastruntime ?? 0),
+                'nextruntime' => (int)($task->nextruntime ?? 0),
+            ],
+            'log' => $log,
+        ];
     }
 
     /**
@@ -630,6 +683,28 @@ class recording_probe {
         $out[] = '=== Stored rows (googlemeet_recordings)';
         foreach ($report['stored'] as $row) {
             $out[] = "  #{$row['id']}" . ($row['deleted'] ? ' (in the activity trash)' : '') . ': ' . $file($row['fileid']);
+        }
+
+        $as = $report['autosync'];
+        $out[] = '';
+        $out[] = '=== Auto-sync state';
+        $out[] = "  autosynchours {$as['autosynchours']}" . ($as['autosynchours'] > 0 ? '' : ' (auto-sync OFF for this activity)')
+            . ", lastsync {$time($as['lastsync'])}, max attempts {$as['maxattempts']}";
+        $out[] = $as['task']['found']
+            ? '  task process_autosync: ' . ($as['task']['disabled'] ? 'DISABLED' : 'enabled')
+                . ", last run {$time($as['task']['lastruntime'])}, next run {$time($as['task']['nextruntime'])}"
+            : '  task process_autosync: not registered';
+        foreach ($report['sessions'] as $session) {
+            $due = $as['autosynchours'] > 0 ? $session['end'] + $as['autosynchours'] * HOURSECS : 0;
+            $out[] = "  session #{$session['id']}: first attempt due {$time($due)}, attempts {$session['syncattempts']}, "
+                . 'closed ' . $time($session['autosynced']) . ", next retry {$time($session['nextsyncattempt'])}";
+        }
+        foreach ($as['log'] as $row) {
+            $out[] = "  log {$row['kind']} {$row['status']} queued {$time($row['timequeued'])} "
+                . "finished {$time($row['timefinished'])}: {$row['message']}";
+        }
+        if (!$as['log']) {
+            $out[] = '  log: no sync recorded for this activity';
         }
 
         $ans = $report['answers'];

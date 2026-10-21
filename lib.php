@@ -151,7 +151,12 @@ function googlemeet_pluginfile($course, $cm, $context, $filearea, $args, $forced
  * @return int The id of the newly inserted record.
  */
 function googlemeet_add_instance($googlemeet, $mform = null) {
-    global $DB, $USER;
+    global $CFG, $DB, $USER;
+
+    // Core's edit_module_post_actions() calls question_get_default_category() right after this
+    // callback for a module with FEATURE_USES_QUESTIONS, without loading questionlib.php itself: it
+    // is only there when something built the course settings navigation earlier in the request.
+    require_once($CFG->libdir . '/questionlib.php');
 
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
     unset($googlemeet->creatoruserid);
@@ -246,7 +251,10 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
  * @return bool True if successful, false otherwise.
  */
 function googlemeet_update_instance($googlemeet, $mform = null) {
-    global $DB, $USER;
+    global $CFG, $DB, $USER;
+
+    // See googlemeet_add_instance(): core needs questionlib.php after this callback too.
+    require_once($CFG->libdir . '/questionlib.php');
 
     $googlemeet->id = $googlemeet->instance;
     // The stored creator stays unless the organiser e-mail changes (below); the data never names it.

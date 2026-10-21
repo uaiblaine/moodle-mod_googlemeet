@@ -24,7 +24,7 @@ namespace mod_googlemeet;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class recording_probe_fake_service {
-    /** @var array API name => response array, or for 'filemetadata' file id => response array. */
+    /** @var array API name => response, or for 'filemetadata' file id => response; a string response is thrown. */
     private array $responses;
 
     /** @var array Captured calls. */
@@ -33,7 +33,8 @@ class recording_probe_fake_service {
     /**
      * Constructor.
      *
-     * @param array $responses API name => response; 'filemetadata' maps file ids to responses.
+     * @param array $responses API name => response; 'filemetadata' maps file ids to responses. A string is thrown as
+     *     the message of a rest_exception ("403: ..."), as core does with a Google error body.
      */
     public function __construct(array $responses) {
         $this->responses = $responses;
@@ -46,7 +47,8 @@ class recording_probe_fake_service {
      * @param array $params Request params.
      * @param mixed $rawpost Raw body.
      * @return \stdClass
-     * @throws \moodle_exception For a call the test did not plan, as Google would for an unknown id.
+     * @throws \core\oauth2\rest_exception "404: ..." for a call the test did not plan (as Google answers an unknown
+     *     id), or the planned error message.
      */
     public function call($api, $params, $rawpost = false): \stdClass {
         $this->calls[] = ['api' => $api, 'params' => $params];
@@ -54,7 +56,10 @@ class recording_probe_fake_service {
             ? ($this->responses['filemetadata'][$params['fileid']] ?? null)
             : ($this->responses[$api] ?? null);
         if ($response === null) {
-            throw new \moodle_exception('generalexceptionmessage', 'error', '', "404: {$api} not found");
+            throw new \core\oauth2\rest_exception("404: {$api} not found");
+        }
+        if (is_string($response)) {
+            throw new \core\oauth2\rest_exception($response);
         }
         return json_decode(json_encode($response));
     }

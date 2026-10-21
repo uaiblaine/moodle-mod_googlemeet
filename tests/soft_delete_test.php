@@ -133,7 +133,7 @@ final class soft_delete_test extends \advanced_testcase {
     }
 
     /**
-     * Missing Drive files are moved to trash and keep their AI analysis.
+     * A row whose Drive file is confirmed gone is moved to trash and keeps its AI analysis.
      */
     public function test_sync_soft_deletes_orphan_and_keeps_ai_analysis(): void {
         global $DB;
@@ -142,8 +142,16 @@ final class soft_delete_test extends \advanced_testcase {
         [, $googlemeet] = $this->create_googlemeet_fixture();
         $oldid = $this->create_recording($googlemeet->id, 'drive-old');
         $analysisid = $this->create_analysis($oldid);
+        $asked = [];
+        $gonefilter = static function (array $driveids) use (&$asked): array {
+            $asked = $driveids;
+            return $driveids;
+        };
 
-        $result = recordings::sync_recordings($googlemeet->id, [$this->drive_file('drive-new')]);
+        $result = recordings::sync_recordings($googlemeet->id, [$this->drive_file('drive-new')], false, $gonefilter);
+
+        // Only the row the search missed is checked against Drive.
+        $this->assertSame(['drive-old'], $asked);
 
         $old = $DB->get_record('googlemeet_recordings', ['id' => $oldid], '*', MUST_EXIST);
         $this->assertEquals(1, (int)$old->deleted);
@@ -154,6 +162,34 @@ final class soft_delete_test extends \advanced_testcase {
         $this->assertSame(1, (int)$result['stats']['trashed']);
         // Sync never hard-deletes a recording, so it reports no 'deleted' counter.
         $this->assertArrayNotHasKey('deleted', $result['stats']);
+    }
+
+    /**
+     * A row the search did not return stays active unless Drive confirms its file is gone.
+     */
+    public function test_sync_keeps_row_missing_from_search_while_file_exists(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [, $googlemeet] = $this->create_googlemeet_fixture();
+        $keptid = $this->create_recording($googlemeet->id, 'drive-kept');
+        $goneid = $this->create_recording($googlemeet->id, 'drive-gone');
+        $gonefilter = static function (array $driveids): array {
+            return array_values(array_intersect($driveids, ['drive-gone']));
+        };
+
+        $result = recordings::sync_recordings($googlemeet->id, [], false, $gonefilter);
+
+        $this->assertSame(0, (int)$DB->get_field('googlemeet_recordings', 'deleted', ['id' => $keptid]));
+        $this->assertSame(1, (int)$DB->get_field('googlemeet_recordings', 'deleted', ['id' => $goneid]));
+        $this->assertSame(1, (int)$result['stats']['trashed']);
+        $this->assertSame(1, (int)$result['stats']['missing']);
+
+        // Without a way to ask Drive, nothing is trashed.
+        $result = recordings::sync_recordings($googlemeet->id, []);
+        $this->assertSame(0, (int)$DB->get_field('googlemeet_recordings', 'deleted', ['id' => $keptid]));
+        $this->assertSame(0, (int)$result['stats']['trashed']);
+        $this->assertSame(1, (int)$result['stats']['missing']);
     }
 
     /**

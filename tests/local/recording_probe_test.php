@@ -155,8 +155,15 @@ final class recording_probe_test extends \advanced_testcase {
         $this->assertSame(1, $answers['earlyrecordings']);
         $this->assertSame(1, $answers['outsidesessions']);
 
+        $this->assertSame(4, $report['autosync']['autosynchours']);
+        $this->assertSame([], $report['autosync']['log']);
+        $this->assertTrue($report['autosync']['task']['found']);
+
         $text = recording_probe::render_text($report);
         $this->assertStringContainsString('=== Outside every session window', $text);
+        $due = userdate(self::T + HOURSECS + 4 * HOURSECS, '%Y-%m-%d %H:%M');
+        $this->assertStringContainsString("session #{$s1}: first attempt due {$due}, attempts 0", $text);
+        $this->assertStringContainsString('log: no sync recorded for this activity', $text);
         $this->assertStringContainsString('[notes] "Anotações do Gemini"', $text);
 
         // Read-only: only read endpoints were called and the stored row and lastsync are untouched.
@@ -213,6 +220,7 @@ final class recording_probe_test extends \advanced_testcase {
             'url' => 'https://meet.google.com/abc-defg-hij',
         ]);
         $DB->set_field('googlemeet', 'eventid', $eventid, ['id' => $gm->id]);
+        $DB->set_field('googlemeet', 'autosynchours', 4, ['id' => $gm->id]);
         $DB->delete_records('googlemeet_events', ['googlemeetid' => $gm->id]);
         $ids = [];
         foreach ([self::T, self::T + WEEKSECS] as $start) {

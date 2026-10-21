@@ -180,21 +180,26 @@ class recordings {
     /**
      * Synchronizes Google Drive recordings with the database.
      *
-     * New Drive files are inserted, trashed rows that reappear are restored, and active rows missing
-     * from Drive are moved to the trash. Requires mod/googlemeet:syncgoogledrive in the module context.
+     * New Drive files are inserted and trashed rows that reappear are restored. An active row the
+     * search did not return is moved to the trash only when $gonefilter confirms its Drive file is
+     * gone (deleted or in the Drive trash): absence from a search is not a fact about the file, and a
+     * change in how recordings are searched must not empty an activity. Requires
+     * mod/googlemeet:syncgoogledrive in the module context.
      *
      * @param int $googlemeetid the googlemeet ID
      * @param array $files Drive recording objects (recordingId, name, createdTime, duration, webViewLink, optional
      *     notestext/transcripttext); entries with ->unprocessed set are neither inserted nor restored.
      * @param bool $deferenrichment Queue one process_recording_enrichment task for the new and restored recordings
      *     instead of queuing AI analysis and new-recording notifications here.
-     * @return array 'recordings' list, 'stats' (inserted, updated, deleted, trashed, restored counts),
-     *     'newrecordingids' and 'restoredrecordingids'.
+     * @param callable|null $gonefilter Receives the Drive ids of active rows missing from $files and returns those
+     *     whose file is gone ({@see \mod_googlemeet\client::drive_files_gone()}); null trashes nothing.
+     * @return array 'recordings' list, 'stats' (inserted, updated, trashed, restored counts, and 'missing': active
+     *     rows the search did not return but kept), 'newrecordingids' and 'restoredrecordingids'.
      * @throws \dml_exception
      * @throws \required_capability_exception
      * @throws \moodle_exception
      */
-    public static function sync_recordings($googlemeetid, $files, bool $deferenrichment = false) {
+    public static function sync_recordings($googlemeetid, $files, bool $deferenrichment = false, ?callable $gonefilter = null) {
         global $DB;
 
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeetid, 0, false, MUST_EXIST);
@@ -241,14 +246,17 @@ class recordings {
             'updated' => 0,
             'trashed' => 0,
             'restored' => 0,
+            'missing' => 0,
         ];
 
+        // Drive id => row id of active rows the search did not return.
+        $missing = [];
         $updatednotes = 0;
         foreach ($googlemeetrecordings as $googlemeetrecording) {
             if (!isset($fileidsmap[$googlemeetrecording->recordingid])) {
                 if (empty($googlemeetrecording->deleted)) {
-                    // Active recording no longer in Drive: trashed below.
-                    $trashrecordings[] = $googlemeetrecording->id;
+                    // Not returned by the search: trashed below only if Drive confirms the file is gone.
+                    $missing[$googlemeetrecording->recordingid] = $googlemeetrecording->id;
                 }
                 continue;
             }
@@ -277,6 +285,16 @@ class recordings {
             }
         }
         $stats['updated'] = $updatednotes;
+
+        if ($missing) {
+            $gone = $gonefilter !== null ? array_flip(($gonefilter)(array_map('strval', array_keys($missing)))) : [];
+            foreach ($missing as $driveid => $rowid) {
+                if (isset($gone[(string)$driveid])) {
+                    $trashrecordings[] = $rowid;
+                }
+            }
+            $stats['missing'] = count($missing) - count($trashrecordings);
+        }
 
         if ($trashrecordings) {
             [$insql, $inparams] = $DB->get_in_or_equal($trashrecordings, SQL_PARAMS_NAMED);
