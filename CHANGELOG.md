@@ -33,6 +33,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the Meet conference record and the recorded span; the columns for manual linking and placement
   of later stages (`timelinked`, `placement`, `placementmanual`) are created now. First
   `db/upgrade.php` step (2026042001); backup and restore carry the new fields and remap the session.
+- Class recordings and other videos of the meeting (stage M8 of `docs/recording-lookup-plan.md`).
+  A recording whose recorded span overlaps its session's scheduled time and lasts at least
+  "Shortest class recording" minutes (`googlemeet/extraminutes`, 0 to 60, default 2) is a class
+  recording; one made outside the schedule or shorter goes to a collapsed "Other videos of this
+  meeting" list below the class recordings, in both views and outside their pages. The sync adds
+  such a recording hidden from students. A recording whose span is unknown (name search) stays a
+  class recording, so existing activities see no change. Teachers move a recording with "Show as a
+  class recording" (which also shows it to students) or "Move to other videos" (which hides it) in
+  the row's Actions menu, through the new web service `mod_googlemeet_set_recording_placement`
+  (logged as `recording_updated`); the sync never recomputes a placement set by hand. A recording
+  with a known span shows "Recorded 10:57–11:08 (11 min)", a bar of the scheduled and the recorded
+  span, and a flag when it ran more than a minute past the scheduled end, in the list and in the
+  recording page. Version 2026042002 (no database change).
 
 ### Changed
 

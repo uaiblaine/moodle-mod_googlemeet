@@ -33,6 +33,12 @@
     "datetimeiso": "2026-11-10T09:00:00+01:00",
     "duration": "1:02:00",
     "durationseconds": 3720,
+    "hasrecordedspan": true,
+    "recordedspanlabel": "Recorded 08:57–10:02 (65 min)",
+    "runspastendlabel": "Recording continued 2 min after the scheduled end",
+    "hasspanbar": true,
+    "spanscheduledstyle": "left: 4.62%; width: 92.31%;",
+    "spanrecordedstyle": "left: 0.00%; width: 100.00%;",
     "starttime": 0,
     "huburl": "https://example.com/mod/googlemeet/view.php?id=5&recording=12",
     "backurl": "https://example.com/mod/googlemeet/view.php?id=5",
@@ -160,6 +166,7 @@
       <span><span class="visually-hidden">{{# str }} hub_duration_label, mod_googlemeet {{/ str }}: </span>{{duration}}</span>
       {{#haschapters}}<span>{{# str }} hub_meta_chapters, mod_googlemeet, {{chaptercount}} {{/ str }}</span>{{/haschapters}}
     </div>
+    {{> mod_googlemeet/local/recording_span }}
   </header>
 
   <div class="googlemeet-hub-media-layout {{#haschapters}}googlemeet-hub-media-with-chapters{{/haschapters}}">

@@ -20,8 +20,9 @@
   Teacher-only "Actions" menu of a recording row (list and card views). Every action has a
   visible text label; the destructive one is last, separated and in danger style.
   The item classes keep the hooks used by mod_googlemeet/recordings_table and mod_googlemeet/ai_panel
-  (.recordingeditname, .recordinghowhide, .googlemeet-ai-toggle-btn, .googlemeet-ai-edit-btn,
-  .googlemeet-trash-recording).
+  (.recordingeditname, .recordinghowhide, .googlemeet-recording-placement, .googlemeet-ai-toggle-btn,
+  .googlemeet-ai-edit-btn, .googlemeet-trash-recording). An extra (isextra) has no AI panel row, so
+  it gets no panel toggle, and its placement item promotes it instead of demoting it.
 
   Example context (json):
   {
@@ -33,7 +34,8 @@
     "managematerialsurl": "https://example.com/mod/googlemeet/material.php?id=1&recording=1",
     "materialcount": 2,
     "hasai": true,
-    "aienabled": true
+    "aienabled": true,
+    "isextra": false
   }
 }}
 <div class="dropdown googlemeet-row-actions">
@@ -56,14 +58,20 @@
         <span class="googlemeet-action-label">{{#visible}}{{# str }} recording_hide_from_students_button, mod_googlemeet {{/ str }}{{/visible}}{{^visible}}{{# str }} recording_show_to_students_button, mod_googlemeet {{/ str }}{{/visible}}</span>
       </button>
     </li>
-    {{#aienabled}}
+    <li>
+      <button type="button" class="dropdown-item googlemeet-recording-placement" data-id="{{id}}"
+              data-placement="{{#isextra}}main{{/isextra}}{{^isextra}}extra{{/isextra}}">
+        {{#isextra}}{{# str }} recordingmakemain, mod_googlemeet {{/ str }}{{/isextra}}{{^isextra}}{{# str }} recordingmakeextra, mod_googlemeet {{/ str }}{{/isextra}}
+      </button>
+    </li>
+    {{^isextra}}{{#aienabled}}
     <li>
       <button type="button" class="dropdown-item googlemeet-ai-toggle-btn {{#hasai}}googlemeet-ai-toggle-active{{/hasai}}" data-id="{{id}}"
               data-hasai="{{#hasai}}1{{/hasai}}{{^hasai}}0{{/hasai}}" aria-expanded="false" aria-controls="googlemeet-ai-panel-{{id}}">
         {{# str }} list_action_aipanel, mod_googlemeet {{/ str }}
       </button>
     </li>
-    {{/aienabled}}
+    {{/aienabled}}{{/isextra}}
     <li>
       <button type="button" class="dropdown-item googlemeet-ai-edit-btn" data-id="{{id}}" data-recordingname="{{originalname}}">
         {{# str }} list_action_editai, mod_googlemeet {{/ str }}

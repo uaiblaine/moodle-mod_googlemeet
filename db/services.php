@@ -201,6 +201,13 @@ $functions = [
         'ajax' => true,
         'capabilities' => 'mod/googlemeet:editrecording',
     ],
+    'mod_googlemeet_set_recording_placement' => [
+        'classname' => 'mod_googlemeet\\external\\set_recording_placement',
+        'description' => 'Show a recording as a class recording or move it to the other videos of the meeting',
+        'type' => 'write',
+        'ajax' => true,
+        'capabilities' => 'mod/googlemeet:editrecording',
+    ],
     'mod_googlemeet_request_sync' => [
         'classname' => 'mod_googlemeet\\external\\request_sync',
         'description' => 'Queue a background Google Drive sync of an activity',

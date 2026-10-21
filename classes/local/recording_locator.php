@@ -59,6 +59,18 @@ class recording_locator {
     /** @var int Sessions older than this many seconds are not looked up in Meet (cost bound; the name search still runs). */
     public const MEET_LOOKBACK = 31 * 86400;
 
+    /** @var string Placement of a class recording: listed and played as the lesson of its session. */
+    public const PLACEMENT_MAIN = 'main';
+
+    /** @var string Placement of another video of the meeting: listed apart, hidden from students when the sync adds it. */
+    public const PLACEMENT_EXTRA = 'extra';
+
+    /** @var int Default shortest class recording in minutes (googlemeet/extraminutes, owner decision D8). */
+    public const DEFAULT_EXTRA_MINUTES = 2;
+
+    /** @var int Largest value of googlemeet/extraminutes. */
+    public const EXTRA_MINUTES_MAX = 60;
+
     /** @var string Meet artifact state of a recording or document whose Drive file exists. */
     private const FILE_GENERATED = 'FILE_GENERATED';
 
@@ -199,6 +211,62 @@ class recording_locator {
             }
         }
         return $best;
+    }
+
+    /**
+     * The shortest class recording in minutes: googlemeet/extraminutes within bounds.
+     *
+     * @return int Minutes between 0 and EXTRA_MINUTES_MAX.
+     */
+    public static function extra_minutes(): int {
+        $value = get_config('googlemeet', 'extraminutes');
+        $minutes = ($value === false || $value === null || $value === '') ? self::DEFAULT_EXTRA_MINUTES : (int)$value;
+        return max(0, min(self::EXTRA_MINUTES_MAX, $minutes));
+    }
+
+    /**
+     * Whether a recording is a class recording or another video of its meeting.
+     *
+     * A recording with a session and a measured span is a class recording when the span overlaps
+     * the session's scheduled time and lasts at least $extraminutes; otherwise it is an extra. A
+     * recording without a session or a measured span (name search, manual link, Meet without an
+     * end time) stays a class recording: the rule never demotes what it cannot measure, so sites
+     * with only name-search rows see no change. The caller skips rows a teacher placed by hand.
+     *
+     * @param int $recordingstart Recorded start (0 = unknown).
+     * @param int $recordingend Recorded end (0 = unknown).
+     * @param array|null $session The recording's session as ['start' => int, 'end' => int], null when it has none.
+     * @param int $extraminutes Shortest class recording in minutes.
+     * @return string PLACEMENT_MAIN or PLACEMENT_EXTRA.
+     */
+    public static function placement(int $recordingstart, int $recordingend, ?array $session, int $extraminutes): string {
+        if ($session === null || $recordingstart <= 0 || $recordingend < $recordingstart) {
+            return self::PLACEMENT_MAIN;
+        }
+        $start = (int)$session['start'];
+        // A session without a duration still has its start instant to overlap.
+        $end = max((int)$session['end'], $start + 1);
+        $overlaps = $recordingstart < $end && max($recordingend, $recordingstart + 1) > $start;
+        $longenough = $recordingend - $recordingstart >= $extraminutes * MINSECS;
+        return ($overlaps && $longenough) ? self::PLACEMENT_MAIN : self::PLACEMENT_EXTRA;
+    }
+
+    /**
+     * The placement the rule gives a stored or incoming recording row.
+     *
+     * @param stdClass $row Fields sessionid, recordingstart, recordingend.
+     * @param array $sessions Sessions keyed by id, each ['start' => int, 'end' => int].
+     * @param int $extraminutes Shortest class recording in minutes.
+     * @return string PLACEMENT_MAIN or PLACEMENT_EXTRA.
+     */
+    public static function placement_of(stdClass $row, array $sessions, int $extraminutes): string {
+        $sessionid = (int)($row->sessionid ?? 0);
+        return self::placement(
+            (int)($row->recordingstart ?? 0),
+            (int)($row->recordingend ?? 0),
+            $sessionid > 0 ? ($sessions[$sessionid] ?? null) : null,
+            $extraminutes
+        );
     }
 
     /**

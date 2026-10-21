@@ -182,6 +182,16 @@ if ($ADMIN->fulltree) {
         $windowpattern
     ));
 
+    // A recording shorter than this, or one wholly outside the schedule, is another video of the
+    // meeting ({@see \mod_googlemeet\local\recording_locator::placement()}). 0 to 60 minutes.
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/extraminutes',
+        get_string('extraminutes', 'googlemeet'),
+        get_string('extraminutes_desc', 'googlemeet'),
+        \mod_googlemeet\local\recording_locator::DEFAULT_EXTRA_MINUTES,
+        '/^(?:[0-9]|[1-5][0-9]|60)$/'
+    ));
+
     // AI Features section.
     $settings->add(new admin_setting_heading(
         'googlemeet/aiheading',

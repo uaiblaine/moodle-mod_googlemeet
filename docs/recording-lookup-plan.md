@@ -1,7 +1,7 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
-Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9); M3-M9
-not started.
+Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9), M8
+done (§3.10); M3-M7 and M9-M12 not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -400,6 +400,98 @@ recomputed; the WS (capability, other activity's recording rejected, guest, even
 context splits main and extras and hides invisible extras from students; Behat smoke: a teacher sees
 "Other videos of this meeting" with a seeded extra and moves it to the class recordings.
 
+### 3.11 Staff attendance (owner requirement, 2026-10-21)
+
+Every course user who runs the class (the organiser included) must be on the attendance list: it
+also serves as a productivity record.
+
+Today (`classes/local/attendance/report.php`, `service.php`): the candidates are the enrolled users
+with `mod/googlemeet:view`, so teachers are matched like anyone else, but the "staff" (users with
+`mod/googlemeet:viewreports`) appear only when they attended, mixed with the students under the
+"Student" column, and never as absent.
+
+Target: a separate "Staff" section in each session's report and in the export, one row per staff
+member (organiser first) with role, present/absent, first join, last leave, minutes, and minutes
+late against the scheduled start; a per-staff summary across sessions (sessions attended, total
+minutes, punctuality). The Meet participant of the organiser is a `signedinUser` like any other
+(`conferenceRecords.participants`; whether the API lists hosts without exception is not documented,
+measure it). Staff rows are personal data already covered by the attendance privacy provider; a
+productivity view of staff is sensitive and needs its own capability (D9).
+
+### 3.12 Restrict entry to the course's users (owner question, 2026-10-21)
+
+What the documentation says (research 2026-10-21; some only through search snippets):
+
+- **No per-user join token** exists: no signed URL or "join as" parameter in Meet links or the API.
+- Who joins without knocking depends on the meeting's access level: **Open** (anyone with the
+  link), **Trusted** (people of the organiser's Workspace, external users invited through the
+  Calendar event, dial-in), **Restricted** (only invitees: Calendar guests or people a host
+  invites during the meeting). Everyone else knocks and a host admits them; with "anyone with the
+  link can ask to join" unticked (host setting, no API field found) they are declined.
+- The plugin sets none of this today: a meeting gets the Workspace admin default or the host's
+  own setting, and the Calendar event has **no guests**, so under Trusted the course's external
+  students knock, and under Open anyone with the link enters. Which level "Bate-papo Moodle" has
+  is measurable: Meet `spaces.get` on `spaces/{meetingCode}` returns its `config.accessType`.
+- Levers the plugin has: (a) **Calendar guests**: add the enrolled users' e-mails to the event
+  (`events.patch`, `sendUpdates=none`, the existing Calendar scope); invitation limit about 200
+  guests (Calendar help; 1,000 for video events per another page). (b) **`accessType` RESTRICTED**
+  through `spaces.patch` (scope `meetings.space.settings`, non-sensitive; documented for auto
+  artifacts on Calendar meetings, not for `accessType`: test it). (c) **Space members**
+  (`spaces.members`, GA 2026-09-11): members "can join without knocking"; role `COHOST` makes a
+  teacher a co-host. Scope, limits, external users and Calendar-created spaces: not documented.
+- What it requires of users: they must join signed in with the Google account whose e-mail the
+  plugin invited, so the Moodle e-mail must be that Google account (an issue for students using
+  another Gmail). Large courses pass the guest limit; enrolments and unenrolments must patch the
+  guest list (event observers, an adhoc task). Guests get the event in their Google Calendar.
+
+Owner decisions of 2026-10-21 on this section: levers (b) Restricted and (c) space members are
+tested by the owner in the M10 probe; the guest sync is planned as follows.
+
+- **Guest sync respects who may enter the activity.** Guests are the enrolled users who can reach
+  the activity, filtered through its access restrictions
+  (`\core_availability\info_module::filter_user_list()`), so a restriction by group or grouping
+  limits the guest list. The plugin declares `FEATURE_GROUPS` false today (no group mode on the
+  activity): **separate groups** as such are not supported. Supporting them means either one
+  Meet per group (one Calendar event, room and recording set per group) or one shared room whose
+  guest list is the union; that is a design of its own (D12), not part of the first guest sync.
+- **Limits before inviting.** The organiser's limits depend on the Workspace edition (participants
+  per meeting, guests per event, live streaming). No Meet or Calendar API documented so far lets a
+  teacher's token read them; the Admin SDK licensing API needs an administrator. So: site settings
+  for the participant limit and whether live streaming is available (defaults by edition, set by
+  the admin), checked by the activity form, which shows the organiser a visual warning when the
+  course's guest count passes the limit. Where an API reading the real limit exists, it replaces
+  the setting (to research).
+- **Above the limit: live streaming**, when the edition allows it: invitees up to the limit join
+  the meeting, everyone else is offered the live stream. Whether the Calendar or Meet API can turn
+  on live streaming for an event is not researched yet (Calendar UI option "Add live streaming");
+  M10 researches it before any design.
+
+Stages: **M10** probe (read `spaces.get` config and, on a test meeting, patch `accessType` and add
+one member and one Calendar guest, then observe who knocks), then the activity setting "Who can
+join" (§3.8 `meetingrule_access`) applied with the chosen lever and the guest sync. **M11** staff
+attendance (§3.11).
+
+### 3.13 Attendance pairing screen (owner proposal, 2026-10-21)
+
+Meet reports participants that the matcher cannot tie to a student: another Google account than the
+Moodle e-mail, a name without an e-mail, an anonymous or phone participant. Today a teacher can
+link one unmatched row to a student per session (`service::link_manually()`; the Google id of a
+signed-in participant is remembered so later sessions match it automatically, and a student cannot
+be linked twice in one session).
+
+Proposal: a pairing screen per session, two columns: on the left the **absent** students, on the
+right the **unmatched** Meet participants (display name, kind signed-in/anonymous/phone, first join,
+last leave, minutes). The teacher pairs one with the other; the pairing:
+
+- is stored once: a signed-in participant's Google id is remembered for the activity and maps to
+  **one** student only (a second student cannot claim the same id; today nothing checks that
+  across sessions), so later sessions pair automatically and nothing is copied to other students;
+- for anonymous and phone participants (no stable id) applies to that session only;
+- can be undone, which also forgets the remembered id;
+- leaves an event in the log (who paired whom).
+
+Stage **M12**; it builds on the existing link action and its tests.
+
 ## 4. Stages
 
 | Stage | Content | Gate |
@@ -413,6 +505,9 @@ context splits main and extras and hides invisible extras from students; Behat s
 | **M6** texts and help | §5; README "How recordings are found" | lang lockstep |
 | **M7** meeting rules | §3.8: probe `spaces.get` on `spaces/{meetingCode}` of a Calendar meeting (read the current config), then the form section, an adhoc task that patches on save and on organiser change, sync-log rows | probe answers which fields a Calendar space accepts |
 | **M8** placement and time bar | §3.7: placement on insert, teacher override, the session time bar, extras list | Behat smoke; visual check |
+| **M10** entry restricted to the course | §3.12: probe first, then the "Who can join" rule with Calendar guests and/or space members, guest sync on enrolment changes | probe answers which lever works on a Calendar meeting |
+| **M11** staff attendance | §3.11: staff section, absent staff, per-staff summary, export, capability | Behat smoke; privacy test |
+| **M12** attendance pairing screen | §3.13: two columns, one remembered identity per student, undo, events | Behat smoke; anti-IDOR tests on the link action |
 | **M9** UX/UI review | screenshots and notes of every plugin page (teacher, student, admin) saved to `docs/ux-review/` for a later brainstorm; no code | — |
 
 Done: M0 (`72ad7cc`, results `51e3f6b`), M1 (trash on the file's state; mutation-checked: making
@@ -428,6 +523,15 @@ extra `sessionwindow_invalid` string; the relink notice reads `meetscope_relink_
 attendance is off. Mutation-checked (7 gates, pgsql and MariaDB): one session's recording never
 closes another, pending stays open, the grace ends it, a recording outside every window is not a
 candidate, a trashed or foreign Meet file is dropped, a manual row is never rewritten.
+
+M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
+recording to the extras also hides it from students; asking for the placement a recording already
+has keeps its visibility (security read F1); a placement recomputed by the sync keeps the row's
+visibility; the guest check runs before `require_capability`. Not done: the mobile app and the
+practice list do not split extras from class recordings (security read F2, consistency only: hidden
+extras never reach students). Mutation-checked (7 gates, pgsql and MariaDB): manual placement kept,
+extra inserted hidden, web service scoped to the activity, guest refused, same placement keeps
+visibility, short and out-of-schedule recordings are extras.
 
 Every stage: version bump `20260420XX` + `CHANGELOG.md`; release `v5.2-r2` after M6. Full
 pipeline once per pull request (fleet rule 4).
@@ -521,3 +625,15 @@ Texts for §3.7 and §3.8:
   lock some of them.
 - **D8 Short-recording threshold.** `extraminutes` = 2 by default; the owner's real recordings of
   2026-10-21/22 will show whether 2 is right.
+- **D9 Staff in attendance.** Who counts as staff (users with `viewreports`: teachers, non-editing
+  teachers, managers?), whether managers who never teach are listed, and who may see the
+  per-staff productivity summary (a new capability, managers only by default?).
+- **D10 Entry restriction.** None (today), Calendar guests with Trusted, or Calendar guests with
+  Restricted; whether students whose Moodle e-mail is not their Google account are acceptable
+  knockers; what to do above the guest limit.
+- **D11 Teachers as co-hosts.** Make every course teacher a co-host through space members, or
+  only the organiser hosts.
+- **D12 Separate groups.** One meeting per group or one shared room with the union of the groups as
+  guests; whether the activity gains a group mode at all.
+- **D13 Limits and live streaming.** Who sets the edition limits (site settings by the admin, as
+  proposed), whether passing the limit only warns or also switches the event to live streaming.

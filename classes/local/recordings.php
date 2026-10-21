@@ -60,7 +60,7 @@ class recordings {
             'googlemeet_recordings',
             $params,
             'createdtime ' . $order,
-            'id,googlemeetid,name,createdtime,duration,webviewlink,visible',
+            'id,googlemeetid,name,createdtime,duration,webviewlink,visible,placement,sessionid,recordingstart,recordingend',
             $offset,
             $limit
         );
@@ -183,8 +183,10 @@ class recordings {
      * New Drive files are inserted and trashed rows that reappear are restored. An active row the
      * search did not return is moved to the trash only when $gonefilter confirms its Drive file is
      * gone (deleted or in the Drive trash): absence from a search is not a fact about the file, and a
-     * change in how recordings are searched must not empty an activity. Requires
-     * mod/googlemeet:syncgoogledrive in the module context.
+     * change in how recordings are searched must not empty an activity. Each new row gets its
+     * placement ({@see recording_locator::placement()}); an extra starts hidden from students. A row
+     * whose session or recorded span this sync fills gets its placement recomputed, unless a teacher
+     * placed it. Requires mod/googlemeet:syncgoogledrive in the module context.
      *
      * @param int $googlemeetid the googlemeet ID
      * @param array $files Drive recording objects (recordingId, name, createdTime, duration, webViewLink, optional
@@ -210,6 +212,11 @@ class recordings {
         require_capability('mod/googlemeet:syncgoogledrive', $context);
 
         $googlemeetrecordings = $DB->get_records('googlemeet_recordings', ['googlemeetid' => $googlemeetid]);
+
+        // Scheduled sessions and the shortest class recording, for the placement rule (§3.7 of
+        // docs/recording-lookup-plan.md).
+        $sessions = self::sessions_by_id((int)$googlemeetid);
+        $extraminutes = recording_locator::extra_minutes();
 
         // Lookup maps keyed by the Drive recording id.
         $recordingsbyid = [];
@@ -276,6 +283,7 @@ class recordings {
                 continue;
             }
             $update = self::lookup_fields_update($googlemeetrecording, $incoming);
+            $update += self::placement_update($googlemeetrecording, $update, $sessions, $extraminutes);
             if (empty($googlemeetrecording->notestext) && !empty($incoming->notestext)) {
                 $update['notestext'] = $incoming->notestext;
                 $update['notesdocid'] = $incoming->notesdocid ?? null;
@@ -339,7 +347,9 @@ class recordings {
                     $update->notestext = $restorerecording->notestext;
                     $update->notesdocid = $restorerecording->notesdocid ?? null;
                 }
-                foreach (self::lookup_fields_update($existing, $restorerecording) as $field => $value) {
+                $lookup = self::lookup_fields_update($existing, $restorerecording);
+                $lookup += self::placement_update($existing, $lookup, $sessions, $extraminutes);
+                foreach ($lookup as $field => $value) {
                     $update->$field = $value;
                 }
                 $DB->update_record('googlemeet_recordings', $update);
@@ -368,6 +378,11 @@ class recordings {
                 $recording->conferencerecord = (string)($insertrecording->conferencerecord ?? '') ?: null;
                 $recording->recordingstart = (int)($insertrecording->recordingstart ?? 0);
                 $recording->recordingend = (int)($insertrecording->recordingend ?? 0);
+                // An extra (outside the schedule or too short) waits hidden until a teacher shows it (D6).
+                $recording->placement = recording_locator::placement_of($recording, $sessions, $extraminutes);
+                if ($recording->placement === recording_locator::PLACEMENT_EXTRA) {
+                    $recording->visible = 0;
+                }
 
                 // Add transcript if available. A document id alone (a Meet transcript a deferred sync has
                 // not read yet) is kept for the enrichment task.
@@ -476,6 +491,53 @@ class recordings {
             }
         }
         return $changes;
+    }
+
+    /**
+     * The placement change a lookup-field update implies for an existing row.
+     *
+     * The placement is recomputed only when the update fills the session or the recorded span, and
+     * never on a row a teacher placed by hand. Visibility is left as it is: only a row the sync
+     * inserts as an extra starts hidden.
+     *
+     * @param stdClass $existing Stored googlemeet_recordings row.
+     * @param array $update Lookup fields about to be written ({@see self::lookup_fields_update()}).
+     * @param array $sessions Sessions of the activity keyed by id ({@see self::sessions_by_id()}).
+     * @param int $extraminutes Shortest class recording in minutes.
+     * @return array ['placement' => string] when it changes, else empty.
+     */
+    public static function placement_update(stdClass $existing, array $update, array $sessions, int $extraminutes): array {
+        if (!empty($existing->placementmanual)) {
+            return [];
+        }
+        if (!array_intersect_key($update, array_flip(['sessionid', 'recordingstart', 'recordingend']))) {
+            return [];
+        }
+        $merged = (object)($update + (array)$existing);
+        $placement = recording_locator::placement_of($merged, $sessions, $extraminutes);
+        if ($placement === (string)($existing->placement ?? recording_locator::PLACEMENT_MAIN)) {
+            return [];
+        }
+        return ['placement' => $placement];
+    }
+
+    /**
+     * Scheduled sessions of an activity keyed by id.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return array Session id => ['start' => int, 'end' => int].
+     */
+    public static function sessions_by_id(int $googlemeetid): array {
+        global $DB;
+        $sessions = [];
+        $records = $DB->get_records('googlemeet_events', ['googlemeetid' => $googlemeetid], '', 'id, eventdate, duration');
+        foreach ($records as $record) {
+            $sessions[(int)$record->id] = [
+                'start' => (int)$record->eventdate,
+                'end' => (int)$record->eventdate + (int)$record->duration,
+            ];
+        }
+        return $sessions;
     }
 
     /**

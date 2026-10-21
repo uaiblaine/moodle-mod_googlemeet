@@ -22,14 +22,15 @@ use mod_googlemeet\local\materials;
 use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recording_media;
 use mod_googlemeet\local\recording_progress;
+use mod_googlemeet\local\recording_span;
 use mod_googlemeet\local\recordings;
 use mod_googlemeet\question_service;
 use moodle_url;
 use stdClass;
 
 /**
- * The per-recording hub (mod_googlemeet/recording_hub): player, AI summary, key points, chapters,
- * questions, materials, the teacher-only transcript and notes, and the "continue" label.
+ * The per-recording hub (mod_googlemeet/recording_hub): player, recorded span, AI summary, key points,
+ * chapters, questions, materials, the teacher-only transcript and notes, and the "continue" label.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -293,7 +294,7 @@ class recording_hub {
                 '/mod/googlemeet/material.php',
                 ['id' => $cm->id, 'recording' => $recording->id]
             ))->out(false),
-        ], $progressstate, $aireview);
+        ], $progressstate, $aireview, recording_span::context($recording, recording_span::sessions_for([$recording])));
 
         echo $OUTPUT->render_from_template('mod_googlemeet/recording_hub', $templatecontext);
     }

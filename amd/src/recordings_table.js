@@ -173,7 +173,7 @@ const show = element => {
 };
 
 /**
- * Wire the teacher row actions: inline rename, show/hide, restore, purge and trash.
+ * Wire the teacher row actions: inline rename, show/hide, placement, restore, purge and trash.
  *
  * @param {number} cmid Course module id.
  * @param {Object} strings Lang strings (renamelabel, hidden, purge, purgeconfirm, trash, trashconfirm).
@@ -312,8 +312,8 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
         btn.addEventListener('click', () => {
             const recordingid = btn.getAttribute('data-id');
             // Works in both views: card grid (.googlemeet-recording-card) and
-            // list view (.googlemeet-recording-listitem).
-            const card = btn.closest('.googlemeet-recording-card, .googlemeet-recording-listitem');
+            // list view (.googlemeet-recording-listitem), and in the other videos (.googlemeet-recording-extra).
+            const card = btn.closest('.googlemeet-recording-card, .googlemeet-recording-listitem, .googlemeet-recording-extra');
             const label = btn.querySelector('.googlemeet-action-label');
             const oldLabel = label ? label.textContent : '';
 
@@ -329,7 +329,8 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
                 const visible = response.visible === true || response.visible === 1 ||
                     response.visible === '1' || response.visible === 'true';
                 const visibilityLabel = btn.getAttribute(visible ? 'data-label-hide' : 'data-label-show');
-                const isListRow = !!card && card.classList.contains('googlemeet-recording-listitem');
+                const isListRow = !!card && (card.classList.contains('googlemeet-recording-listitem') ||
+                    card.classList.contains('googlemeet-recording-extra'));
                 btn.disabled = false;
                 if (visibilityLabel && label) {
                     label.textContent = visibilityLabel;
@@ -367,6 +368,27 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
                 if (label) {
                     label.textContent = oldLabel;
                 }
+            });
+        });
+    });
+
+    // Placement: the row moves between the class recordings and the other videos, so reload to redraw both lists.
+    document.querySelectorAll('.googlemeet-recording-placement').forEach(btn => {
+        btn.addEventListener('click', () => {
+            btn.disabled = true;
+            Ajax.call([{
+                methodname: 'mod_googlemeet_set_recording_placement',
+                args: {
+                    coursemoduleid: cmid,
+                    recordingid: btn.getAttribute('data-id'),
+                    placement: btn.getAttribute('data-placement'),
+                },
+            }])[0].then(() => {
+                reloadRecordingList(btn.getAttribute('data-id'));
+                return true;
+            }).catch(ex => {
+                btn.disabled = false;
+                Notification.exception(ex);
             });
         });
     });

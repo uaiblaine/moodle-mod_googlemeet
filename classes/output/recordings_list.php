@@ -19,8 +19,10 @@ namespace mod_googlemeet\output;
 use context_module;
 use mod_googlemeet\client;
 use mod_googlemeet\local\recording_format;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recording_search;
+use mod_googlemeet\local\recording_span;
 use mod_googlemeet\local\recordings;
 use moodle_url;
 use single_button;
@@ -29,7 +31,7 @@ use stdClass;
 /**
  * The recordings panel of the activity view (mod_googlemeet/recordingstable and
  * mod_googlemeet/syncbutton): filters, pagination, per-lesson progress or the students' counts
- * for teachers, the trash and the Google Drive sync panel.
+ * for teachers, the other videos of the meeting, the trash and the Google Drive sync panel.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -142,6 +144,9 @@ class recordings_list {
             }));
         }
 
+        // Other videos of the meeting are listed apart, below the class recordings and outside their pages.
+        [$allrecordings, $extras] = self::split_by_placement($allrecordings);
+
         $totalrecordings = count($allrecordings);
         $totalpages = max(1, (int)ceil($totalrecordings / $maxrecordings));
         $page = min($page, max(0, $totalpages - 1)); // Ensure page is within bounds.
@@ -224,6 +229,28 @@ class recordings_list {
                 '/mod/googlemeet/material.php',
                 ['id' => $cm->id, 'recording' => $recording->id]
             ))->out(false);
+        }
+        // Recorded span beside the schedule, for the class recordings of the page and every extra.
+        $spansessions = recording_span::sessions_for(array_merge($recordings, $extras));
+        foreach ($recordings as $recording) {
+            foreach (recording_span::context($recording, $spansessions) as $key => $value) {
+                $recording->$key = $value;
+            }
+        }
+        foreach ($extras as $extra) {
+            $extra->isextra = true;
+            $extra->huburl = (new moodle_url(
+                '/mod/googlemeet/view.php',
+                ['id' => $cm->id, 'recording' => $extra->id]
+            ))->out(false);
+            $extra->managematerialsurl = (new moodle_url(
+                '/mod/googlemeet/material.php',
+                ['id' => $cm->id, 'recording' => $extra->id]
+            ))->out(false);
+            $extra->materialcount = 0;
+            foreach (recording_span::context($extra, $spansessions) as $key => $value) {
+                $extra->$key = $value;
+            }
         }
         $prevgroup = null;
         foreach ($recordings as $recording) {
@@ -351,6 +378,11 @@ class recordings_list {
         $html .= $OUTPUT->render_from_template('mod_googlemeet/recordingstable', [
             'recordings' => $recordings,
             'hasrecordings' => !empty($recordings),
+            // Students only get the visible extras ($params above); with none, the section is absent.
+            'extras' => array_values($extras),
+            'hasextras' => !empty($extras),
+            'extracount' => count($extras),
+            'extrashelp' => get_string('recordingextras_help', 'googlemeet', recording_locator::extra_minutes()),
             'coursemoduleid' => $cm->id,
             'hascapability' => $hascapability,
             'aienabled' => $aienabled,
@@ -458,6 +490,25 @@ class recordings_list {
         $html .= '</div>';
 
         echo $html;
+    }
+
+    /**
+     * Split recordings into class recordings and other videos of the meeting, keeping their order.
+     *
+     * @param stdClass[] $recordings Recordings as {@see recordings::list_recordings()} returns them.
+     * @return array [class recordings, extras], both lists.
+     */
+    public static function split_by_placement(array $recordings): array {
+        $main = [];
+        $extras = [];
+        foreach ($recordings as $recording) {
+            if (($recording->placement ?? recording_locator::PLACEMENT_MAIN) === recording_locator::PLACEMENT_EXTRA) {
+                $extras[] = $recording;
+            } else {
+                $main[] = $recording;
+            }
+        }
+        return [$main, $extras];
     }
 
     /**

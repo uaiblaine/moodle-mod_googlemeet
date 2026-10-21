@@ -4662,3 +4662,100 @@ mark.googlemeet-transcript-match-current {
 .googlemeet-admin-status td {
     vertical-align: top;
 }
+
+/* Recorded span beside the scheduled time (mod_googlemeet/local/recording_span): a slim bar whose two
+   segments get their left and width inline, the scheduled span as a muted band and the recorded
+   span as a thinner bar on top. */
+.googlemeet-recorded-span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+.googlemeet-recorded-span .googlemeet-recorded-span-late {
+    font-weight: 500;
+}
+
+.googlemeet-recorded-span .googlemeet-span-bar {
+    position: relative;
+    flex: 1 1 100%;
+    max-width: 20rem;
+    height: 0.5rem;
+    border-radius: 0.25rem;
+    background-color: var(--bs-tertiary-bg, #f8f9fa);
+    overflow: hidden;
+}
+
+.googlemeet-span-bar .googlemeet-span-bar-scheduled,
+.googlemeet-span-bar .googlemeet-span-bar-recorded {
+    position: absolute;
+    min-width: 2px;
+    border-radius: 0.25rem;
+}
+
+.googlemeet-span-bar .googlemeet-span-bar-scheduled {
+    top: 0;
+    bottom: 0;
+    background-color: var(--bs-border-color, #dee2e6);
+}
+
+.googlemeet-span-bar .googlemeet-span-bar-recorded {
+    top: 0.125rem;
+    bottom: 0.125rem;
+    background-color: var(--bs-primary, var(--primary, #0f6cbf));
+}
+
+.googlemeet-recording-hub .googlemeet-recorded-span {
+    margin-top: 0.25rem;
+}
+
+/* Other videos of the meeting: collapsed, smaller, one compact list for both views. */
+.googlemeet-recording-extras {
+    font-size: 0.875rem;
+}
+
+.googlemeet-recording-extras > .googlemeet-recording-extras-summary {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.googlemeet-recording-extras .googlemeet-recording-extras-help {
+    font-size: 0.8rem;
+}
+
+.googlemeet-recording-extras .googlemeet-recording-extras-list {
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.5rem;
+}
+
+.googlemeet-recording-extras-list .googlemeet-recording-extra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.googlemeet-recording-extras-list .googlemeet-recording-extra + .googlemeet-recording-extra {
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.googlemeet-recording-extras-list .googlemeet-recording-extra-main {
+    flex: 1 1 15rem;
+    min-width: 0;
+}
+
+.googlemeet-recording-extras-list .googlemeet-recording-extra-meta {
+    font-size: 0.8rem;
+}
+
+.googlemeet-recording-extras-list .googlemeet-recording-extra.googlemeet-recording-hidden {
+    opacity: 0.75;
+    background: transparent;
+}

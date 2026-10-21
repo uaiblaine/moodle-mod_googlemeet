@@ -17,13 +17,14 @@
 namespace mod_googlemeet\event;
 
 /**
- * A teacher renamed a recording or changed whether students see it.
+ * A teacher renamed a recording, changed whether students see it or where it is listed.
  *
- * Triggered by the mod_googlemeet_recording_edit_name and mod_googlemeet_showhide_recording web
- * services, the only writers of those fields outside the Drive sync.
+ * Triggered by the mod_googlemeet_recording_edit_name, mod_googlemeet_showhide_recording and
+ * mod_googlemeet_set_recording_placement web services, the only writers of those fields outside the
+ * Drive sync.
  *
  * @property-read array $other {
- *      - string field: the field that changed, "name" or "visible".
+ *      - string field: the field that changed, "name", "visible" or "placement".
  * }
  *
  * @package     mod_googlemeet
@@ -74,12 +75,12 @@ class recording_updated extends \core\event\base {
      * Validate the custom data.
      *
      * @return void
-     * @throws \coding_exception When other['field'] is missing or not "name"/"visible"
+     * @throws \coding_exception When other['field'] is missing or not "name", "visible" or "placement"
      */
     protected function validate_data() {
         parent::validate_data();
-        if (!isset($this->other['field']) || !in_array($this->other['field'], ['name', 'visible'], true)) {
-            throw new \coding_exception('The \'field\' value must be set in other to "name" or "visible".');
+        if (!isset($this->other['field']) || !in_array($this->other['field'], ['name', 'visible', 'placement'], true)) {
+            throw new \coding_exception('The \'field\' value must be set in other to "name", "visible" or "placement".');
         }
     }
 

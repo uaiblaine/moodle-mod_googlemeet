@@ -181,7 +181,8 @@ final class recording_lookup_sync_test extends \advanced_testcase {
         $this->assertSame('conferenceRecords/c1', $row->conferencerecord);
         $this->assertSame($start, (int)$row->recordingstart);
         $this->assertSame($start + 40 * MINSECS, (int)$row->recordingend);
-        $this->assertSame('main', $row->placement);
+        // Wholly before the scheduled start: the window accepts it, M8 places it among the extras.
+        $this->assertSame('extra', $row->placement);
         $this->assertSame('notes1', $row->notesdocid);
         $this->assertStringContainsString('Notas da aula', $row->notestext);
         $this->assertSame('notes1', $row->transcriptfileid);
