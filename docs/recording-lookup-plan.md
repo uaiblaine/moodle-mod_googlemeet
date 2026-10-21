@@ -1,6 +1,7 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
-Status: PROPOSED (2026-10-21). Nothing implemented. Owner decisions D1-D5 at the end.
+Status: PROPOSED (2026-10-21). M0 done (results in §2.1); M1-M6 not started. Owner decisions
+D1-D5 at the end.
 
 ## 1. Problem
 
@@ -41,11 +42,11 @@ Consequences in today's code:
 | Recordings go to the organiser's My Drive, folder **"Google Meet"**, one sub-folder per meeting; the old "Meet Recordings" is renamed **"Legacy Meet Recordings"** and moved inside it (rollout from July 2026) | CONFIRMED | [Meet help 9308681](https://support.google.com/meet/answer/9308681); Workspace Updates, 2026-07-22, "Google Meet now organizes your meeting notes, transcripts and recordings in your Google Drive" (Google tells admins to audit scripts that depend on folder names or ids) |
 | Recurring-meeting instances share one sub-folder; attendees with access get shortcuts in their own "Google Meet" folder | CONFIRMED (Workspace Updates post, from a search summary; the page itself was not reachable through the proxy) | as above |
 | The recording is linked to the Calendar event | CONFIRMED, **only when the recording starts at the scheduled meeting time**; otherwise the link goes by e-mail to the organiser and to whoever started it | [Meet help 9308681](https://support.google.com/meet/answer/9308681) |
-| Transcripts and Gemini notes are attached to the Calendar event | NOT DOCUMENTED (the owner observes the notes on the event; to be measured in stage M0) | — |
+| Transcripts and Gemini notes are attached to the Calendar event | NOT DOCUMENTED; M0 **observed** the Gemini notes Doc attached (§2.1) | — |
 | `events.attachments[]` carries `fileId` (the Drive Files id), `fileUrl`, `title`, `mimeType`, `iconLink`; `supportsAttachments` is needed only to **modify** attachments | CONFIRMED | [Calendar Events reference](https://developers.google.com/workspace/calendar/api/v3/reference/events) |
-| `events.get` returns the attachments Meet adds | NOT DOCUMENTED (M0 measures it) | — |
+| `events.get` returns the attachments Meet adds | NOT DOCUMENTED; M0 **observed** it (§2.1) | — |
 | `conferenceData.conferenceId` of a `hangoutsMeet` conference is the meeting code (`aaa-bbbb-ccc`) | CONFIRMED | Calendar Events reference |
-| File name pattern `<title> - <date time zone> - Recording`, and the Transcript and Notes suffixes | NOT DOCUMENTED anywhere official: observed only, may change and may be localised | — |
+| File name pattern `<title> - <date time zone> - Recording`, and the Transcript and Notes suffixes | NOT DOCUMENTED anywhere official; M0 observed a localised notes suffix and an English recording suffix (§2.1) | — |
 | Meet REST v2 `conferenceRecords.list` filters on `space.meeting_code`, `space.name`, `start_time`, `end_time` | CONFIRMED | [conferenceRecords.list](https://developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords/list) |
 | `conferenceRecords.recordings`: `state` (`STARTED`, `ENDED`, `FILE_GENERATED`), `startTime`, `endTime`, `driveDestination.file` (Drive id of the MP4), `driveDestination.exportUri` | CONFIRMED | [recordings resource](https://developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords.recordings) |
 | `conferenceRecords.transcripts`: same states, `docsDestination` (the transcript Google Doc) | CONFIRMED | [transcripts resource](https://developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords.transcripts) |
@@ -60,13 +61,50 @@ What this changes in the owner's proposal:
 
 - **Calendar is a good source, not a sufficient one.** It is documented for the recording only, and
   only when the recording starts on schedule: the case raised earlier (recording before the
-  scheduled time) is exactly the one Calendar does **not** cover.
+  scheduled time) is exactly the one Calendar may **not** cover (M0 saw a recording 54 minutes
+  early still attached, §2.1; the limit is unknown).
 - **The Meet REST API is the documented, name-independent source** (recording, transcript and
   notes by Drive id, with start and end times to tie each one to a session). The plugin already
   calls it for attendance ([classes/local/attendance/meet_api_source.php](../classes/local/attendance/meet_api_source.php)
   `list_conferences()`), but asks for its scope only while attendance is enabled.
 - The plugin already holds the full `drive` scope, so reading any file the lookup returns needs no
   new Drive scope.
+
+### 2.1 M0 results (2026-10-21)
+
+One run of `cli/probe_recording_sources.php` on the owner's staging site (Moodle 5.2), activity
+"Bate-papo Moodle", single (non-recurring) event, organiser account in a pt-BR Google Workspace
+with the Meet scope granted. One sample: read each line as "seen once", not as Google's rule.
+
+| Question | Observed |
+|---|---|
+| Does `events.get` return what Meet attached? | **Yes**: 2 attachments, the MP4 and the Gemini notes Doc, both with `fileId` |
+| Is a recording made before the scheduled time attached to the event? | **Yes, in this case**: session 18:00-19:00, conference 17:06-17:08 (54 min early), still attached. The help page's "only when it starts at the scheduled time" is looser than it reads, but its limit is unknown |
+| Calendar attachment titles | Video: the file name. Notes: **"Anotações do Gemini"** (localised, not the file name) |
+| Meet API for the same conference | `recordings` FILE_GENERATED → the same MP4 id; `smartNotes` FILE_GENERATED → the notes Doc; **`transcripts` FILE_GENERATED → the same notes Doc** |
+| `smartNotes` endpoint | Answered (available on this account; GA status still not documented) |
+| Folder | `Meu Drive / Google Meet / Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00`: one sub-folder **per conference**, named after title and start (recurring series not probed yet) |
+| File names | `Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00 - Recording` (English suffix in a pt-BR account) and `Bate-papo Moodle - 2026/10/20 17:06 GMT-03:00 - Anotações do Gemini` (localised suffix) |
+| Timing | Conference ended 17:08; notes Doc created 17:11, MP4 created 17:14 |
+| Today's name search | Found the MP4 (name starts with the activity name), searching the whole Drive since no "Meet Recordings" folder exists |
+| Stored rows | **0**, about 11 h after the session ended: the sync had not imported a file the name search finds. Cause not established (autosync off for the activity, cron, or a failed attempt): read `googlemeet_events.autosynced/syncattempts/nextsyncattempt` and `googlemeet_sync_log` for activity 1 |
+
+What this changes:
+
+- **The transcript is not a separate file here.** Meet points `transcripts` at the Gemini notes Doc,
+  which carries the transcript itself (as a tab of that Doc, to be confirmed). §1.4 stands
+  (looking for `.txt`/`.vtt` finds nothing) and the fix is no longer "export the transcript Doc"
+  but "read the transcript part of the notes Doc". Whether Drive `files.export` returns every tab
+  or only the first is an open question for M2 (the Docs API `documents.get` with
+  `includeTabsContent=true` returns them separately).
+- **Calendar is stronger than documented**: a working source even without the Meet scope, early
+  recording included. It stays second because its time limit and its behaviour for recurring
+  series are unknown.
+- **D5 is answered by the data**: Calendar titles are localised ("Anotações do Gemini"), so title
+  matching would need one pattern per language. Take the kind from the Meet API when it answers;
+  without it, from the MIME type (MP4 = recording, Google Doc = notes, including the transcript).
+- Follow-up probe before M3: a **recurring** activity with at least two recorded sessions (does
+  each instance carry its own attachments, does the series share one sub-folder).
 
 ## 3. Target design
 
@@ -222,6 +260,6 @@ Keys are new unless marked (changed). Both files stay alphabetically sorted.
   a video in someone else's Drive breaks when that person leaves.
 - **D4 Window defaults.** 60 minutes before, 180 after, site-wide. Per activity only if a real case
   needs it.
-- **D5 Calendar Docs without the Meet API.** Tell transcript from notes by the attachment title
-  (localised, undocumented) or ignore Calendar Docs when the Meet API is available and use the
-  title only as a fallback. Recommendation: the latter, after M0 shows the real titles.
+- **D5 Calendar Docs without the Meet API.** M0 showed localised titles ("Anotações do Gemini") and
+  the transcript inside the notes Doc. Recommendation: kind from the Meet API when it answers,
+  otherwise from the MIME type only (Google Doc = notes with transcript); never from the title.
