@@ -17,12 +17,13 @@
 namespace mod_googlemeet\local\attendance;
 
 /**
- * Site switch and Google OAuth scope management for Meet attendance.
+ * Site switch for Meet attendance and Google OAuth scope management for the Meet REST API.
  *
- * The Meet REST API scope is only requested while the site setting is on. Turning it on does not
- * upgrade the tokens teachers already granted: Moodle keeps refreshing the old refresh token, so
- * the teacher who organises the meetings has to unlink and link the Google account again. We
- * remember that relink in a user preference and show a notice until it happens.
+ * The Meet REST API scope is requested while real attendance is on or the recording sync reads the
+ * Meet meeting records ({@see self::requested()}). Turning either on does not upgrade the tokens
+ * teachers already granted: Moodle keeps refreshing the old refresh token, so the teacher who
+ * organises the meetings has to unlink and link the Google account again. We remember that relink
+ * in a user preference and show a notice until it happens.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -42,6 +43,20 @@ class scope {
      */
     public static function site_enabled(): bool {
         return !empty(get_config('googlemeet', 'attendanceenabled'));
+    }
+
+    /**
+     * Whether the Meet REST API scope is requested from Google.
+     *
+     * Attendance and the recording sync's Meet source both read the Meet REST API with the
+     * organiser's token. {@see self::site_enabled()} keeps meaning "attendance is on": the attendance
+     * pages and tasks read it, this decides the OAuth request and the grant record.
+     *
+     * @return bool
+     */
+    public static function requested(): bool {
+        return self::site_enabled()
+            || \mod_googlemeet\local\recording_locator::source_enabled(\mod_googlemeet\local\recording_locator::SOURCE_MEETAPI);
     }
 
     /**
@@ -67,7 +82,7 @@ class scope {
     /**
      * Called from the OAuth callback after the user linked Google.
      *
-     * Records the grant (when the Meet scope was requested) and removes refresh tokens left from
+     * Records the grant (when the Meet scope was requested, {@see self::requested()}) and removes refresh tokens left from
      * earlier links with other scopes: core looks the refresh token up by user and issuer only, so
      * a stale row could be picked instead of the new one.
      *
@@ -96,7 +111,7 @@ class scope {
             }
         }
 
-        if (self::site_enabled()) {
+        if (self::requested()) {
             set_user_preference(self::PREF_GRANTED, time(), $userid);
         }
     }
@@ -148,8 +163,10 @@ class scope {
     /**
      * Whether the "link your Google account again" notice applies to this user and activity.
      *
-     * Only the organiser can fix it (the fetch runs with the organiser's token), so only the
-     * organiser gets the notice with the action; other teachers get organiser_relink_pending().
+     * Only the organiser can fix it (the fetch and the recording sync run with the organiser's token),
+     * so only the organiser gets the notice with the action; other teachers get
+     * organiser_relink_pending(). It applies while attendance is on for the activity or the recording
+     * sync reads Meet meeting records: a grant recorded before either was on lacks the Meet scope.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
@@ -159,8 +176,13 @@ class scope {
     public static function needs_relink(\stdClass $googlemeet, \context_module $context, \stdClass $user): bool {
         global $DB;
 
+        $forattendance = self::activity_enabled($googlemeet);
+        $forrecordings = \mod_googlemeet\local\recording_locator::source_enabled(
+            \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI
+        ) && has_capability('mod/googlemeet:syncgoogledrive', $context, $user);
+        // The relink action lives on attendance.php, which requires viewreports.
         if (
-            !self::activity_enabled($googlemeet) || !has_capability('mod/googlemeet:viewreports', $context, $user)
+            !($forattendance || $forrecordings) || !has_capability('mod/googlemeet:viewreports', $context, $user)
                 || !self::is_organiser($googlemeet, $user)
         ) {
             return false;
@@ -168,7 +190,8 @@ class scope {
         if (!self::granted((int)$user->id)) {
             return true;
         }
-        return $DB->record_exists('googlemeet_attendance_sync', ['googlemeetid' => $googlemeet->id, 'status' => 'scope']);
+        return $forattendance
+            && $DB->record_exists('googlemeet_attendance_sync', ['googlemeetid' => $googlemeet->id, 'status' => 'scope']);
     }
 
     /**
@@ -213,8 +236,11 @@ class scope {
         }
         $url = new \moodle_url('/mod/googlemeet/attendance.php', ['id' => $context->instanceid, 'action' => 'relink',
             'sesskey' => sesskey()]);
+        // Without attendance on this activity the grant is missing for the recording sync only: say so,
+        // not "to read real attendance".
+        $string = self::activity_enabled($googlemeet) ? 'attendance_relink_notice' : 'meetscope_relink_notice';
         return $OUTPUT->notification(
-            get_string('attendance_relink_notice', 'googlemeet', $url->out()),
+            get_string($string, 'googlemeet', $url->out()),
             \core\output\notification::NOTIFY_WARNING
         );
     }

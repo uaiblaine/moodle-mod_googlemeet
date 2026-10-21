@@ -28,6 +28,7 @@ use mod_googlemeet\client;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\impersonation;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_probe;
 
 define('CLI_SCRIPT', true);
@@ -39,8 +40,8 @@ require_once($CFG->libdir . '/clilib.php');
     'cmid' => 0,
     'googlemeetid' => 0,
     'sessions' => 10,
-    'before' => 60,
-    'after' => 180,
+    'before' => '',
+    'after' => '',
     'json' => false,
     'help' => false,
 ], [
@@ -66,13 +67,17 @@ Options:
   -c, --cmid=ID           Course module id of the activity (the id= of view.php)
   -g, --googlemeetid=ID   Activity instance id, instead of --cmid
   -n, --sessions=N        Number of past sessions to probe (default 10)
-      --before=MIN        Minutes before a session start that still belong to it (default 60)
-      --after=MIN         Minutes after a session end that still belong to it (default 180)
+      --before=MIN        Minutes before a session start that still belong to it (default: the
+                          activity's session window, as the sync uses it)
+      --after=MIN         Minutes after a session end that still belong to it (default: the
+                          activity's session window)
   -j, --json              Print the raw report as JSON instead of text
   -h, --help              Show this help
 
 The Meet REST API answers only when the organiser linked Google while the Meet read-only scope was
-requested (site setting: real attendance enabled); otherwise its section reports the scope error.
+requested (real attendance enabled, or the Google Meet meeting record among the recording sources);
+otherwise its section reports the scope error. Each session also shows the sync's verdict on the
+Meet conferences: the recordings it would store for that session, or that it waits for one.
 
 Example:
   php mod/googlemeet/cli/probe_recording_sources.php --cmid=12
@@ -102,6 +107,13 @@ if (!$creator) {
 
 $now = time();
 $sessions = recording_probe::load_sessions($googlemeetid, max(1, (int)$options['sessions']), $now);
+[$before, $after] = recording_locator::windows($googlemeet);
+if ($options['before'] !== '') {
+    $before = max(0, (int)$options['before']) * MINSECS;
+}
+if ($options['after'] !== '') {
+    $after = max(0, (int)$options['after']) * MINSECS;
+}
 
 // Impersonate the organiser so core resolves their Google refresh token, as the autosync task does.
 $impersonation = impersonation::begin($creator);
@@ -122,8 +134,8 @@ try {
         static function () use ($client, $service, $googlemeet): array {
             return $client->list_drive_recordings($service, $googlemeet);
         },
-        (int)$options['before'] * MINSECS,
-        (int)$options['after'] * MINSECS
+        $before,
+        $after
     );
     $report = $probe->run($sessions, $now);
     $report['activity']['organiser'] = $creator->username;

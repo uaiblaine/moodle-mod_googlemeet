@@ -43,10 +43,17 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
  *   - googlemeet/maxsyncattempts (int, default 3, min 1)
  *   - googlemeet/syncretryinterval (int seconds, default 10800, min 60)
  *
- * Per-attempt outcome is decided by classify_outcome(): 'success', 'retry', 'permanent'
- * or 'infra_failure'.
+ * Per-attempt outcome is decided per session by classify_outcome(): 'success', 'pending', 'retry',
+ * 'permanent' or 'infra_failure'.
  */
 class process_autosync extends \core\task\scheduled_task {
+    /**
+     * @var int Seconds after a session ends during which a recording Meet has not saved to Drive yet keeps the
+     *     session open without spending an attempt; later it is an ordinary retry, so a recording stuck in
+     *     ENDED cannot keep a session open for ever.
+     */
+    public const PENDING_GRACE = DAYSECS;
+
     /**
      * Name of the task, shown on the scheduled tasks page.
      *
@@ -178,9 +185,19 @@ class process_autosync extends \core\task\scheduled_task {
     }
 
     /**
+     * The Google client the sync runs with, built while the creator is impersonated.
+     *
+     * @return client
+     */
+    protected function make_client(): client {
+        return new client();
+    }
+
+    /**
      * Sync one activity impersonating its creator, then resolve the outcome for each
-     * due event of this activity (success or permanent: close; retry: schedule, or close
-     * once maxsyncattempts is reached; infra_failure: keep open, retry in 6 hours at least).
+     * due event of this activity (success or permanent: close; pending: keep open without spending
+     * an attempt; retry: schedule, or close once maxsyncattempts is reached; infra_failure: keep
+     * open, retry in 6 hours at least).
      *
      * @param int $googlemeetid
      * @param string $creatoremail
@@ -245,7 +262,7 @@ class process_autosync extends \core\task\scheduled_task {
                     $impersonation = \mod_googlemeet\local\impersonation::begin($creator);
 
                     try {
-                        $client = new client();
+                        $client = $this->make_client();
                         $hadtoken = $DB->record_exists('oauth2_refresh_token', [
                             'userid' => $creator->id,
                             'issuerid' => (int)get_config('googlemeet', 'issuerid'),
@@ -281,11 +298,22 @@ class process_autosync extends \core\task\scheduled_task {
                 }
             }
 
-            // Resolve the outcome of each due event; the counters feed log_activity_outcome().
-            $counts = ['success' => 0, 'permanent' => 0, 'infra_failure' => 0, 'retry' => 0, 'exhausted' => 0];
+            // Resolve the outcome of each due event on what is stored for that session, not on what
+            // this run inserted: a recording of another session closes nothing here.
+            $recorded = self::sessions_with_recording($googlemeetid, array_map('intval', array_column($events, 'eventid')));
+            $pending = is_array($stats) ? array_flip(array_map('intval', (array)($stats['pending'] ?? []))) : [];
+            // The counters feed log_activity_outcome().
+            $counts = ['success' => 0, 'permanent' => 0, 'infra_failure' => 0, 'pending' => 0, 'retry' => 0, 'exhausted' => 0];
             foreach ($events as $ev) {
                 $newattempts = (int) $ev->syncattempts + 1;
-                $outcome = $this->classify_outcome($exception, $stats, $identitymissing, $authfailure);
+                $sessionend = (int)$ev->eventdate + (int)$ev->duration;
+                $outcome = $this->classify_outcome(
+                    $exception,
+                    $identitymissing,
+                    $authfailure,
+                    isset($recorded[(int)$ev->eventid]),
+                    isset($pending[(int)$ev->eventid]) && $now <= $sessionend + self::PENDING_GRACE
+                );
 
                 if ($outcome === 'success' || $outcome === 'permanent') {
                     $counts[$outcome]++;
@@ -304,6 +332,22 @@ class process_autosync extends \core\task\scheduled_task {
                         ['next' => $next, 'id' => $ev->eventid]
                     );
                     mtrace("  event #{$ev->eventid}: infra failure; kept OPEN, retry at "
+                        . userdate($next) . ".");
+                    continue;
+                }
+
+                if ($outcome === 'pending') {
+                    // Meet holds a recording of this session that Drive does not have yet: wait for it
+                    // without spending an attempt.
+                    $counts['pending']++;
+                    $next = $now + $interval;
+                    $DB->execute(
+                        "UPDATE {googlemeet_events}
+                            SET nextsyncattempt = :next
+                          WHERE id = :id",
+                        ['next' => $next, 'id' => $ev->eventid]
+                    );
+                    mtrace("  event #{$ev->eventid}: Meet recording not in Drive yet; kept OPEN, retry at "
                         . userdate($next) . ".");
                     continue;
                 }
@@ -344,45 +388,44 @@ class process_autosync extends \core\task\scheduled_task {
     }
 
     /**
-     * Decide what to do with a sync attempt.
+     * Decide what to do with one session after a sync attempt.
      *
      * Policy: retry recoverable content-timing failures until maxsyncattempts is exhausted,
      * close without further retries on success or a permanent identity error, and keep
-     * infrastructure failures open without consuming attempts.
-     *   - success       → the sync ran and brought in at least one recording
-     *                     (inserted, updated or restored > 0); the event is done.
+     * infrastructure failures and recordings Google is still saving open without consuming attempts.
+     *   - success       → an active recording assigned to this session is stored (whichever run
+     *                     stored it); the event is done.
      *   - permanent     → a non-recoverable condition that retrying cannot fix: no creator
      *                     email recorded, or no active Moodle user for it. There is nobody
      *                     to authenticate as, so stop.
      *   - infra_failure → a recoverable platform/auth/API condition outside the event's
      *                     recording lifecycle; keep the event open and retry later without
      *                     consuming its bounded attempts.
-     *   - retry         → anything else: the sync ran but Drive has no recordings yet (Google
-     *                     may still be processing them), the creator has no Google token yet, or
-     *                     the sync threw a non-infrastructure error. The attempt cap in
-     *                     process_activity() bounds these retries.
+     *   - pending       → the Meet meeting record holds a recording of this session that Drive does
+     *                     not have yet (within PENDING_GRACE of the session end); retry later without
+     *                     consuming an attempt.
+     *   - retry         → anything else: no recording of this session yet (Google may still be
+     *                     processing it), the creator has no Google token yet, or the sync threw a
+     *                     non-infrastructure error. The attempt cap in process_activity() bounds
+     *                     these retries.
      *
      * @param \Throwable|null $exception Set if syncrecordings() threw; null otherwise.
-     * @param array|null $stats ['inserted','updated','trashed','restored','found'] when sync ran;
-     *                          null if sync was skipped (e.g. not logged in).
      * @param bool $identitymissing True when there is no creator email or no Moodle user
      *                              for it (the only permanent, non-recoverable failures).
      * @param bool $authfailure True when a refresh token existed before check_login() but auth failed.
-     * @return string One of 'success', 'permanent', 'infra_failure', 'retry'.
+     * @param bool $recorded True when an active recording with sessionid = this session is stored.
+     * @param bool $pending True when the sync reported this session pending and the grace has not run out.
+     * @return string One of 'success', 'permanent', 'infra_failure', 'pending', 'retry'.
      */
     private function classify_outcome(
         ?\Throwable $exception,
-        ?array $stats,
         bool $identitymissing,
-        bool $authfailure
+        bool $authfailure,
+        bool $recorded,
+        bool $pending
     ): string {
-        // Got what we came for: at least one recording landed in the DB.
-        if (
-            is_array($stats)
-            && ((int) ($stats['inserted'] ?? 0) > 0
-                || (int) ($stats['updated'] ?? 0) > 0
-                || (int) ($stats['restored'] ?? 0) > 0)
-        ) {
+        // Got what we came for: this session has its recording.
+        if ($recorded) {
             return 'success';
         }
 
@@ -399,9 +442,38 @@ class process_autosync extends \core\task\scheduled_task {
             return 'infra_failure';
         }
 
+        if ($pending && $exception === null) {
+            return 'pending';
+        }
+
         // Everything else is a bounded retry: missing first-time token, or the sync ran but
-        // found no recordings yet.
+        // found no recording of this session yet.
         return 'retry';
+    }
+
+    /**
+     * The sessions among $eventids that have an active recording assigned to them.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int[] $eventids googlemeet_events ids.
+     * @return array Event id => true.
+     */
+    private static function sessions_with_recording(int $googlemeetid, array $eventids): array {
+        global $DB;
+
+        if (!$eventids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal($eventids, SQL_PARAMS_NAMED);
+        $params['googlemeetid'] = $googlemeetid;
+        $params['deleted'] = 0;
+        $ids = $DB->get_fieldset_select(
+            'googlemeet_recordings',
+            'DISTINCT sessionid',
+            "googlemeetid = :googlemeetid AND deleted = :deleted AND sessionid $insql",
+            $params
+        );
+        return array_fill_keys(array_map('intval', $ids), true);
     }
 
     /**
@@ -514,7 +586,7 @@ class process_autosync extends \core\task\scheduled_task {
      * Print a structured summary line and write a sync log row for one activity of this run.
      *
      * Status precedence: exhausted (gave up on a session) > error (a permanent or infra_failure
-     * event) > retry > success.
+     * event) > retry (a retry or pending event) > success.
      *
      * @param int $googlemeetid
      * @param array $counts Outcome => number of events.
@@ -538,7 +610,7 @@ class process_autosync extends \core\task\scheduled_task {
             $status = sync_log::STATUS_EXHAUSTED;
         } else if ($counts['permanent'] > 0 || $counts['infra_failure'] > 0) {
             $status = sync_log::STATUS_ERROR;
-        } else if ($counts['retry'] > 0) {
+        } else if ($counts['retry'] > 0 || $counts['pending'] > 0) {
             $status = sync_log::STATUS_RETRY;
         } else {
             $status = sync_log::STATUS_SUCCESS;
@@ -550,10 +622,12 @@ class process_autosync extends \core\task\scheduled_task {
             $reason = 'creator account missing';
         } else if ($authfailure || !$loggedin) {
             $reason = 'creator not linked to Google (token missing/revoked)';
-        } else if ($status !== sync_log::STATUS_SUCCESS) {
-            $reason = 'no recordings found in Drive yet';
-        } else {
+        } else if ($status === sync_log::STATUS_SUCCESS) {
             $reason = '';
+        } else if ($counts['pending'] > 0 && $counts['retry'] + $counts['exhausted'] === 0) {
+            $reason = 'Meet recording not saved to Drive yet';
+        } else {
+            $reason = 'no recording of the session found yet';
         }
 
         $parts = [];

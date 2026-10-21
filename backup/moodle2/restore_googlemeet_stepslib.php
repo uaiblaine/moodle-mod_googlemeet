@@ -202,6 +202,15 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $data->durationseconds = \mod_googlemeet\local\recording_format::recording_duration_to_seconds($data->duration ?? '')
             ?: null;
 
+        // The session the recording belongs to is one of the events restored just before (the events
+        // element precedes the recordings); a session that was not restored leaves the row without one.
+        // Backups older than the column carry none, and the column defaults apply to the other lookup fields.
+        if (!empty($data->sessionid)) {
+            $data->sessionid = (int)$this->get_mappingid('googlemeet_event', $data->sessionid) ?: null;
+        } else {
+            $data->sessionid = null;
+        }
+
         // Without user information, drop the participant-derived transcript and notes, also when the
         // backup carries them (made with user data, or by a version that always included them).
         if (!$this->userinfo) {

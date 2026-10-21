@@ -40,25 +40,6 @@ final class recording_probe_test extends \advanced_testcase {
     private const T = 1792526400;
 
     /**
-     * A time belongs to the session whose widened window holds it, the nearest start winning.
-     */
-    public function test_assign_session(): void {
-        $sessions = [
-            ['id' => 1, 'start' => self::T, 'end' => self::T + HOURSECS],
-            ['id' => 2, 'start' => self::T + 2 * HOURSECS, 'end' => self::T + 3 * HOURSECS],
-        ];
-        $before = HOURSECS;
-        $after = 3 * HOURSECS;
-
-        $this->assertSame(1, recording_probe::assign_session($sessions, self::T - 30 * MINSECS, $before, $after));
-        $this->assertSame(0, recording_probe::assign_session($sessions, self::T - 2 * HOURSECS, $before, $after));
-        // Inside both windows: session 2 starts nearer.
-        $this->assertSame(2, recording_probe::assign_session($sessions, self::T + 110 * MINSECS, $before, $after));
-        $this->assertSame(0, recording_probe::assign_session($sessions, self::T + 7 * HOURSECS, $before, $after));
-        $this->assertSame(0, recording_probe::assign_session($sessions, 0, $before, $after));
-    }
-
-    /**
      * Attachments are told apart by MIME type first and only then by title.
      */
     public function test_classify(): void {
@@ -155,6 +136,14 @@ final class recording_probe_test extends \advanced_testcase {
         $this->assertSame(1, $answers['earlyrecordings']);
         $this->assertSame(1, $answers['outsidesessions']);
 
+        // The sync's verdict on the same conferences: the early recording is a candidate of session 1
+        // (the double answers the same recording for every conference, and its start decides).
+        $candidates = $report['locator']['candidates'];
+        $this->assertNotEmpty($candidates);
+        $this->assertSame([$s1], array_values(array_unique(array_column($candidates, 'sessionid'))));
+        $this->assertSame(['vid1'], array_values(array_unique(array_column($candidates, 'driveid'))));
+        $this->assertSame([], $report['locator']['pending']);
+
         $this->assertSame(4, $report['autosync']['autosynchours']);
         $this->assertSame([], $report['autosync']['log']);
         $this->assertTrue($report['autosync']['task']['found']);
@@ -165,6 +154,8 @@ final class recording_probe_test extends \advanced_testcase {
         $this->assertStringContainsString("session #{$s1}: first attempt due {$due}, attempts 0", $text);
         $this->assertStringContainsString('log: no sync recorded for this activity', $text);
         $this->assertStringContainsString('[notes] "Anotações do Gemini"', $text);
+        $this->assertStringContainsString('Locator verdict: candidate vid1 recorded', $text);
+        $this->assertStringContainsString('Locator verdict: no Meet recording for this session', $text);
 
         // Read-only: only read endpoints were called and the stored row and lastsync are untouched.
         $apis = array_unique(array_column($service->calls, 'api'));

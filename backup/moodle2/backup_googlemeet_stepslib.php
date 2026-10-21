@@ -67,6 +67,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'completionwatchpercent',
             'completionpractice',
             'attendanceenabled',
+            'sessionwindowbefore',
+            'sessionwindowafter',
         ]);
 
         $events = new backup_nested_element('events');
@@ -91,6 +93,15 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'webviewlink',
             'visible',
             'timemodified',
+            // How and for which session the recording was found; restore remaps sessionid.
+            'source',
+            'sessionid',
+            'conferencerecord',
+            'recordingstart',
+            'recordingend',
+            'placement',
+            'placementmanual',
+            'timelinked',
         ];
         if ($userinfo) {
             $recordingfields[] = 'transcripttext';

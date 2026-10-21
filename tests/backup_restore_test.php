@@ -308,6 +308,56 @@ final class backup_restore_test extends \advanced_testcase {
     }
 
     /**
+     * The recording lookup fields and the session windows survive a duplicate, and sessionid points
+     * at the copy's own session; a recording without a session stays without one.
+     */
+    public function test_duplicate_keeps_lookup_fields_and_remaps_session(): void {
+        global $DB;
+
+        [$course, $googlemeet, $cm, , $recs] = $this->create_fixture();
+        $DB->update_record('googlemeet', (object)['id' => $googlemeet->id, 'sessionwindowbefore' => 30]);
+        $past = $DB->get_record_select(
+            'googlemeet_events',
+            'googlemeetid = ? AND eventdate < ?',
+            [$googlemeet->id, time()],
+            '*',
+            MUST_EXIST
+        );
+        $DB->update_record('googlemeet_recordings', (object)[
+            'id' => $recs['A'],
+            'source' => 'meetapi',
+            'sessionid' => $past->id,
+            'conferencerecord' => 'conferenceRecords/abc',
+            'recordingstart' => 1000,
+            'recordingend' => 2000,
+            'placement' => 'extra',
+            'placementmanual' => 1,
+            'timelinked' => 3000,
+        ]);
+
+        $newcm = \core_courseformat\formatactions::cm((int)$course->id)->duplicate((int)$cm->id);
+
+        $copy = $DB->get_record('googlemeet', ['id' => $newcm->instance], '*', MUST_EXIST);
+        $this->assertSame(30, (int)$copy->sessionwindowbefore);
+        $this->assertNull($copy->sessionwindowafter);
+        $newa = $DB->get_record('googlemeet_recordings', ['googlemeetid' => $copy->id, 'recordingid' => 'drive-A']);
+        $copysession = $DB->get_record('googlemeet_events', ['id' => $newa->sessionid], '*', MUST_EXIST);
+        $this->assertSame((int)$copy->id, (int)$copysession->googlemeetid);
+        $this->assertNotEquals((int)$past->id, (int)$copysession->id);
+        $this->assertSame((int)$past->eventdate, (int)$copysession->eventdate);
+        $this->assertSame('meetapi', $newa->source);
+        $this->assertSame('conferenceRecords/abc', $newa->conferencerecord);
+        $this->assertSame(1000, (int)$newa->recordingstart);
+        $this->assertSame(2000, (int)$newa->recordingend);
+        $this->assertSame('extra', $newa->placement);
+        $this->assertSame(1, (int)$newa->placementmanual);
+        $this->assertSame(3000, (int)$newa->timelinked);
+        $newb = $DB->get_record('googlemeet_recordings', ['googlemeetid' => $copy->id, 'recordingid' => 'drive-B']);
+        $this->assertNull($newb->sessionid);
+        $this->assertSame('drivesearch', $newb->source);
+    }
+
+    /**
      * get_category() adopts the single category of the context left with a stale cmid idnumber.
      */
     public function test_get_category_adopts_stale_idnumber(): void {

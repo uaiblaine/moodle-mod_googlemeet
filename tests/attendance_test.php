@@ -560,14 +560,50 @@ final class attendance_test extends \advanced_testcase {
     }
 
     /**
-     * The Meet scope is requested only while attendance is enabled on the site; Drive always is.
+     * The Meet scope is requested while attendance is enabled on the site or the recording sync reads
+     * the Meet meeting records; Drive always is. Attendance itself still follows only its own switch.
      */
     public function test_scopes_follow_site_setting(): void {
+        set_config('recordingsources', 'drivesearch', 'googlemeet');
         set_config('attendanceenabled', 0, 'googlemeet');
         $this->assertStringNotContainsString(scope::MEET_SCOPE, client::get_scopes());
         set_config('attendanceenabled', 1, 'googlemeet');
         $this->assertStringContainsString(scope::MEET_SCOPE, client::get_scopes());
         $this->assertStringContainsString('https://www.googleapis.com/auth/drive', client::get_scopes());
+
+        set_config('attendanceenabled', 0, 'googlemeet');
+        set_config('recordingsources', 'meetapi,drivesearch', 'googlemeet');
+        $this->assertStringContainsString(scope::MEET_SCOPE, client::get_scopes());
+        $this->assertTrue(scope::requested());
+        $this->assertFalse(scope::site_enabled());
+    }
+
+    /**
+     * With the Meet recording source on, a grant recorded before it was on (none) shows the organiser
+     * the relink notice even while attendance is off; the grant made afterwards clears it.
+     */
+    public function test_relink_notice_for_the_recording_source(): void {
+        set_config('attendanceenabled', 0, 'googlemeet');
+        set_config('recordingsources', 'drivesearch', 'googlemeet');
+        $context = \context_module::instance($this->cm->id);
+        $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->teacher));
+
+        set_config('recordingsources', 'meetapi,drivesearch', 'googlemeet');
+        $this->assertTrue(scope::needs_relink($this->googlemeet, $context, $this->teacher));
+        $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->students['ana']));
+
+        // The notice speaks of the recordings, not of attendance, while attendance is off.
+        $this->setUser($this->teacher);
+        $notice = scope::relink_notice($this->googlemeet, $context);
+        $this->assertStringContainsString('Google Meet meeting records', $notice);
+        $this->assertStringNotContainsString('real attendance', $notice);
+        set_config('attendanceenabled', 1, 'googlemeet');
+        $this->googlemeet->attendanceenabled = 1;
+        $this->assertStringContainsString('real attendance', scope::relink_notice($this->googlemeet, $context));
+        set_config('attendanceenabled', 0, 'googlemeet');
+        scope::after_login((int)$this->teacher->id);
+        $this->assertTrue(scope::granted((int)$this->teacher->id));
+        $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->teacher));
     }
 
     /**

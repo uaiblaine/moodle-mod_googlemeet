@@ -25,8 +25,9 @@ use stdClass;
  *
  * For each past session it lists what the Google Calendar event carries as attachments, what the
  * Meet REST API reports as recordings, transcripts and Gemini notes, what the current Drive name
- * search returns, and the rows already stored. It answers the questions stage M0 of
- * docs/recording-lookup-plan.md leaves open; nothing here writes to Moodle or to Google.
+ * search returns, and the rows already stored, next to what the sync's locator decides for each
+ * session ({@see recording_locator::verdict()}). It answered the questions stage M0 of
+ * docs/recording-lookup-plan.md left open; nothing here writes to Moodle or to Google.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -126,37 +127,6 @@ class recording_probe {
     }
 
     /**
-     * The session a conference, attachment or file belongs to.
-     *
-     * A time belongs to a session when it falls in [start - before, end + after]; when windows
-     * overlap, the session whose start is nearest wins.
-     *
-     * @param array $sessions Sessions as returned by load_sessions().
-     * @param int $time Start time of the conference, instance or file.
-     * @param int $before Seconds before a session start.
-     * @param int $after Seconds after a session end.
-     * @return int Session id, 0 when none.
-     */
-    public static function assign_session(array $sessions, int $time, int $before, int $after): int {
-        if ($time <= 0) {
-            return 0;
-        }
-        $best = 0;
-        $bestdistance = PHP_INT_MAX;
-        foreach ($sessions as $session) {
-            if ($time < $session['start'] - $before || $time > $session['end'] + $after) {
-                continue;
-            }
-            $distance = abs($time - $session['start']);
-            if ($distance < $bestdistance) {
-                $best = (int)$session['id'];
-                $bestdistance = $distance;
-            }
-        }
-        return $best;
-    }
-
-    /**
      * What a Calendar attachment or Drive file looks like it is.
      *
      * The title test is a guess on names Google does not document; the probe reports it so the
@@ -188,6 +158,7 @@ class recording_probe {
      * @param array $sessions Sessions as returned by load_sessions().
      * @param int $now Current time.
      * @return array Report: 'activity', 'window', 'sessions', 'calendar', 'meet', 'namesearch',
+     *               'locator' (the sync's verdict on the Meet conferences: 'candidates' and 'pending'),
      *               'stored', 'autosync', 'files' and 'answers' (see render_text() for the meaning of each).
      */
     public function run(array $sessions, int $now): array {
@@ -210,6 +181,7 @@ class recording_probe {
             'stored' => $this->load_stored(),
             'autosync' => $this->load_autosync_state(),
         ];
+        $report['locator'] = recording_locator::verdict($report['meet']['conferences'], $sessions, $this->before, $this->after);
         $report['files'] = $this->describe_files($report);
         $report['answers'] = self::answers($report);
         return $report;
@@ -255,7 +227,7 @@ class recording_probe {
                     'id' => (string)($item->id ?? ''),
                     'start' => $start,
                     'status' => (string)($item->status ?? ''),
-                    'sessionid' => self::assign_session($sessions, $start, $this->before, $this->after),
+                    'sessionid' => recording_locator::assign_session($sessions, $start, $this->before, $this->after),
                     'attachments' => $attachments,
                 ];
             }
@@ -326,7 +298,7 @@ class recording_probe {
         }
         foreach ($conferences as $conference) {
             $entry = $conference + [
-                'sessionid' => self::assign_session($sessions, (int)$conference['start'], $this->before, $this->after),
+                'sessionid' => recording_locator::assign_session($sessions, (int)$conference['start'], $this->before, $this->after),
                 'errors' => [],
             ];
             foreach (['recordings', 'transcripts', 'smartnotes'] as $kind) {
@@ -364,8 +336,8 @@ class recording_probe {
                     'name' => (string)($file->name ?? ''),
                     'created' => $created,
                     'processed' => isset($file->videoMediaMetadata),
-                    // A recording file is created when the recording stops, hence the wide window.
-                    'sessionid' => self::assign_session($sessions, $created, $this->before, $this->after + 6 * HOURSECS),
+                    // The session the sync gives this file ({@see \mod_googlemeet\client::merge_recording_sources()}).
+                    'sessionid' => recording_locator::assign_session($sessions, $created, $this->before, $this->after),
                 ];
             }
         } catch (\Throwable $e) {
@@ -669,6 +641,23 @@ class recording_probe {
             $lines[$found['sessionid']][] = '  Name search: ' . $file($found['fileid'])
                 . ($found['processed'] ? '' : ' (not processed yet)');
         }
+        // What the sync decides for each session from the Meet conferences above.
+        $verdict = [];
+        foreach ($report['locator']['candidates'] as $candidate) {
+            $verdict[$candidate['sessionid']][] = "candidate {$candidate['driveid']} recorded "
+                . "{$time($candidate['recordingstart'])} - {$time($candidate['recordingend'])}"
+                . ($candidate['notesdocid'] !== '' ? ", notes {$candidate['notesdocid']}" : '')
+                . ($candidate['transcriptdocid'] !== '' ? ", transcript {$candidate['transcriptdocid']}" : '');
+        }
+        $verdictlines = [];
+        foreach ($report['sessions'] as $session) {
+            $sid = $session['id'];
+            $parts = $verdict[$sid] ?? [];
+            if (!empty($report['locator']['pending'][$sid])) {
+                $parts[] = 'PENDING (a Meet recording is not in Drive yet)';
+            }
+            $verdictlines[$sid] = '  Locator verdict: ' . ($parts ? implode('; ', $parts) : 'no Meet recording for this session');
+        }
 
         foreach ($buckets as $sid => $title) {
             if ($sid === 0 && !$lines[0]) {
@@ -677,6 +666,9 @@ class recording_probe {
             $out[] = '';
             $out[] = $title;
             $out = array_merge($out, $lines[$sid] ?: ['  nothing found by any source']);
+            if (isset($verdictlines[$sid])) {
+                $out[] = $verdictlines[$sid];
+            }
         }
 
         $out[] = '';

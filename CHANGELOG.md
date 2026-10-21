@@ -15,8 +15,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
   the probe reports exactly what the sync sees. The probe also prints the auto-sync state of the
   activity (hours setting, per-session attempts, task runs, last sync log rows).
+- The recording sync looks recordings up in the Google Meet meeting records (Meet REST API
+  `conferenceRecords` with their recordings, transcripts and Gemini notes) before the Drive name
+  search, through the new `local\recording_locator`. A Meet recording belongs to the session whose
+  window holds its start (by default from 60 minutes before the start to 180 minutes after the
+  end), so a recording started early is found and a reused meeting code matches nothing outside
+  the windows. Each Meet file is confirmed in Drive (not in the trash, owned by the organiser)
+  before it is stored. Its notes come from the Gemini notes document Meet names (no search by
+  name), its transcript from the transcript document exported as plain text, with the Drive
+  caption files as the fallback. A Meet or scope error never stops the name search. Stage M2 of
+  `docs/recording-lookup-plan.md`.
+- Site settings "Where to look for recordings" (`recordingsources`: Google Meet meeting record,
+  Drive search by name; both on by default) and the session window
+  (`sessionwindowbefore`, `sessionwindowafter`, 0 to 720 minutes), with a per-activity override of
+  both windows in the activity form (empty = site value).
+- Recordings remember how they were found (`source`), the session they belong to (`sessionid`),
+  the Meet conference record and the recorded span; the columns for manual linking and placement
+  of later stages (`timelinked`, `placement`, `placementmanual`) are created now. First
+  `db/upgrade.php` step (2026042001); backup and restore carry the new fields and remap the session.
 
 ### Changed
+
+- Auto-sync closes a session only when a recording assigned to that session is stored, no longer
+  when the sync brought in anything for the activity (a recording of one session closed every due
+  session). A session whose Meet recording Google has not saved to Drive yet stays open without
+  spending an attempt for up to a day after it ends.
+- The Google Meet read-only scope is requested while real attendance is on or the Google Meet
+  meeting record is a recording source (`scope::requested()`); with the default sources every
+  teacher who organises meetings is asked to link the Google account again, and the relink notice
+  now also shows for that reason. The site's OAuth app needs Google's verification for this
+  sensitive scope.
+- `cli/probe_recording_sources.php` uses the activity's session windows by default and prints,
+  per session, the locator's verdict (the Meet recordings the sync would store, or that it waits
+  for one). Its name search files are assigned with the same windows as the sync.
 
 - The Drive sync moves a recording to the activity trash only when Drive confirms its file is gone
   (404 or in the Drive trash), no longer whenever the name search did not return it; any other

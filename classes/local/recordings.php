@@ -188,13 +188,16 @@ class recordings {
      *
      * @param int $googlemeetid the googlemeet ID
      * @param array $files Drive recording objects (recordingId, name, createdTime, duration, webViewLink, optional
-     *     notestext/transcripttext); entries with ->unprocessed set are neither inserted nor restored.
+     *     notestext/notesdocid, transcripttext/transcriptfileid, and the lookup fields source, sessionid,
+     *     conferencerecord, recordingstart, recordingend); entries with ->unprocessed set are neither inserted nor
+     *     restored. The lookup fields of an existing row are refreshed by {@see self::lookup_fields_update()}.
      * @param bool $deferenrichment Queue one process_recording_enrichment task for the new and restored recordings
      *     instead of queuing AI analysis and new-recording notifications here.
      * @param callable|null $gonefilter Receives the Drive ids of active rows missing from $files and returns those
      *     whose file is gone ({@see \mod_googlemeet\client::drive_files_gone()}); null trashes nothing.
-     * @return array 'recordings' list, 'stats' (inserted, updated, trashed, restored counts, and 'missing': active
-     *     rows the search did not return but kept), 'newrecordingids' and 'restoredrecordingids'.
+     * @return array 'recordings' list, 'stats' (inserted, updated (rows given notes or lookup fields), trashed,
+     *     restored counts, and 'missing': active rows the search did not return but kept), 'newrecordingids' and
+     *     'restoredrecordingids'.
      * @throws \dml_exception
      * @throws \required_capability_exception
      * @throws \moodle_exception
@@ -266,22 +269,23 @@ class recordings {
             }
 
             // Backfill notes for an active recording that just received them (Gemini notes are often
-            // published after the recording first synced). Notes are the only field refreshed on
-            // active rows; their Drive metadata is not updated.
-            if (
-                empty($googlemeetrecording->notestext)
-                    && !empty($fileidsmap[$googlemeetrecording->recordingid])
-            ) {
-                $incoming = $filesbyid[$googlemeetrecording->recordingid] ?? null;
-                if ($incoming && !empty($incoming->notestext)) {
-                    $DB->update_record('googlemeet_recordings', (object)[
-                        'id' => $googlemeetrecording->id,
-                        'notestext' => $incoming->notestext,
-                        'notesdocid' => $incoming->notesdocid ?? null,
-                        'timemodified' => time(),
-                    ]);
-                    $updatednotes++;
-                }
+            // published after the recording first synced), and the session and recorded times a later
+            // source found. The Drive metadata of an active row is not updated.
+            $incoming = $filesbyid[$googlemeetrecording->recordingid] ?? null;
+            if (!$incoming || isset($incoming->unprocessed)) {
+                continue;
+            }
+            $update = self::lookup_fields_update($googlemeetrecording, $incoming);
+            if (empty($googlemeetrecording->notestext) && !empty($incoming->notestext)) {
+                $update['notestext'] = $incoming->notestext;
+                $update['notesdocid'] = $incoming->notesdocid ?? null;
+            }
+            if ($update) {
+                $DB->update_record('googlemeet_recordings', (object)($update + [
+                    'id' => $googlemeetrecording->id,
+                    'timemodified' => time(),
+                ]));
+                $updatednotes++;
             }
         }
         $stats['updated'] = $updatednotes;
@@ -335,6 +339,9 @@ class recordings {
                     $update->notestext = $restorerecording->notestext;
                     $update->notesdocid = $restorerecording->notesdocid ?? null;
                 }
+                foreach (self::lookup_fields_update($existing, $restorerecording) as $field => $value) {
+                    $update->$field = $value;
+                }
                 $DB->update_record('googlemeet_recordings', $update);
             }
             $stats['restored'] = count($restorerecordings);
@@ -356,17 +363,27 @@ class recordings {
                 $recording->deleted = 0;
                 $recording->timedeleted = 0;
                 $recording->timemodified = time();
+                $recording->source = (string)($insertrecording->source ?? '') ?: recording_locator::SOURCE_DRIVESEARCH;
+                $recording->sessionid = (int)($insertrecording->sessionid ?? 0) ?: null;
+                $recording->conferencerecord = (string)($insertrecording->conferencerecord ?? '') ?: null;
+                $recording->recordingstart = (int)($insertrecording->recordingstart ?? 0);
+                $recording->recordingend = (int)($insertrecording->recordingend ?? 0);
 
-                // Add transcript if available.
+                // Add transcript if available. A document id alone (a Meet transcript a deferred sync has
+                // not read yet) is kept for the enrichment task.
                 if (!empty($insertrecording->transcripttext)) {
                     $recording->transcripttext = $insertrecording->transcripttext;
-                    $recording->transcriptfileid = $insertrecording->transcriptfileid ?? null;
+                }
+                if (!empty($insertrecording->transcriptfileid)) {
+                    $recording->transcriptfileid = $insertrecording->transcriptfileid;
                 }
 
-                // Add notes if available.
+                // Add notes if available, or the notes document Meet named for the enrichment task.
                 if (!empty($insertrecording->notestext)) {
                     $recording->notestext = $insertrecording->notestext;
-                    $recording->notesdocid = $insertrecording->notesdocid ?? null;
+                }
+                if (!empty($insertrecording->notesdocid)) {
+                    $recording->notesdocid = $insertrecording->notesdocid;
                 }
 
                 $newrecordingids[] = $DB->insert_record('googlemeet_recordings', $recording);
@@ -419,6 +436,46 @@ class recordings {
             'newrecordingids' => $newrecordingids,
             'restoredrecordingids' => $restoredrecordingids,
         ];
+    }
+
+    /**
+     * The lookup fields of an existing row that an incoming file changes.
+     *
+     * A Meet REST API match is authoritative: it sets the session and recorded times whatever an
+     * earlier source stored. Any other source only fills fields that are still empty. A row a teacher
+     * linked by hand or placed by hand is never rewritten, and no field is ever blanked.
+     *
+     * @param stdClass $existing Stored googlemeet_recordings row.
+     * @param stdClass $incoming Drive file of the sync (source, sessionid, conferencerecord, recordingstart,
+     *     recordingend).
+     * @return array Field => new value, empty when nothing changes.
+     */
+    public static function lookup_fields_update(stdClass $existing, stdClass $incoming): array {
+        if (($existing->source ?? '') === recording_locator::SOURCE_MANUAL || !empty($existing->placementmanual)) {
+            return [];
+        }
+        $source = (string)($incoming->source ?? '') ?: recording_locator::SOURCE_DRIVESEARCH;
+        $authoritative = $source === recording_locator::SOURCE_MEETAPI;
+        $values = [
+            'source' => $source,
+            'sessionid' => (int)($incoming->sessionid ?? 0),
+            'conferencerecord' => (string)($incoming->conferencerecord ?? ''),
+            'recordingstart' => (int)($incoming->recordingstart ?? 0),
+            'recordingend' => (int)($incoming->recordingend ?? 0),
+        ];
+        $changes = [];
+        foreach ($values as $field => $value) {
+            if ($value === 0 || $value === '') {
+                continue;
+            }
+            $current = $existing->$field ?? null;
+            // The source column is never empty (default drivesearch): only a Meet match changes it.
+            $empty = $field !== 'source' && empty($current);
+            if (($authoritative || $empty) && (string)$current !== (string)$value) {
+                $changes[$field] = $value;
+            }
+        }
+        return $changes;
     }
 
     /**

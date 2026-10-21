@@ -1,0 +1,107 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+namespace mod_googlemeet;
+
+/**
+ * Google Drive double for the whole recording sync: list answers by query kind, files by id.
+ *
+ * @package     mod_googlemeet
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class recording_locator_fake_drive_service {
+    /** @var array Query kind (folders, videos, captions, docs) => files listed. */
+    private array $lists;
+
+    /** @var array File id => metadata (array), or a string thrown as a Google error. */
+    private array $files;
+
+    /** @var array "fileid|mimeType" => exported body. */
+    private array $exports;
+
+    /** @var array Captured calls. */
+    public array $calls = [];
+
+    /**
+     * Constructor.
+     *
+     * @param array $lists Query kind => list of file arrays: 'folders' (Meet Recordings folders), 'videos' (the name
+     *     search), 'captions' (text, VTT or SubRip transcripts), 'docs' (every Google Doc, the notes search).
+     * @param array $files File id => metadata answered by filemetadata; a string is thrown as "403: ..." would be.
+     * @param array $exports "fileid|mimeType" => body answered by export.
+     */
+    public function __construct(array $lists, array $files = [], array $exports = []) {
+        $this->lists = $lists;
+        $this->files = $files;
+        $this->exports = $exports;
+    }
+
+    /**
+     * The API names called, in order.
+     *
+     * @return string[]
+     */
+    public function apis(): array {
+        return array_column($this->calls, 'api');
+    }
+
+    /**
+     * Fake core\oauth2\rest::call().
+     *
+     * @param string $api API name.
+     * @param array $params Request params.
+     * @param mixed $rawpost Raw body.
+     * @return mixed A decoded JSON object, or an exported body.
+     * @throws \core\oauth2\rest_exception "404: ..." for a file the test did not plan, or the planned error.
+     */
+    public function call($api, $params, $rawpost = false): mixed {
+        $this->calls[] = ['api' => $api, 'params' => $params];
+        switch ($api) {
+            case 'list':
+                $q = (string)($params['q'] ?? '');
+                if (strpos($q, 'vnd.google-apps.folder') !== false) {
+                    $kind = 'folders';
+                } else if (strpos($q, 'video/mp4') !== false) {
+                    $kind = 'videos';
+                } else if (strpos($q, 'text/plain') !== false) {
+                    $kind = 'captions';
+                } else {
+                    $kind = 'docs';
+                }
+                return json_decode(json_encode(['files' => $this->lists[$kind] ?? []]));
+            case 'filemetadata':
+                $file = $this->files[$params['fileid']] ?? null;
+                if ($file === null) {
+                    throw new \core\oauth2\rest_exception("404: File not found: {$params['fileid']}");
+                }
+                if (is_string($file)) {
+                    throw new \core\oauth2\rest_exception($file);
+                }
+                return json_decode(json_encode($file));
+            case 'export':
+                $key = $params['fileid'] . '|' . $params['mimeType'];
+                if (!isset($this->exports[$key])) {
+                    throw new \core\oauth2\rest_exception("404: File not found: {$params['fileid']}");
+                }
+                return $this->exports[$key];
+            case 'create_permission':
+                return (object)['id' => 'anyoneWithLink'];
+            default:
+                throw new \core\oauth2\rest_exception("404: {$api} not planned");
+        }
+    }
+}

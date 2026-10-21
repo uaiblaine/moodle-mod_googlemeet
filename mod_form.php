@@ -26,6 +26,7 @@ defined('MOODLE_INTERNAL') || die();
 
 use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
 
@@ -178,6 +179,26 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->setType('autosynchours', PARAM_INT);
         $mform->setDefault('autosynchours', (int) ($config->autosynchours_default ?? 4));
         $mform->addHelpButton('autosynchours', 'autosynchours', 'googlemeet');
+
+        // Session windows of the Meet recording lookup; empty = the site value, shown in the help.
+        $sitebefore = recording_locator::window_minutes(null, 'sessionwindowbefore', recording_locator::DEFAULT_WINDOW_BEFORE);
+        $mform->addElement(
+            'text',
+            'sessionwindowbefore',
+            get_string('sessionwindowbefore_activity', 'googlemeet'),
+            ['size' => '4']
+        );
+        $mform->setType('sessionwindowbefore', PARAM_RAW_TRIMMED);
+        $mform->addHelpButton('sessionwindowbefore', 'sessionwindowbefore_activity', 'googlemeet', '', false, $sitebefore);
+        $siteafter = recording_locator::window_minutes(null, 'sessionwindowafter', recording_locator::DEFAULT_WINDOW_AFTER);
+        $mform->addElement(
+            'text',
+            'sessionwindowafter',
+            get_string('sessionwindowafter_activity', 'googlemeet'),
+            ['size' => '4']
+        );
+        $mform->setType('sessionwindowafter', PARAM_RAW_TRIMMED);
+        $mform->addHelpButton('sessionwindowafter', 'sessionwindowafter_activity', 'googlemeet', '', false, $siteafter);
 
         // For multiple dates.
         $mform->addElement('header', 'headeraddmultipleeventdates', get_string('recurrenceeventdate', 'googlemeet'));
@@ -545,6 +566,17 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             $errors['eventenddate'] = get_string('timeahead', 'googlemeet');
         }
 
+        // Session windows: empty (the site value) or whole minutes within the cap of the admin setting.
+        foreach (['sessionwindowbefore', 'sessionwindowafter'] as $field) {
+            $value = trim((string)($data[$field] ?? ''));
+            if (
+                $value !== ''
+                    && (!ctype_digit($value) || (int)$value > recording_locator::WINDOW_MAX_MINUTES)
+            ) {
+                $errors[$field] = get_string('sessionwindow_invalid', 'googlemeet', recording_locator::WINDOW_MAX_MINUTES);
+            }
+        }
+
         // The early reminder must come before the "minutes before" one, or it is never sent
         // (see \mod_googlemeet\local\reminders::get_due_events()).
         $hoursbefore = (int)($data['notifyhoursbefore'] ?? 0);
@@ -854,13 +886,20 @@ class mod_googlemeet_mod_form extends moodleform_mod {
     }
 
     /**
-     * Zero the rules whose checkbox is off or when completion is not automatic.
+     * Zero the rules whose checkbox is off or when completion is not automatic, and store an empty
+     * session window as NULL.
      *
      * @param \stdClass $data Submitted data.
      * @return void
      */
     public function data_postprocessing($data) {
         parent::data_postprocessing($data);
+        // An empty session window is stored as NULL, which means the site value.
+        foreach (['sessionwindowbefore', 'sessionwindowafter'] as $field) {
+            if (property_exists($data, $field)) {
+                $data->$field = trim((string)$data->$field) === '' ? null : (int)$data->$field;
+            }
+        }
         if (!empty($data->completionunlocked)) {
             $suffix = $this->get_suffix();
             $completion = $data->{'completion' . $suffix} ?? null;

@@ -70,6 +70,15 @@ if ($action === 'relink') {
         redirect($baseurl);
     }
     scope::reset_link((int)$USER->id);
+    if (!scope::activity_enabled($googlemeet)) {
+        // The relink was for the recording sync: the attendance page would only say attendance is off.
+        redirect(
+            new moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id]),
+            get_string('meetscope_relink_done', 'googlemeet'),
+            null,
+            \core\output\notification::NOTIFY_INFO
+        );
+    }
     redirect($baseurl, get_string('attendance_relink_done', 'googlemeet'), null, \core\output\notification::NOTIFY_INFO);
 }
 if (($action === 'refetch' || $action === 'link') && $session) {

@@ -40,6 +40,8 @@
         <FIELD NAME="completionwatchpercent" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Completion requires watching at least this percentage of the visible recordings. 0 = rule off."/>
         <FIELD NAME="completionpractice" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Completion requires answering at least N distinct practice questions. 0 = rule off."/>
         <FIELD NAME="attendanceenabled" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Per-activity opt-in to fetch real attendance from the Google Meet REST API."/>
+        <FIELD NAME="sessionwindowbefore" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Minutes before a session start in which a Meet conference still belongs to it. NULL = site setting googlemeet/sessionwindowbefore."/>
+        <FIELD NAME="sessionwindowafter" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Minutes after a session end in which a Meet conference still belongs to it. NULL = site setting googlemeet/sessionwindowafter."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
@@ -89,10 +91,19 @@
         <FIELD NAME="timedeleted" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp when the recording was moved to trash."/>
         <FIELD NAME="trashreason" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Why the recording is in the trash: manual (teacher, purged after the retention period) or sync (missing from Drive, never purged). Empty when not trashed."/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp of when the instance was added to the course."/>
+        <FIELD NAME="source" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="drivesearch" SEQUENCE="false" COMMENT="How the recording was found: meetapi, calendar, drivesearch or manual."/>
+        <FIELD NAME="sessionid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="The googlemeet_events session the recording belongs to. NULL when no session window holds it."/>
+        <FIELD NAME="conferencerecord" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Meet REST API conference record (conferenceRecords/...) the recording was found in."/>
+        <FIELD NAME="recordingstart" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the recording started, from the Meet REST API. 0 = unknown."/>
+        <FIELD NAME="recordingend" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the recording ended, from the Meet REST API. 0 = unknown."/>
+        <FIELD NAME="placement" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="main" SEQUENCE="false" COMMENT="main (a class recording) or extra (other video of the meeting)."/>
+        <FIELD NAME="placementmanual" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher set the placement, so the sync never recomputes it."/>
+        <FIELD NAME="timelinked" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When a teacher linked the recording by hand (source manual). 0 = not linked by hand."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
         <KEY NAME="googlemeetidfk" TYPE="foreign" FIELDS="googlemeetid" REFTABLE="googlemeet" REFFIELDS="id"/>
+        <KEY NAME="sessionidfk" TYPE="foreign" FIELDS="sessionid" REFTABLE="googlemeet_events" REFFIELDS="id"/>
       </KEYS>
       <INDEXES>
         <INDEX NAME="googlemeetid" UNIQUE="false" FIELDS="googlemeetid"/>

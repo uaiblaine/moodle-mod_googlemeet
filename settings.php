@@ -148,6 +148,40 @@ if ($ADMIN->fulltree) {
         PARAM_INT
     ));
 
+    // Where the sync looks for recordings and how far around a session it looks
+    // ({@see \mod_googlemeet\local\recording_locator}). The Meet source widens the OAuth scopes.
+    $settings->add(new admin_setting_configmulticheckbox(
+        'googlemeet/recordingsources',
+        get_string('recordingsources', 'googlemeet'),
+        get_string('recordingsources_desc', 'googlemeet'),
+        [
+            \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI => 1,
+            \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH => 1,
+        ],
+        [
+            \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI => get_string('recordingsource_meetapi', 'googlemeet'),
+            \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH => get_string('recordingsource_drivesearch', 'googlemeet'),
+        ]
+    ));
+
+    // Minutes from 0 to recording_locator::WINDOW_MAX_MINUTES (720): both margins together stay within
+    // the 24 hours a Meet meeting can last.
+    $windowpattern = '/^(?:[0-9]|[1-9][0-9]|[1-6][0-9]{2}|7[01][0-9]|720)$/';
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/sessionwindowbefore',
+        get_string('sessionwindowbefore', 'googlemeet'),
+        get_string('sessionwindowbefore_desc', 'googlemeet'),
+        \mod_googlemeet\local\recording_locator::DEFAULT_WINDOW_BEFORE,
+        $windowpattern
+    ));
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/sessionwindowafter',
+        get_string('sessionwindowafter', 'googlemeet'),
+        get_string('sessionwindowafter_desc', 'googlemeet'),
+        \mod_googlemeet\local\recording_locator::DEFAULT_WINDOW_AFTER,
+        $windowpattern
+    ));
+
     // AI Features section.
     $settings->add(new admin_setting_heading(
         'googlemeet/aiheading',

@@ -1,6 +1,7 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
-Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2); M2-M8 not started.
+Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9); M3-M9
+not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -357,6 +358,17 @@ step on a site with rows (defaults applied). Mutation-check each guard.
 
 Done: M0 (`72ad7cc`, results `51e3f6b`), M1 (trash on the file's state; mutation-checked: making
 the sync trash every row the search missed reddens `test_sync_keeps_row_missing_from_search_while_file_exists`).
+
+M2 (2026-10-21, version 2026042001): §3.9 as specified, with these deviations: the Meet API is read
+for sessions that ended in the last 31 days only (`MEET_LOOKBACK`; conference records are kept about
+30 days, and a long daily activity would cost about a thousand calls per sync); a pending session
+keeps its attempt only until one day after its end (`PENDING_GRACE`); a Meet file Drive is still
+processing also marks its session pending; a Drive id already stored by another activity is
+skipped, as the name search does; `recordingsources_desc` leaves the Calendar sentence for M3; an
+extra `sessionwindow_invalid` string; the relink notice reads `meetscope_relink_notice` when
+attendance is off. Mutation-checked (7 gates, pgsql and MariaDB): one session's recording never
+closes another, pending stays open, the grace ends it, a recording outside every window is not a
+candidate, a trashed or foreign Meet file is dropped, a manual row is never rewritten.
 
 Every stage: version bump `20260420XX` + `CHANGELOG.md`; release `v5.2-r2` after M6. Full
 pipeline once per pull request (fleet rule 4).
