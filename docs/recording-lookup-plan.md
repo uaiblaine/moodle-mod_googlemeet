@@ -109,6 +109,19 @@ Run 3 (2026-10-21 12:39, after the owner ran `process_autosync` by hand at 11:39
 | Recording file delay | 21/10 recording ended 11:08, MP4 created **11:46** (38 min); the Meet API had it `ENDED` until then |
 | Calendar | 4 attachments on the single 20/10 event (both days' MP4 and notes) |
 
+Run 4 (2026-10-21 14:36, M2 installed, `autosynchours` set to 1, the settings saved again):
+
+| Question | Observed |
+|---|---|
+| M2 import | Row #2: `source` meetapi, `sessionid` 29, `recordingstart`/`recordingend` 10:57:42-11:08:30, `conferencerecord`, notes and transcript doc ids; session #29 closed as success by autosync |
+| Calendar after the save | The questionlib fix let the edit finish: a `calupdate success` row, and the event is now **recurring** (instances `..._20261020T134500Z`, `..._20261021T134500Z`) |
+| Calendar attachments of a recurring event | **Every instance carries the same 4 attachments** (both days' MP4 and notes): Meet attaches artifacts to the series, not to the occurrence. A Calendar attachment never identifies a session |
+| Manual sync button | The owner did not find it on the activity page (the panel sits under the recordings list and shows the button only to a user linked to the organiser's Google account; to be checked) |
+
+Consequence for M3: the Calendar source adds nothing the Meet API does not give, and cannot place a
+file in a session. It is reduced to a fallback for sites without the Meet scope, placing files by
+their Drive times like the name search.
+
 What this changes:
 
 - **Autosync closes a session on the wrong fact.** `process_autosync::classify_outcome()` returns

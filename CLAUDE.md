@@ -98,9 +98,9 @@ backup/moodle2/              backup/restore (AI content travels without user dat
 `$plugin->version` lives in the fleet's 5.2 namespace: `20260420XX` (first release
 `2026042000`), the counter `XX` raised by one per change that needs a bump, on the single `main`
 branch that serves both 5.2 and 5.3. Release strings are `v5.2-r<N>`. Version bump plus
-`CHANGELOG.md` in the same commit as JS rebuilds, services or DB changes. `db/upgrade.php` does
-not exist yet: the first schema change after v5.2-r1 creates it, with steps numbered in the
-`20260420XX` namespace above `2026042000`, and edits `install.xml` in the same commit.
+`CHANGELOG.md` in the same commit as JS rebuilds, services or DB changes. `db/upgrade.php` steps
+are numbered in the `20260420XX` namespace above `2026042000` (the first, `2026042001`, is the
+recording lookup schema) and edit `install.xml` in the same commit.
 
 ## Architecture gotchas
 
