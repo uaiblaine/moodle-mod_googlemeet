@@ -277,6 +277,69 @@ Two facts the owner's wording does not match:
 Recording and Gemini depend on the Workspace edition and licences, which the API pages do not
 list: the form shows the rules, and a failed patch says which rule Google refused.
 
+### 3.9 M2 implementation spec (owner go-ahead 2026-10-21: D1 yes, D2 and D4 as recommended)
+
+Scope of M2: the Meet API source, the session-aware decision of autosync, the schema for M2-M8,
+the window settings. Calendar source (M3), name-search tightening (M4), manual linking (M5),
+placement logic and UI (M8) and meeting rules (M7) stay out, but their columns are created now so
+the fork has one upgrade step for the series.
+
+1. **Schema**, one step `2026042001` (first `db/upgrade.php`; `install.xml` in the same commit;
+   `version.php` 2026042001):
+   - `googlemeet_recordings`: `source` char(16) NOT NULL DEFAULT 'drivesearch'; `sessionid` int(10)
+     NULL (FK `googlemeet_events.id`, index); `conferencerecord` char(255) NULL; `recordingstart`,
+     `recordingend` int(10) NOT NULL DEFAULT 0; `placement` char(8) NOT NULL DEFAULT 'main';
+     `placementmanual` int(1) NOT NULL DEFAULT 0; `timelinked` int(10) NOT NULL DEFAULT 0.
+   - `googlemeet`: `sessionwindowbefore`, `sessionwindowafter` int(10) NULL (minutes; NULL = site value).
+   - Backup/restore carry every new field; `sessionid` through the existing `googlemeet_event` mapping
+     (0/NULL when the event was not restored).
+2. **Settings**: `googlemeet/recordingsources` (`admin_setting_configmulticheckbox`: `meetapi`,
+   `drivesearch`; `calendar` added in M3; default both), `googlemeet/sessionwindowbefore` 60,
+   `googlemeet/sessionwindowafter` 180 (minutes, each between 0 and 720, so the two margins together
+   stay within the 24 h a Meet meeting can last). Activity form: the two overrides in the sync
+   settings section, empty = site value, same bounds.
+3. **Scope (D1)**: a new `scope::requested()` (attendance enabled OR `meetapi` in
+   `recordingsources`) decides whether `client::get_scopes()` asks for `meetings.space.readonly` and
+   whether `after_login()` records the grant. `scope::site_enabled()` keeps meaning "attendance is
+   on" for the attendance pages and tasks. The existing relink notice must also show for a teacher
+   whose grant predates the Meet source being on (re-read its condition).
+4. **`classes/local/recording_locator.php`**: `locate(stdClass $googlemeet, array $sessions, int $now): array`
+   returns `['candidates' => [...], 'pending' => [sessionid => true]]`. With the Meet source on and
+   the scope granted: `meet_api_source::list_conferences(code, first start − before, now)`, then
+   `list_artifacts()` for recordings, transcripts, smartnotes. A recording `FILE_GENERATED` becomes a
+   candidate `{driveid, source 'meetapi', sessionid, conferencerecord, recordingstart, recordingend,
+   notesdocid (smartnotes of the same conference), transcriptdocid}`; one `STARTED`/`ENDED` marks
+   its session pending. `sessionid` from `recording_probe::assign_session()` moved to the locator
+   (the probe calls the locator's copy). A recording outside every window is not a candidate (M8
+   decides extras). A scope or API error is reported, never thrown, so the name search still runs.
+5. **Sync pipeline** (`client::syncrecordings()`): Meet candidates are confirmed with Drive
+   `filemetadata` (fields of today's list query plus `trashed`, `owners`); a trashed or foreign-owned
+   file is dropped. They are merged with the name-search files by Drive id (Meet wins for source,
+   session, times and the notes doc). Notes: the smartnotes doc when Meet gave one (no name-prefix
+   search for it); transcript: the transcript doc exported as `text/plain` (often the notes doc
+   itself, §2.1); Drive `.txt/.vtt/.srt` stays as a fallback. Name-search files get `sessionid` from
+   their `createdTime` with the same windows. `recordings::sync_recordings()` writes the new fields on
+   insert and fills `source`, `sessionid`, `conferencerecord`, `recordingstart`, `recordingend` on an
+   existing row when they are empty or the incoming source is `meetapi` (never overwriting a
+   `manual` row or `placementmanual`).
+6. **Autosync decides per session**: `process_autosync` closes event E as success only when, after the
+   sync, a non-deleted recording with `sessionid = E.id` exists; E in `pending` is a retry that does
+   not consume an attempt beyond the existing cap logic; otherwise today's retry/exhausted path. The
+   manual sync keeps its behaviour (it does not close events).
+7. **Probe**: shows the locator's verdict per session (candidates, pending) next to the raw sources.
+8. **Texts** (en/pt_br): `recordingsources`, `recordingsources_desc`, `recordingsource_meetapi`,
+   `recordingsource_drivesearch`, `sessionwindowbefore(_desc)`, `sessionwindowafter(_desc)` from §5;
+   the activity-form labels `sessionwindowbefore_activity`, `sessionwindowafter_activity` and their
+   `_help` ("Empty: site value ({$a} min)").
+
+Tests to add (PHPUnit, fakes for Meet and Drive): a Meet recording in the window is inserted with its
+session and times; one before the session inside `before` is assigned; one outside every window is
+not inserted by the locator; an `ENDED` recording keeps its session open and is not counted as
+success; a success on session A does not close session B; a scope error falls back to the name
+search; an existing name-search row gets its session and times from a later Meet match; notes come
+from the smartnotes doc id; backup/restore keeps the new fields and remaps `sessionid`; the upgrade
+step on a site with rows (defaults applied). Mutation-check each guard.
+
 ## 4. Stages
 
 | Stage | Content | Gate |
