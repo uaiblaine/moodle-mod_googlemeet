@@ -493,6 +493,39 @@ last leave, minutes). The teacher pairs one with the other; the pairing:
 
 Stage **M12**; it builds on the existing link action and its tests.
 
+### 3.13.1 Names and e-mails on the pairing screen (owner feedback, 2026-10-22)
+
+The owner asked for the e-mail used in the meeting next to each participant, and noted that the
+site shows `alternatename` as the full name (`fullnamedisplay`) while Meet shows another name.
+
+Facts:
+
+- **Meet gives no e-mail.** A participant is `signedinUser {user: "users/{id}", displayName}`,
+  `anonymousUser {displayName}` or `phoneUser {displayName}`; the e-mail rule of the matcher exists
+  but never fires with the Meet source.
+- **Meet's name is the Google account's name** for a signed-in participant (what the person set in
+  their Google profile); only someone joining without signing in types a name. Nothing in the Meet
+  link, the Calendar event (an attendee's `displayName` is not used by Meet) or the Meet API lets
+  Moodle set the name a person shows in the meeting.
+- **The matcher's order** (`service::match()`): e-mail (never, see above), the remembered Google
+  account of the activity, then the **name**: the Google display name against "first last",
+  "last first" and the name as the site displays it (`fullname()`, which follows
+  `fullnamedisplay`, so `alternatename` here). A Google name that is the person's legal name while
+  the site shows a social name still matches "first last"; one that is neither (a nickname, a
+  shortened name, another person's account) does not, and stays unmatched.
+
+Changes:
+
+1. Pairing screen: the absent students' column shows the Moodle e-mail (subject to
+   `showuseridentity`, as the report already does); the participants' column shows the kind and,
+   once M13 knows the participant's Google account (`sub` recorded by auth_loginsteps), that linked
+   account's e-mail and the student it belongs to as a suggestion.
+2. Name variants: add `alternatename` alone, `alternatename` + last name, and first + middle + last
+   to the candidates' variants (still unique-or-nothing); report on the session view how each
+   participant was matched (remembered account, name, by hand) so a wrong name match is visible.
+3. M13 makes most of this moot for students who log in with Google: their Meet id is their linked
+   account's `sub`, matched exactly.
+
 ### 3.14 M11 and M12 implementation spec (2026-10-21; D9 by default)
 
 M8 passed the owner's visual check on staging (2026-10-21). M11 (§3.11) and M12 (§3.13) touch the
@@ -586,6 +619,7 @@ Stage: part of M11/M12 follow-up (**M13**), after the `sub` check.
 | **M11** staff attendance | §3.11: staff section, absent staff, per-staff summary, export, capability | Behat smoke; privacy test |
 | **M12** attendance pairing screen | §3.13: two columns, one remembered identity per student, undo, events | Behat smoke; anti-IDOR tests on the link action |
 | **M13** several Google accounts per user | §3.15: matching, pairing and guest sync over every linked Google account | needs the Google `sub` of each linked account: option (a) in auth_loginsteps |
+| **M11b** decisions of 2026-10-22 on M11/M12 | D9 (staff = viewreports or grade:edit; summary capability to editingteacher), "Move to another student" on the pairing screen, §3.13.1 name variants and e-mail column | PHPUnit + mutation of the new staff rule |
 | **M9** UX/UI review | screenshots and notes of every plugin page (teacher, student, admin) saved to `docs/ux-review/` for a later brainstorm; no code | — |
 
 Done: M0 (`72ad7cc`, results `51e3f6b`), M1 (trash on the file's state; mutation-checked: making
@@ -719,17 +753,42 @@ Texts for §3.7 and §3.8:
   lock some of them.
 - **D8 Short-recording threshold.** `extraminutes` = 2 by default; the owner's real recordings of
   2026-10-21/22 will show whether 2 is right.
-- **D9 Staff in attendance.** Who counts as staff (users with `viewreports`: teachers, non-editing
-  teachers, managers?), whether managers who never teach are listed, and who may see the
-  per-staff productivity summary (a new capability, managers only by default?).
-- **D10 Entry restriction.** None (today), Calendar guests with Trusted, or Calendar guests with
-  Restricted; whether students whose Moodle e-mail is not their Google account are acceptable
-  knockers; what to do above the guest limit.
-- **D11 Teachers as co-hosts.** Make every course teacher a co-host through space members, or
-  only the organiser hosts.
-- **D12 Separate groups.** One meeting per group or one shared room with the union of the groups as
-  guests; whether the activity gains a group mode at all.
-- **D13 Limits and live streaming.** Who sets the edition limits (site settings by the admin, as
-  proposed), whether passing the limit only warns or also switches the event to live streaming.
-- **D14 Linked accounts as guests.** Invite every linked Google e-mail of a user, or one primary
-  account per user.
+### Owner decisions of 2026-10-22 (D9-D14)
+
+- **D9 Staff in attendance — DECIDED.** Staff = enrolled holders of `mod/googlemeet:viewreports`
+  **or** of core's grading capability `moodle/grade:edit` (the module defines no grading capability
+  of its own), so a "moderator" role without report access counts.
+  The productivity summary gets its own capability, default **editing teacher and above** (the M11
+  `viewstaffattendance` archetypes move from manager-only to editingteacher + manager).
+- **D10 Entry restriction — DECIDED.** A per-activity setting "Who can join", default **no
+  restriction**. With restriction on, the guest list is the users who can reach the activity, each
+  counted **once** (a user with several enrolments is one guest; only active enrolments count:
+  `get_enrolled_users(..., onlyactive = true)` returns distinct users, and a test pins it).
+  - Students the plugin cannot tie to a Google account (no Google linked login for the issuer) see
+    a short, gentle notice under the join button: their e-mail does not look like a Google
+    account; to have attendance recorded automatically, join with the Google account they linked
+    (with a link to link one). The notice is a hint, never a block.
+  - Homonyms: a name match can be wrong, so the pairing screen gains **"Move to another student"**
+    (unpair from one, pair with the next in one step) besides Unpair.
+  - **Above the guest limit**: the activity form warns, suggests splitting into groups, and if the
+    teacher keeps it, says the rule: co-hosts first, then students in alphabetical order up to the
+    limit, "N students are left out", naming the count.
+  - Future brainstorm (not a stage yet): combine this attendance with `mod_attendance` (sync or
+    link the two records for the same session).
+- **D11 Teachers as co-hosts — DECIDED.** The teachers of the same group are added as co-hosts
+  (space members, role COHOST). Google's co-host limit to be measured in M10 (Meet help speaks of
+  up to 25 co-hosts; not verified on an API page).
+- **D12 Separate groups — DECIDED.** One meeting per group (own Calendar event, room, recordings,
+  attendance). The room of a group is created either by that group's teacher with their own Google
+  account, or by the editing teacher who then adds the group's teacher as co-host: both supported.
+- **D13 Limits and live streaming — DECIDED.** The admin sets the limits **per Google Workspace
+  domain** (one site can serve several institutions, each with its own Workspace, all using the
+  same OAuth app): a table of domain → participant limit, guest limit, live streaming available.
+  The domain is known once the room exists (the organiser's account), so the checks run after room
+  creation; an unknown domain uses a site default. Live streaming appears as an activity option
+  only when the limit is reached, with the warning; the teacher decides whether to turn it on.
+  To verify in M10: whether the OAuth app (Google Cloud, "External" user type) is usable by other
+  Workspace organisations, which admins must allow it, and what verification Google requires for
+  the sensitive Meet scopes.
+- **D14 Linked accounts as guests — DECIDED.** Only the **primary** account is invited. Under the
+  join button the activity shows which account that is ("You will join as name@example.com").
