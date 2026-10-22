@@ -540,9 +540,9 @@ class process_autosync extends \core\task\scheduled_task {
                         true,
                         ['context' => \context_course::instance($course->id), 'escape' => false]
                     ) : '',
-                    'date' => userdate(
+                    'date' => \mod_googlemeet\local\recording_format::short_date(
                         (int)$event->eventdate,
-                        get_string('strftimedmyhm', 'googlemeet'),
+                        'strftimedmyhm',
                         $user->timezone ?? 99
                     ),
                     'attempts' => $attempts,

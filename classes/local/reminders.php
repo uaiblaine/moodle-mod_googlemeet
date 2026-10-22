@@ -174,7 +174,7 @@ class reminders {
                     true,
                     ['context' => \context_module::instance($event->cmid), 'escape' => false]
                 ),
-                'date' => userdate($event->eventdate, get_string('strftimedmy', 'googlemeet'), $user->timezone),
+                'date' => recording_format::short_date((int)$event->eventdate, 'strftimedmy', $user->timezone),
                 'start' => userdate($event->eventdate, get_string('strftimehm', 'googlemeet'), $user->timezone),
                 'end' => userdate(
                     $event->eventdate + $event->duration,
@@ -370,7 +370,7 @@ class reminders {
 
         $config = get_config('googlemeet');
 
-        $startdate = userdate($event->eventdate, get_string('strftimedmy', 'googlemeet'), $user->timezone);
+        $startdate = recording_format::short_date((int)$event->eventdate, 'strftimedmy', $user->timezone);
         $starttime = userdate($event->eventdate, get_string('strftimehm', 'googlemeet'), $user->timezone);
         $endtime = userdate($event->eventdate + $event->duration, get_string('strftimehm', 'googlemeet'), $user->timezone);
         $url = "<a href=\"{$CFG->wwwroot}/mod/googlemeet/view.php?id={$event->cmid}\">

@@ -549,10 +549,15 @@ identity to a Moodle user must consider all of them, not only `user.email`:
 
 - **Attendance matching** (`service::match()`): a Meet participant whose Google account is one of the
   user's linked accounts is that user. Meet returns `users/{id}` for a signed-in participant, not an
-  e-mail; the Google account id is the OpenID `sub`. Whether core stores `sub` in
-  `auth_oauth2_linked_login.username` for the Google issuer is to be verified; if it does, the match is
-  exact (id to id, no name guess); if not, the linked e-mails need a Google lookup (People API) to
-  become ids.
+  e-mail; the Google account id is the OpenID `sub`. **Checked 2026-10-21 (Moodle 5.2 core, the m502
+  and m503 Google issuers): core does not store `sub`.** The Google issuer maps only address, email,
+  names, locale, phone and picture, and `\core\oauth2\client::map_userinfo_to_fields()` sets
+  `username = email` when nothing maps `username`, so `auth_oauth2_linked_login.username` holds the
+  e-mail. Ways to get id-to-id matching: (a) `auth_loginsteps`, which runs the Google login, records
+  the `sub` of each linked account (preferred: exact, no extra scope); (b) the Directory/People API
+  turns a `users/{id}` into an e-mail, for accounts of the organiser's own Workspace only and with an
+  extra admin-consented scope; (c) mapping `sub` to `username` on the issuer is not an option: it
+  would change how core matches every existing linked login.
 - **Pairing** (§3.13): a participant matched through a linked account needs no pairing; the "one
   identity per student" rule must treat every linked account of a student as theirs (no refusal when
   pairing a student with their own second account).
@@ -579,7 +584,7 @@ Stage: part of M11/M12 follow-up (**M13**), after the `sub` check.
 | **M10** entry restricted to the course | §3.12: probe first, then the "Who can join" rule with Calendar guests and/or space members, guest sync on enrolment changes | probe answers which lever works on a Calendar meeting |
 | **M11** staff attendance | §3.11: staff section, absent staff, per-staff summary, export, capability | Behat smoke; privacy test |
 | **M12** attendance pairing screen | §3.13: two columns, one remembered identity per student, undo, events | Behat smoke; anti-IDOR tests on the link action |
-| **M13** several Google accounts per user | §3.15: matching, pairing and guest sync over every linked Google account | verify `sub` in `auth_oauth2_linked_login` first |
+| **M13** several Google accounts per user | §3.15: matching, pairing and guest sync over every linked Google account | needs the Google `sub` of each linked account: option (a) in auth_loginsteps |
 | **M9** UX/UI review | screenshots and notes of every plugin page (teacher, student, admin) saved to `docs/ux-review/` for a later brainstorm; no code | — |
 
 Done: M0 (`72ad7cc`, results `51e3f6b`), M1 (trash on the file's state; mutation-checked: making

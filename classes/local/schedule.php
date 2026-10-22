@@ -667,9 +667,9 @@ class schedule {
 
                 $upcomingevent = new stdClass();
                 $upcomingevent->today = (self::session_day($now) === self::session_day((int)$start));
-                $upcomingevent->startdate = userdate($start, get_string('strftimedmy', 'googlemeet'), $USER->timezone);
+                $upcomingevent->startdate = recording_format::short_date((int)$start, 'strftimedmy', $USER->timezone);
                 $upcomingevent->compactdate = recording_format::format_date_chip(
-                    userdate($start, get_string('strftimedmweekday', 'googlemeet'), $USER->timezone)
+                    recording_format::short_date((int)$start, 'strftimedmweekday', $USER->timezone)
                 );
                 $upcomingevent->starttime = userdate($start, get_string('strftimehm', 'googlemeet'), $USER->timezone);
                 $upcomingevent->endtime = userdate($end, get_string('strftimehm', 'googlemeet'), $USER->timezone);

@@ -92,7 +92,7 @@ class recordings {
             $recording->createdtimeformatted = userdate($recording->createdtime);
             // Card date chip only; full timestamps (createdtimeformatted) stay as userdate() returns them.
             $recording->createddateshort = recording_format::format_date_chip(
-                userdate($recording->createdtime, get_string('strftimedm', 'googlemeet'))
+                recording_format::short_date((int)$recording->createdtime, 'strftimedm')
             );
             $recording->isnew = recording_format::recording_is_new((int)$recording->createdtime, time(), 7);
             $recording->dategroup = recording_format::recording_date_group((int)$recording->createdtime);
@@ -141,7 +141,7 @@ class recordings {
                 $recording->aitopicsvisible = $tp['visible'];
                 $recording->aitopicsoverflow = $tp['overflow'];
                 $recording->aimodel = $ai->aimodel;
-                $recording->aidate = userdate($ai->timemodified, get_string('strftimedmy', 'googlemeet'));
+                $recording->aidate = recording_format::short_date((int)$ai->timemodified, 'strftimedmy');
             } else {
                 $recording->hasai = false;
                 $recording->aisummary = '';

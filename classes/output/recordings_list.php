@@ -465,7 +465,12 @@ class recordings_list {
                 if ($cansync) {
                     $url = new moodle_url($PAGE->url);
                     $url->param('sync', true);
-                    $syncbutton = new single_button($url, get_string('syncwithgoogledrive', 'googlemeet'), 'post', true);
+                    $syncbutton = new single_button(
+                        $url,
+                        get_string('syncwithgoogledrive', 'googlemeet'),
+                        'post',
+                        single_button::BUTTON_PRIMARY
+                    );
                     $syncbutton = $OUTPUT->render($syncbutton);
                 }
             }

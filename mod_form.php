@@ -605,7 +605,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             $errors['eventtime'] = get_string(
                 'earlierto',
                 'googlemeet',
-                userdate($COURSE->startdate, get_string('strftimedmyhm', 'googlemeet'))
+                \mod_googlemeet\local\recording_format::short_date((int)$COURSE->startdate, 'strftimedmyhm')
             );
         }
 

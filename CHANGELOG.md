@@ -90,6 +90,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The "Sync with Google Drive" button rendered as plain text: it passed `true` where core's
+  `single_button` takes its type, which became the class `btn-1`; it is a primary button again.
+- Short dates read "Qua.. 21 Out" on a pt_BR site: the plugin's date formats add a dot after the
+  abbreviated weekday and month, and the locale's abbreviations already end in one. Every short
+  weekday/month date now goes through `recording_format::short_date()`, which collapses the dots.
 - Saving the settings of an existing activity failed with "Call to undefined function
   question_get_default_category()": core creates the module's question category right after
   `update_instance` for a module with `FEATURE_USES_QUESTIONS` and does not load `questionlib.php`

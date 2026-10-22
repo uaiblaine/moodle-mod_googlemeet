@@ -229,6 +229,32 @@ class recording_format {
     }
 
     /**
+     * userdate() with one of the plugin's short weekday/month formats, without doubled dots.
+     *
+     * The strftimedm* strings put a dot after %a and %b for languages whose abbreviations have none
+     * ("Wed. 21 Oct."); where the locale's abbreviation already ends in one (pt_BR "qua.", "out.") the
+     * result would read "qua.. 21 out..".
+     *
+     * @param int $time Timestamp.
+     * @param string $stringid A googlemeet date format string id (strftimedm, strftimedmy, ...).
+     * @param float|int|string $timezone As userdate() takes it.
+     * @return string
+     */
+    public static function short_date(int $time, string $stringid, $timezone = 99): string {
+        return self::collapse_dots(userdate($time, get_string($stringid, 'googlemeet'), $timezone));
+    }
+
+    /**
+     * Replace every run of two or more dots by one.
+     *
+     * @param string $text Formatted date.
+     * @return string
+     */
+    public static function collapse_dots(string $text): string {
+        return preg_replace('/\.{2,}/u', '.', $text);
+    }
+
+    /**
      * Normalize a compact card date chip: lowercase and strip trailing dots.
      *
      * Abbreviated month names often end in a dot ("27 May." becomes "27 may"); dots inside the

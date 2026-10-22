@@ -343,7 +343,7 @@ class hero {
             'continuetitle' => format_string(recordings::get_lesson_titles($googlemeet, $caneditrecording)[$recording->id]['title']
                 ?? recordings::display_name((string)$recording->name)),
             'continueoriginaltitle' => $recording->name,
-            'continuedate' => userdate($recording->createdtime, get_string('strftimedmy', 'googlemeet')),
+            'continuedate' => \mod_googlemeet\local\recording_format::short_date((int)$recording->createdtime, 'strftimedmy'),
             'continueduration' => $recording->duration,
             'continuesummary' => !empty($recording->summary)
                 ? recording_format::truncate_summary((string)$recording->summary, 180) : '',

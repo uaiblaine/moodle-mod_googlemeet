@@ -185,7 +185,10 @@ class recording_hub {
             );
         };
         $navdate = static function (?stdClass $navrecording): string {
-            return $navrecording ? userdate((int)$navrecording->createdtime, get_string('strftimedmy', 'googlemeet')) : '';
+            if (!$navrecording) {
+                return '';
+            }
+            return \mod_googlemeet\local\recording_format::short_date((int)$navrecording->createdtime, 'strftimedmy');
         };
 
         $templatecontext = array_merge([
