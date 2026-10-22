@@ -1,7 +1,8 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
 Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9), M8
-done (§3.10), M11 and M12 done (§3.14); M3-M7, M9, M10 and M13 not started.
+done (§3.10), M11 and M12 done (§3.14), M4 done, M9 started (UX findings F1
+and F4 fixed); M3, M5, M6, M7, M10 and M13 not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -619,6 +620,12 @@ refusal respects the fence, a student who left frees the account, absent staff a
 need the capability, staff out of the student list. Open: the link success message still promises
 automatic matching for anonymous and phone participants; an e-mail match is re-stamped at every
 fetch (no effect while Meet returns no e-mail).
+
+M4 (2026-10-21, no version change): the starts-with check is gone; the activity name must stand
+whole in the file name (`client::name_marks_activity()`: not inside a word, then "(", "-", the
+extension or the end), so "Bate-papo Moodle" no longer takes "Bate-papo Moodle 2 - ...". The
+folder clause and the createdTime session window were already in place since M2.
+Mutation-checked with M9's date fix (3 gates, pgsql and MariaDB).
 
 Every stage: version bump `20260420XX` + `CHANGELOG.md`; release `v5.2-r2` after M6. Full
 pipeline once per pull request (fleet rule 4).

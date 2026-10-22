@@ -976,13 +976,29 @@ class client {
     }
 
     /**
+     * Whether a lowercased file name holds the lowercased activity name as a whole.
+     *
+     * The name must not continue a word before it and must be followed, after optional spaces, by
+     * "(" or "-", by a file extension, or by the end of the name: an activity called "Class" does not
+     * take "Class 2 - 2026/10/20 - Recording".
+     *
+     * @param string $filename Lowercased Drive file name.
+     * @param string $activityname Lowercased activity name.
+     * @return bool
+     */
+    public static function name_marks_activity(string $filename, string $activityname): bool {
+        $pattern = '/(?<![\p{L}\p{N}])' . preg_quote($activityname, '/') . '\s*(?:[\(\-]|\.[a-z0-9]{2,4}$|$)/u';
+        return (bool)preg_match($pattern, $filename);
+    }
+
+    /**
      * Filter recordings to match only those belonging to this specific activity.
      *
      * The Drive API "contains" filter is broad and may return recordings from
      * other activities with similar names. A recording already linked to this activity is kept;
      * one linked only to other activities is dropped. A new recording is kept when its name
-     * (case-insensitive) contains the custom filter, contains the meeting code, starts with the
-     * activity name, or contains the activity name followed by "(" or "-".
+     * (case-insensitive) contains the custom filter, contains the meeting code, or holds the activity
+     * name as a whole ({@see self::name_marks_activity()}).
      *
      * @param array $recordings Array of recording objects from Drive API
      * @param string $meetingcode The meeting code (e.g., "abc-defg-hij")
@@ -1064,17 +1080,10 @@ class client {
                 continue;
             }
 
-            // Check 3: Recording name starts with the activity name.
-            // This handles filenames like "Activity Name (2024-01-15 10:00).mp4".
-            if (!empty($activitynamelower) && strpos($recordingnamelower, $activitynamelower) === 0) {
-                $filtered[] = $recording;
-                continue;
-            }
-
-            // Check 4: the name contains the activity name at a word boundary, followed by optional
-            // spaces and "(" or "-", e.g. a filename with a prefix before the activity name.
-            $pattern = preg_quote($activitynamelower, '/');
-            if (preg_match('/\b' . $pattern . '\s*[\(\-]/i', $recordingnamelower)) {
+            // Check 3: the activity name as a whole word, followed by "(", "-", the extension or the end:
+            // "Name - 2026/10/20 17:06 GMT-03:00 - Recording" (Meet), "Name (2024-01-15 10:00).mp4",
+            // "Prefix Name - ...". "Name 2 - ..." is another activity's recording and does not match.
+            if (!empty($activitynamelower) && self::name_marks_activity($recordingnamelower, $activitynamelower)) {
                 $filtered[] = $recording;
                 continue;
             }

@@ -90,6 +90,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The Drive name search gave an activity the recordings of any activity whose name starts with
+  its own ("Bate-papo Moodle" took "Bate-papo Moodle 2 - ... - Recording"). The activity name must
+  now stand whole: not inside a word, and followed by "(", "-", the file extension or the end.
+  Stage M4 of `docs/recording-lookup-plan.md`.
 - The "Sync with Google Drive" button rendered as plain text: it passed `true` where core's
   `single_button` takes its type, which became the class `btn-1`; it is a primary button again.
 - Short dates read "Qua.. 21 Out" on a pt_BR site: the plugin's date formats add a dot after the

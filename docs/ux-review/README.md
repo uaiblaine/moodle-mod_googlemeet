@@ -6,7 +6,7 @@ taken here: this is the input of a later brainstorm.
 
 ## Findings
 
-### F1 The manual sync button does not look like a button (2026-10-21)
+### F1 The manual sync button does not look like a button (2026-10-21) — FIXED f0ca480
 
 - Page: activity view, sync panel under the recordings list (teacher linked to the organiser's
   Google account), owner's staging site, Moodle 5.2.
@@ -15,8 +15,8 @@ taken here: this is the input of a later brainstorm.
 - Evidence: `2026-10-21-recordings-cards-sync-panel.png`; the button is a core `single_button`
   rendered into `.googlemeet-sync-action` (`classes/output/recordings_list.php`,
   `templates/syncbutton.mustache`, `.googlemeet-sync-action .btn` in `styles.css`).
-- To check: which classes the 5.2 `single_button` template emits on that theme and whether the
-  plugin rule (or the theme) strips the button styling.
+- Cause: `new single_button(..., 'post', true)`; core 5.2 takes the button type there, so `true`
+  became the class `btn-1` (no style). Now `single_button::BUTTON_PRIMARY`.
 
 ### F2 The sync panel sits at the end of the page (2026-10-21)
 
@@ -28,7 +28,7 @@ taken here: this is the input of a later brainstorm.
 - Page: activity view, cards. Both cards read "Bate-papo Moodle"; only the date in the thumbnail
   tells them apart ("Qua.. 21 Out", "Ter.. 20 Out").
 
-### F4 Double period in the weekday abbreviation (2026-10-21)
+### F4 Double period in the weekday abbreviation (2026-10-21) — FIXED f0ca480
 
 - Page: activity view, card thumbnail: "Qua.. 21 Out", "Ter.. 20 Out". The pt_br abbreviated
   weekday already ends with a period and the format adds another.
