@@ -17,9 +17,11 @@
 {{!
     @template mod_googlemeet/attendance_session
 
-    One session of attendance.php: fetch status, refetch button, export selector and the participants.
+    One session of attendance.php: fetch status, refetch button, export selector, the staff section
+    and the participants, or the pairing view (mod_googlemeet/attendance_pairing) in their place.
     A row carries a link form (unmatched participant) or an unlink form (matched one) only when the
     viewer may manage attendance; both post action=link with the sesskey, the unlink one with userid 0.
+    The staff rows (organiser first) carry the unlink form on a present row under the same rule.
 
     refetchhtml and downloadselector are core renderer output; every other value is plain text. The
     unlink form stays on one line: any whitespace before its button would render as a space after the
@@ -44,7 +46,17 @@
              "selectid": "googlemeet-attendance-link-42", "linklabel": "Student for participant Visitor",
              "unlinktitle": "", "kindlabel": "Not matched", "hasmatchedby": false, "matchedby": "",
              "meetname": "Visitor", "joined": "4:55 PM", "left": "5:20 PM", "minutes": "25", "last": true}
-        ]
+        ],
+        "hasstaff": true,
+        "staff": [
+            {"name": "Olga Organiser", "organiser": true, "roles": "Teacher", "canunlink": true, "attendanceid": 40,
+             "unlinktitle": "Undo the match of \"Olga\" with this student", "kindlabel": "Attended",
+             "joined": "4:58 PM", "left": "5:53 PM", "minutes": "55", "minuteslate": "5", "last": false},
+            {"name": "Tito Tutor", "organiser": false, "roles": "Non-editing teacher", "canunlink": false,
+             "attendanceid": 0, "unlinktitle": "", "kindlabel": "Did not attend", "joined": "", "left": "",
+             "minutes": "", "minuteslate": "", "last": true}
+        ],
+        "canpair": true, "pairurl": "#", "pairview": false, "pairing": null
     }
 }}
 <h3>{{heading}}</h3>
@@ -52,8 +64,48 @@
 {{#hasrefetch}}
 <div class="mb-3">{{{refetchhtml}}}</div>
 {{/hasrefetch}}
-{{#hasrows}}
+{{#pairview}}
+{{#pairing}}
+{{> mod_googlemeet/attendance_pairing }}
+{{/pairing}}
+{{/pairview}}
+{{^pairview}}
 {{{downloadselector}}}
+{{#canpair}}
+<div class="mb-3"><a class="btn btn-secondary googlemeet-attendance-pairlink" href="{{pairurl}}">{{#str}} attendance_pair, mod_googlemeet {{/str}}</a></div>
+{{/canpair}}
+{{#hasstaff}}
+<h4 class="h5">{{#str}} attendance_staff, mod_googlemeet {{/str}}</h4>
+<div class="table-responsive">
+    <table class="generaltable googlemeet-attendance-staff">
+        <thead>
+            <tr>
+                <th class="header c0" scope="col">{{#str}} attendance_col_name, mod_googlemeet {{/str}}</th>
+                <th class="header c1" scope="col">{{#str}} attendance_col_role, mod_googlemeet {{/str}}</th>
+                <th class="header c2" scope="col">{{#str}} attendance_col_status, mod_googlemeet {{/str}}</th>
+                <th class="header c3" scope="col">{{#str}} attendance_col_joined, mod_googlemeet {{/str}}</th>
+                <th class="header c4" scope="col">{{#str}} attendance_col_left, mod_googlemeet {{/str}}</th>
+                <th class="header c5" scope="col">{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}</th>
+                <th class="header c6 lastcol" scope="col">{{#str}} attendance_col_minuteslate, mod_googlemeet {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#staff}}
+            <tr{{#last}} class="lastrow"{{/last}}>
+                <td class="cell c0">{{name}}{{#organiser}} <span class="badge bg-secondary text-dark">{{#str}} attendance_organiser, mod_googlemeet {{/str}}</span>{{/organiser}}{{#canunlink}}<form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unlink"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-link btn-sm p-0 ms-2" title="{{unlinktitle}}">{{#str}} attendance_unlink, mod_googlemeet {{/str}}</button></form>{{/canunlink}}</td>
+                <td class="cell c1">{{roles}}</td>
+                <td class="cell c2">{{kindlabel}}</td>
+                <td class="cell c3">{{joined}}</td>
+                <td class="cell c4">{{left}}</td>
+                <td class="cell c5">{{minutes}}</td>
+                <td class="cell c6 lastcol">{{minuteslate}}</td>
+            </tr>
+            {{/staff}}
+        </tbody>
+    </table>
+</div>
+{{/hasstaff}}
+{{#hasrows}}
 <div class="table-responsive">
     <table class="generaltable googlemeet-attendance-table">
         <thead>
@@ -98,3 +150,4 @@
     </table>
 </div>
 {{/hasrows}}
+{{/pairview}}

@@ -344,7 +344,9 @@ final class attendance_test extends \advanced_testcase {
         $this->assertArrayNotHasKey('email', $table['columns']);
         $this->assertCount(count($table['columns']), $table['rows'][0]);
         $this->assertSame("'=HYPERLINK(\"http://x\",\"y\")", $table['rows'][0][0]);
-        $this->assertSame("'@SUM(1)", $table['rows'][0][2]);
+        // Name, role, status, Meet name: a student row has an empty role.
+        $this->assertSame('', $table['rows'][0][1]);
+        $this->assertSame("'@SUM(1)", $table['rows'][0][3]);
 
         set_config('showuseridentity', 'email');
         $table = report::export_table($rows, $context);
@@ -526,7 +528,7 @@ final class attendance_test extends \advanced_testcase {
 
         // Without a context there is no e-mail column (identity fields are checked per context).
         $table = report::export_table($rows);
-        $this->assertCount(7, $table['columns']);
+        $this->assertCount(8, $table['columns']);
         $this->assertCount(7, $table['rows']);
         $table = report::export_table($rows, \context_module::instance($this->cm->id));
         $this->assertCount(count($table['columns']), $table['rows'][0]);

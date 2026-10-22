@@ -1,7 +1,7 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
 Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9), M8
-done (§3.10); M3-M7 and M9-M12 not started.
+done (§3.10), M11 and M12 done (§3.14); M3-M7, M9, M10 and M13 not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -492,6 +492,77 @@ last leave, minutes). The teacher pairs one with the other; the pairing:
 
 Stage **M12**; it builds on the existing link action and its tests.
 
+### 3.14 M11 and M12 implementation spec (2026-10-21; D9 by default)
+
+M8 passed the owner's visual check on staging (2026-10-21). M11 (§3.11) and M12 (§3.13) touch the
+same attendance code, so they ship together, version 2026042003. D9 taken by default, to revisit:
+staff are the enrolled users holding `mod/googlemeet:viewreports` in the module (teachers,
+non-editing teachers, enrolled managers); the staff productivity view is gated by a new capability.
+
+**M11 staff attendance**
+
+1. New capability `mod/googlemeet:viewstaffattendance` (module context, read, `RISK_PERSONAL`,
+   archetype manager only) with its lang string; `db/access.php`.
+2. Session report (`classes/local/attendance/report.php`, `attendance.php`, its templates): staff
+   rows leave the student list and form a "Staff" section above it, organiser first, with role
+   name(s) in the course, present/absent, first join, last leave, minutes and minutes late against
+   the scheduled start (0 when on time). A viewer without `viewstaffattendance` sees only present
+   staff in that section (today's information, now apart); a viewer with it also sees absent staff.
+   Students never appear there; staff never appear among absent students (as today).
+3. Per-staff summary across the activity's sessions (sessions attended out of held, total minutes,
+   average lateness), shown to `viewstaffattendance` holders on the attendance page.
+4. Export: the dataformat export gains the staff rows with a role column, absent staff only for
+   `viewstaffattendance` holders.
+5. Group fences: unchanged rules of `report::is_fenced()` apply to students only; staff rows follow
+   the capability, not groups.
+
+**M12 pairing screen**
+
+6. On the session report, for `mod/googlemeet:manageattendance` holders: a "Pair participants"
+   view with two columns, absent students (left) and unmatched Meet participants (right: display
+   name, kind signed-in/anonymous/phone, first join, last leave, minutes); the teacher selects one
+   of each and confirms (POST + sesskey, the existing `link` action and `service::link_manually()`).
+7. One identity per student: linking a signed-in participant whose Google id is already tied by a
+   manual or e-mail match to another student of this activity is refused with a message naming that
+   student (the teacher must undo the other link first). The most recent manual decision for a
+   Google id in the activity is the one later fetches follow.
+8. Undo ("Unpair") sets the row unlinked and stops later sessions from matching that Google id to
+   that student; anonymous and phone participants (no Google id) are paired for that session only.
+9. Events `attendance_participant_linked` and `attendance_participant_unlinked` (objectid the
+   attendance row, relateduserid the student) on every pair and unpair, with lang strings.
+10. Texts in en and pt_br for every new string (section titles, column heads, buttons, refusals,
+    capability, events).
+
+Tests: staff split (present staff in the section, absent staff only with the capability, a student
+never there); lateness and summary arithmetic; export columns by capability; pairing refused for a
+Google id tied to another student, with a control that pairs a free one; undo stops the automatic
+match in a later fetch; anonymous pairing does not carry to the next session; events; anti-IDOR on
+the link action (an attendance row of another activity). Behat smoke: a teacher pairs an unmatched
+participant with an absent student. Mutation-check each guard.
+
+### 3.15 Several Google accounts per user (owner requirement, 2026-10-21)
+
+A Moodle user may have more than one Google account linked to the profile (core
+`auth_oauth2_linked_login`, one row per linked account with `issuerid`, `username`, `email`;
+`auth_loginsteps` links several Google accounts per person this way). Every place that ties a Google
+identity to a Moodle user must consider all of them, not only `user.email`:
+
+- **Attendance matching** (`service::match()`): a Meet participant whose Google account is one of the
+  user's linked accounts is that user. Meet returns `users/{id}` for a signed-in participant, not an
+  e-mail; the Google account id is the OpenID `sub`. Whether core stores `sub` in
+  `auth_oauth2_linked_login.username` for the Google issuer is to be verified; if it does, the match is
+  exact (id to id, no name guess); if not, the linked e-mails need a Google lookup (People API) to
+  become ids.
+- **Pairing** (§3.13): a participant matched through a linked account needs no pairing; the "one
+  identity per student" rule must treat every linked account of a student as theirs (no refusal when
+  pairing a student with their own second account).
+- **Guest sync** (§3.12): invite every linked Google e-mail of each enrolled user (each counts against
+  the guest limit), or only the one the user chose as primary for Meet (decision D14).
+- Only linked logins of the issuer the plugin uses (`googlemeet/issuerid`) count; confirmed links
+  only (`confirmtoken` empty).
+
+Stage: part of M11/M12 follow-up (**M13**), after the `sub` check.
+
 ## 4. Stages
 
 | Stage | Content | Gate |
@@ -508,6 +579,7 @@ Stage **M12**; it builds on the existing link action and its tests.
 | **M10** entry restricted to the course | §3.12: probe first, then the "Who can join" rule with Calendar guests and/or space members, guest sync on enrolment changes | probe answers which lever works on a Calendar meeting |
 | **M11** staff attendance | §3.11: staff section, absent staff, per-staff summary, export, capability | Behat smoke; privacy test |
 | **M12** attendance pairing screen | §3.13: two columns, one remembered identity per student, undo, events | Behat smoke; anti-IDOR tests on the link action |
+| **M13** several Google accounts per user | §3.15: matching, pairing and guest sync over every linked Google account | verify `sub` in `auth_oauth2_linked_login` first |
 | **M9** UX/UI review | screenshots and notes of every plugin page (teacher, student, admin) saved to `docs/ux-review/` for a later brainstorm; no code | — |
 
 Done: M0 (`72ad7cc`, results `51e3f6b`), M1 (trash on the file's state; mutation-checked: making
@@ -532,6 +604,16 @@ practice list do not split extras from class recordings (security read F2, consi
 extras never reach students). Mutation-checked (7 gates, pgsql and MariaDB): manual placement kept,
 extra inserted hidden, web service scoped to the activity, guest refused, same placement keeps
 visibility, short and out-of-schedule recordings are extras.
+
+M11 + M12 (2026-10-21, version 2026042003): §3.14 as specified, plus: remembered Google accounts
+are per activity (they were read course-wide); the refusal names the tied student only inside the
+teacher's group fence (security read finding 1); the one-identity rule follows the matcher's
+latest decision and frees an account whose student left (finding 2). Mutation-checked (8 gates,
+pgsql and MariaDB): remembered per activity, latest decision wins, one identity per student,
+refusal respects the fence, a student who left frees the account, absent staff and the summary
+need the capability, staff out of the student list. Open: the link success message still promises
+automatic matching for anonymous and phone participants; an e-mail match is re-stamped at every
+fetch (no effect while Meet returns no e-mail).
 
 Every stage: version bump `20260420XX` + `CHANGELOG.md`; release `v5.2-r2` after M6. Full
 pipeline once per pull request (fleet rule 4).
@@ -637,3 +719,5 @@ Texts for §3.7 and §3.8:
   guests; whether the activity gains a group mode at all.
 - **D13 Limits and live streaming.** Who sets the edition limits (site settings by the admin, as
   proposed), whether passing the limit only warns or also switches the event to live streaming.
+- **D14 Linked accounts as guests.** Invite every linked Google e-mail of a user, or one primary
+  account per user.

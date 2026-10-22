@@ -64,6 +64,15 @@ class attendance_page implements \renderable, \templatable {
     /** @var string core_renderer::download_dataformat_selector() output, '' when there is nothing to export. */
     protected $downloadselector;
 
+    /** @var array[] Staff section of the selected session, from report::staff_rows(). */
+    protected $staffrows;
+
+    /** @var array[] Per-staff summary, from report::staff_summary(); empty when not shown. */
+    protected $staffsummary;
+
+    /** @var bool Show the pairing view of the selected session instead of its participant table. */
+    protected $pairview;
+
     /**
      * Constructor.
      *
@@ -77,6 +86,9 @@ class attendance_page implements \renderable, \templatable {
      * @param string[] $notices Rendered notifications to show above the sessions, in order.
      * @param string $loginpopup Rendered Google login button, '' when the viewer needs none.
      * @param string $downloadselector Rendered dataformat selector, '' for none.
+     * @param array[] $staffrows Staff rows of the selected session, from report::staff_rows().
+     * @param array[] $staffsummary Per-staff summary to show under the sessions, from report::staff_summary().
+     * @param bool $pairview Show the pairing view (the caller grants it to managers of attendance only).
      */
     public function __construct(
         \stdClass $cm,
@@ -88,7 +100,10 @@ class attendance_page implements \renderable, \templatable {
         array $candidates,
         array $notices,
         string $loginpopup,
-        string $downloadselector
+        string $downloadselector,
+        array $staffrows = [],
+        array $staffsummary = [],
+        bool $pairview = false
     ) {
         $this->cm = $cm;
         $this->sessions = $sessions;
@@ -100,6 +115,9 @@ class attendance_page implements \renderable, \templatable {
         $this->notices = $notices;
         $this->loginpopup = $loginpopup;
         $this->downloadselector = $downloadselector;
+        $this->staffrows = $staffrows;
+        $this->staffsummary = $staffsummary;
+        $this->pairview = $pairview && $canmanage;
     }
 
     /**
@@ -124,6 +142,8 @@ class attendance_page implements \renderable, \templatable {
                 notification::NOTIFY_INFO
             )),
             'sessions' => $this->export_sessions($baseurl),
+            'hasstaffsummary' => !empty($this->staffsummary),
+            'staffsummary' => $this->export_staff_summary(),
             'hassession' => $this->session !== null,
             'session' => $this->session ? $this->export_session($output, $baseurl) : null,
         ];
@@ -187,6 +207,16 @@ class attendance_page implements \renderable, \templatable {
         if ($rows) {
             $rows[count($rows) - 1]['last'] = true;
         }
+        $staff = [];
+        foreach (array_values($this->staffrows) as $row) {
+            $staff[] = $this->export_staff_row($row);
+        }
+        if ($staff) {
+            $staff[count($staff) - 1]['last'] = true;
+        }
+        $sessionurl = new moodle_url($baseurl, ['session' => $sessionid]);
+        // Pairing needs a participant to pair: an unmatched row the viewer may link.
+        $canpair = $this->canmanage && in_array(report::ROW_UNMATCHED, array_column($this->rows, 'kind'), true);
 
         return [
             'heading' => get_string(
@@ -205,8 +235,123 @@ class attendance_page implements \renderable, \templatable {
             'cmid' => (int)$this->cm->id,
             'sessionid' => $sessionid,
             'sesskey' => sesskey(),
-            'options' => $rows ? $this->export_options() : [],
-            'rows' => $rows,
+            'options' => $rows && !$this->pairview ? $this->export_options() : [],
+            'rows' => $this->pairview ? [] : $rows,
+            'hasstaff' => !empty($staff),
+            'staff' => $staff,
+            'canpair' => $canpair && !$this->pairview,
+            'pairurl' => (new moodle_url($sessionurl, ['pair' => 1]))->out(false),
+            'pairview' => $this->pairview,
+            'pairing' => $this->pairview ? $this->export_pairing($sessionurl) : null,
+        ];
+    }
+
+    /**
+     * One row of the staff section, with an unlink control on a present row for a manager of attendance.
+     *
+     * @param array $row One row of report::staff_rows().
+     * @return array
+     */
+    protected function export_staff_row(array $row): array {
+        $present = $row['kind'] === report::ROW_PRESENT;
+        $canunlink = $this->canmanage && $present && $row['attendanceid'] && !$this->pairview;
+        $timeformat = get_string('strftimetime', 'langconfig');
+        return [
+            'name' => (string)$row['name'],
+            'organiser' => (bool)$row['organiser'],
+            'roles' => (string)$row['roles'],
+            'canunlink' => (bool)$canunlink,
+            'attendanceid' => (int)$row['attendanceid'],
+            'unlinktitle' => $canunlink ? get_string('attendance_unlink_title', 'googlemeet', (string)$row['meetname']) : '',
+            'kindlabel' => report::kind_label((string)$row['kind']),
+            'joined' => $row['timejoined'] ? userdate($row['timejoined'], $timeformat) : '',
+            'left' => $row['timeleft'] ? userdate($row['timeleft'], $timeformat) : '',
+            'minutes' => $present ? (string)(int)round($row['durationseconds'] / 60) : '',
+            'minuteslate' => $row['minuteslate'] === null ? '' : (string)(int)$row['minuteslate'],
+            'last' => false,
+        ];
+    }
+
+    /**
+     * Rows of the per-staff summary.
+     *
+     * @return array[]
+     */
+    protected function export_staff_summary(): array {
+        $summary = [];
+        foreach (array_values($this->staffsummary) as $row) {
+            $summary[] = [
+                'name' => (string)$row['name'],
+                'organiser' => (bool)$row['organiser'],
+                'roles' => (string)$row['roles'],
+                'attended' => get_string(
+                    'attendance_staff_attended',
+                    'googlemeet',
+                    (object)['attended' => (int)$row['attended'], 'held' => (int)$row['held']]
+                ),
+                'minutes' => (string)(int)$row['minutes'],
+                'avglate' => $row['avglate'] === null ? '' : format_float((float)$row['avglate'], 1),
+                'last' => false,
+            ];
+        }
+        if ($summary) {
+            $summary[count($summary) - 1]['last'] = true;
+        }
+        return $summary;
+    }
+
+    /**
+     * The pairing view: absent students, unmatched participants and the pairs made by hand.
+     *
+     * The rows are the viewer's own ({@see report::session_rows()}): a teacher fenced to their groups
+     * pairs only students of those groups.
+     *
+     * @param moodle_url $sessionurl The page URL of the selected session.
+     * @return array
+     */
+    protected function export_pairing(moodle_url $sessionurl): array {
+        $timeformat = get_string('strftimetime', 'langconfig');
+        $absent = [];
+        $unmatched = [];
+        $paired = [];
+        foreach ($this->rows as $row) {
+            $userid = (int)$row['userid'];
+            $attendanceid = (int)$row['attendanceid'];
+            if ($row['kind'] === report::ROW_ABSENT) {
+                $absent[] = [
+                    'userid' => $userid,
+                    'radioid' => 'googlemeet-pair-user-' . $userid,
+                    'name' => (string)$row['name'],
+                ];
+            } else if ($row['kind'] === report::ROW_UNMATCHED) {
+                $unmatched[] = [
+                    'attendanceid' => $attendanceid,
+                    'radioid' => 'googlemeet-pair-participant-' . $attendanceid,
+                    'meetname' => (string)$row['meetname'],
+                    'typelabel' => report::participanttype_label((string)$row['participanttype']),
+                    'joined' => $row['timejoined'] ? userdate($row['timejoined'], $timeformat) : '',
+                    'left' => $row['timeleft'] ? userdate($row['timeleft'], $timeformat) : '',
+                    'minutes' => (string)(int)round($row['durationseconds'] / 60),
+                ];
+            } else if ($row['matchedby'] === service::MATCH_MANUAL && $attendanceid) {
+                $paired[] = [
+                    'attendanceid' => $attendanceid,
+                    'name' => (string)$row['name'],
+                    'meetname' => (string)$row['meetname'],
+                    'typelabel' => report::participanttype_label((string)$row['participanttype']),
+                    'unpairtitle' => get_string('attendance_unlink_title', 'googlemeet', (string)$row['meetname']),
+                ];
+            }
+        }
+        return [
+            'hasabsent' => !empty($absent),
+            'absent' => $absent,
+            'hasunmatched' => !empty($unmatched),
+            'unmatched' => $unmatched,
+            'cansubmit' => $absent && $unmatched,
+            'haspaired' => !empty($paired),
+            'paired' => $paired,
+            'backurl' => $sessionurl->out(false),
         ];
     }
 

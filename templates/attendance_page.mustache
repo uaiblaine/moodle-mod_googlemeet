@@ -30,6 +30,8 @@
     * hasloginpopup, loginpopup - the organiser's Google login button
     * hassessions, nosessionshtml - whether there is any past session, and the notice when not
     * sessions - label, selected, url, statuslabel, counts, last
+    * hasstaffsummary, staffsummary - per-staff summary (name, organiser, roles, attended, minutes, avglate,
+      last), only for mod/googlemeet:viewstaffattendance holders
     * hassession, session - the selected session (see attendance_session)
 
     Example context (json):
@@ -44,6 +46,13 @@
              "counts": "2 matched of 3", "last": false},
             {"label": "8/10/25, 16:53", "selected": false, "url": "#", "statuslabel": "Not read",
              "counts": "", "last": true}
+        ],
+        "hasstaffsummary": true,
+        "staffsummary": [
+            {"name": "Olga Organiser", "organiser": true, "roles": "Teacher", "attended": "2 of 2", "minutes": "110",
+             "avglate": "2.5", "last": false},
+            {"name": "Tito Tutor", "organiser": false, "roles": "Non-editing teacher", "attended": "0 of 2",
+             "minutes": "0", "avglate": "", "last": true}
         ],
         "hassession": true,
         "session": {
@@ -64,7 +73,8 @@
                  "selectid": "googlemeet-attendance-link-42", "linklabel": "Student for participant Visitor",
                  "unlinktitle": "", "kindlabel": "Not matched", "hasmatchedby": false, "matchedby": "",
                  "meetname": "Visitor", "joined": "4:55 PM", "left": "5:20 PM", "minutes": "25", "last": true}
-            ]
+            ],
+            "hasstaff": false, "staff": [], "canpair": true, "pairurl": "#", "pairview": false, "pairing": null
         }
     }
 }}
@@ -102,6 +112,34 @@
         </tbody>
     </table>
 </div>
+{{#hasstaffsummary}}
+<h3>{{#str}} attendance_staff_summary, mod_googlemeet {{/str}}</h3>
+<p class="text-muted">{{#str}} attendance_staff_summary_intro, mod_googlemeet {{/str}}</p>
+<div class="table-responsive">
+    <table class="generaltable googlemeet-attendance-staffsummary">
+        <thead>
+            <tr>
+                <th class="header c0" scope="col">{{#str}} attendance_col_name, mod_googlemeet {{/str}}</th>
+                <th class="header c1" scope="col">{{#str}} attendance_col_role, mod_googlemeet {{/str}}</th>
+                <th class="header c2" scope="col">{{#str}} attendance_col_attended, mod_googlemeet {{/str}}</th>
+                <th class="header c3" scope="col">{{#str}} attendance_col_totalminutes, mod_googlemeet {{/str}}</th>
+                <th class="header c4 lastcol" scope="col">{{#str}} attendance_col_avglate, mod_googlemeet {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#staffsummary}}
+            <tr{{#last}} class="lastrow"{{/last}}>
+                <td class="cell c0">{{name}}{{#organiser}} <span class="badge bg-secondary text-dark">{{#str}} attendance_organiser, mod_googlemeet {{/str}}</span>{{/organiser}}</td>
+                <td class="cell c1">{{roles}}</td>
+                <td class="cell c2">{{attended}}</td>
+                <td class="cell c3">{{minutes}}</td>
+                <td class="cell c4 lastcol">{{avglate}}</td>
+            </tr>
+            {{/staffsummary}}
+        </tbody>
+    </table>
+</div>
+{{/hasstaffsummary}}
 {{#session}}
 {{> mod_googlemeet/attendance_session }}
 {{/session}}

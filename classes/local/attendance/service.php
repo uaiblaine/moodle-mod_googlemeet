@@ -366,7 +366,8 @@ class service {
     }
 
     /**
-     * Assign a Moodle user to each participant: e-mail, then a remembered Google id, then the name.
+     * Assign a Moodle user to each participant: e-mail, then a remembered Google id
+     * ({@see self::remembered_google_ids()}), then the name.
      *
      * A name only matches when exactly one candidate fits. {@see meet_api_source} returns no e-mail
      * addresses; e-mail is matched first for sources that provide it.
@@ -377,8 +378,6 @@ class service {
      * @return array[] Participants with userid and matchedby.
      */
     public static function match(\stdClass $googlemeet, array $participants, ?array $candidates = null): array {
-        global $DB;
-
         $candidates = $candidates ?? self::get_candidates($googlemeet);
         $byemail = [];
         $names = [];
@@ -396,29 +395,7 @@ class service {
             $names[(int)$user->id]['first'] = $first;
         }
 
-        // Google ids a teacher linked (or that matched by e-mail) in any activity of this course. Name
-        // matches are never remembered: a wrong guess must not become permanent.
-        $googleids = array_values(array_unique(array_filter(array_column($participants, 'googleuserid'))));
-        $byid = [];
-        if ($googleids && $candidates) {
-            [$gsql, $gparams] = $DB->get_in_or_equal($googleids, SQL_PARAMS_NAMED, 'g');
-            [$usql, $uparams] = $DB->get_in_or_equal(array_keys($candidates), SQL_PARAMS_NAMED, 'u');
-            [$msql, $mparams] = $DB->get_in_or_equal([self::MATCH_MANUAL, 'email'], SQL_PARAMS_NAMED, 'm');
-            $rows = $DB->get_records_sql(
-                "SELECT a.id, a.googleuserid, a.userid
-                   FROM {googlemeet_attendance} a
-                   JOIN {googlemeet} g ON g.id = a.googlemeetid
-                  WHERE a.googleuserid $gsql AND a.userid $usql AND a.matchedby $msql
-                        AND g.course = :courseid
-               ORDER BY a.timemodified DESC, a.id DESC",
-                $gparams + $uparams + $mparams + ['courseid' => (int)$googlemeet->course]
-            );
-            foreach ($rows as $row) {
-                if (!isset($byid[$row->googleuserid])) {
-                    $byid[$row->googleuserid] = (int)$row->userid;
-                }
-            }
-        }
+        $byid = self::remembered_google_ids($googlemeet, $participants, $candidates);
 
         foreach ($participants as &$p) {
             $p['userid'] = 0;
@@ -446,6 +423,56 @@ class service {
         }
         unset($p);
         return $participants;
+    }
+
+    /**
+     * The user each signed-in participant's Google id was last tied to in this activity.
+     *
+     * The latest decision on a Google id wins (a teacher's link or unlink, or an e-mail match), read
+     * by its timemodified, which {@see self::store()} keeps from the moment the decision was taken.
+     * An unlink as the latest decision ties the id to nobody, so undoing a pairing stops later
+     * fetches from matching it again; so does a latest decision for a user who is no longer a
+     * candidate (an older decision is never revived). Name matches are never remembered: a wrong
+     * guess must not become permanent. Only this activity's rows count, as {@see self::link_manually()}
+     * keeps one student per Google id within the activity.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param array[] $participants Aggregated participants.
+     * @param \stdClass[] $candidates id => user, as {@see self::get_candidates()}.
+     * @return int[] Google id => user id.
+     */
+    protected static function remembered_google_ids(\stdClass $googlemeet, array $participants, array $candidates): array {
+        global $DB;
+
+        $googleids = array_values(array_unique(array_filter(array_column($participants, 'googleuserid'))));
+        if (!$googleids || !$candidates) {
+            return [];
+        }
+        [$gsql, $gparams] = $DB->get_in_or_equal($googleids, SQL_PARAMS_NAMED, 'g');
+        [$msql, $mparams] = $DB->get_in_or_equal(
+            [self::MATCH_MANUAL, self::MATCH_UNLINKED, 'email'],
+            SQL_PARAMS_NAMED,
+            'm'
+        );
+        $rows = $DB->get_records_sql(
+            "SELECT a.id, a.googleuserid, a.userid
+               FROM {googlemeet_attendance} a
+              WHERE a.googlemeetid = :googlemeetid AND a.googleuserid $gsql AND a.matchedby $msql
+           ORDER BY a.timemodified DESC, a.id DESC",
+            $gparams + $mparams + ['googlemeetid' => (int)$googlemeet->id]
+        );
+        $decided = [];
+        $byid = [];
+        foreach ($rows as $row) {
+            if (isset($decided[$row->googleuserid])) {
+                continue;
+            }
+            $decided[$row->googleuserid] = true;
+            if ((int)$row->userid && isset($candidates[$row->userid])) {
+                $byid[$row->googleuserid] = (int)$row->userid;
+            }
+        }
+        return $byid;
     }
 
     /**
@@ -498,7 +525,9 @@ class service {
      * Replace the stored attendance of a session, merging participants matched to the same user.
      *
      * Teacher decisions from a previous fetch (manual link or unlink) win over automatic matching
-     * for the same person ({@see person_key()}).
+     * for the same person ({@see person_key()}) and keep the time they were taken: that time orders
+     * the decisions {@see self::remembered_google_ids()} follows, so a re-fetch of an older session
+     * never makes its decision the latest one.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $eventid Session id.
@@ -516,16 +545,20 @@ class service {
             "eventid = :eventid AND matchedby $msql",
             ['eventid' => $eventid] + $mparams
         );
+        $decidedat = [];
         foreach ($oldrows as $old) {
             $manual[self::person_key((array)$old)] = (int)$old->userid;
+            $decidedat[self::person_key((array)$old)] = (int)$old->timemodified;
         }
 
         $rows = [];
         foreach ($participants as $p) {
             $key = self::person_key($p);
+            $modified = $now;
             if (isset($manual[$key])) {
                 $p['userid'] = $manual[$key];
                 $p['matchedby'] = $manual[$key] ? self::MATCH_MANUAL : self::MATCH_UNLINKED;
+                $modified = $decidedat[$key];
             }
             $rowkey = !empty($p['userid']) ? 'u:' . $p['userid'] : 'p:' . $key;
             if (isset($rows[$rowkey])) {
@@ -554,7 +587,7 @@ class service {
                 'durationseconds' => (int)$p['durationseconds'],
                 'sessions' => (int)$p['sessions'],
                 'timecreated' => $now,
-                'timemodified' => $now,
+                'timemodified' => $modified,
             ];
         }
 
@@ -581,15 +614,25 @@ class service {
     }
 
     /**
-     * Link an unmatched participant to a student (teacher action). The Google id is remembered,
-     * so the same person is matched automatically in later sessions.
+     * Link an unmatched participant to a student, or unlink a participant (teacher action).
+     *
+     * A signed-in participant's Google id is remembered ({@see self::remembered_google_ids()}), so
+     * the same person is matched automatically in later sessions; an anonymous or phone participant
+     * has no stable id and is linked for this session only. A Google id stands for one student of
+     * the activity: linking it while a manual link or an e-mail match of another session ties it to
+     * another student is refused, naming that student, until that link is undone. Every call logs
+     * attendance_participant_linked or attendance_participant_unlinked.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $attendanceid Attendance row id.
      * @param int $userid User to link (0 to unlink).
+     * @param int|null $viewerid Teacher doing it: a refusal names the student the Google account is tied
+     *     to only when that student is inside the teacher's group fence ({@see report::link_candidates()}).
      * @return void
+     * @throws \moodle_exception invaliduser, attendance_link_duplicate, attendance_link_taken or
+     *     attendance_link_taken_other.
      */
-    public static function link_manually(\stdClass $googlemeet, int $attendanceid, int $userid): void {
+    public static function link_manually(\stdClass $googlemeet, int $attendanceid, int $userid, ?int $viewerid = null): void {
         global $DB;
 
         $row = $DB->get_record(
@@ -610,11 +653,91 @@ class service {
         ) {
             throw new \moodle_exception('attendance_link_duplicate', 'googlemeet');
         }
+        if ($userid && (string)$row->googleuserid !== '') {
+            $other = self::tied_student($googlemeet, (string)$row->googleuserid, $userid, (int)$row->id);
+            if ($other) {
+                if ($viewerid !== null && !isset(report::link_candidates($googlemeet, $viewerid)[(int)$other->id])) {
+                    // A student outside the teacher's groups is not named to them.
+                    throw new \moodle_exception('attendance_link_taken_other', 'googlemeet');
+                }
+                // The message is shown as HTML by the notification after the redirect.
+                throw new \moodle_exception('attendance_link_taken', 'googlemeet', '', s(fullname($other)));
+            }
+        }
+        $previous = (int)$row->userid;
         $row->userid = $userid;
         // The 'unlinked' value remembers the teacher's decision: later fetches keep it unmatched.
         $row->matchedby = $userid ? self::MATCH_MANUAL : self::MATCH_UNLINKED;
         $row->timemodified = time();
         $DB->update_record('googlemeet_attendance', $row);
+
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
+        $data = [
+            'context' => \context_module::instance($cm->id),
+            'objectid' => (int)$row->id,
+            'other' => ['sessionid' => (int)$row->eventid],
+        ];
+        $relateduserid = $userid ?: $previous;
+        if ($relateduserid) {
+            $data['relateduserid'] = $relateduserid;
+        }
+        $event = $userid
+            ? \mod_googlemeet\event\attendance_participant_linked::create($data)
+            : \mod_googlemeet\event\attendance_participant_unlinked::create($data);
+        $event->trigger();
+    }
+
+    /**
+     * The other student a Google id is tied to in this activity, by the same rule the matcher follows.
+     *
+     * The latest decision on the Google id in this activity counts ({@see self::remembered_google_ids()}):
+     * a manual link or an e-mail match ties it to that student while they are still a candidate; a
+     * later "unlinked" decision frees it. The row being linked is left out, since its own decision is
+     * the one being replaced.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param string $googleuserid Meet signed-in user id.
+     * @param int $userid Student about to be linked (a tie to them is no conflict).
+     * @param int $attendanceid Row being linked.
+     * @return \stdClass|null The user (id and name fields), or null when the id is free.
+     */
+    protected static function tied_student(
+        \stdClass $googlemeet,
+        string $googleuserid,
+        int $userid,
+        int $attendanceid
+    ): ?\stdClass {
+        global $DB;
+
+        [$msql, $mparams] = $DB->get_in_or_equal(
+            [self::MATCH_MANUAL, self::MATCH_UNLINKED, 'email'],
+            SQL_PARAMS_NAMED,
+            'm'
+        );
+        $latest = $DB->get_records_sql(
+            "SELECT a.id, a.userid, a.matchedby
+               FROM {googlemeet_attendance} a
+              WHERE a.googlemeetid = :googlemeetid AND a.googleuserid = :googleuserid AND a.matchedby $msql
+                    AND a.id <> :attendanceid
+           ORDER BY a.timemodified DESC, a.id DESC",
+            $mparams + [
+                'googlemeetid' => (int)$googlemeet->id,
+                'googleuserid' => $googleuserid,
+                'attendanceid' => $attendanceid,
+            ],
+            0,
+            1
+        );
+        $decision = $latest ? reset($latest) : null;
+        // An "unlinked" decision stores user 0, which is never a candidate: it ties nobody.
+        if (
+            !$decision || (int)$decision->userid === $userid
+                || !isset(self::get_candidates($googlemeet)[(int)$decision->userid])
+        ) {
+            return null;
+        }
+        $fields = implode(', ', \core_user\fields::get_name_fields());
+        return $DB->get_record('user', ['id' => (int)$decision->userid], 'id, ' . $fields) ?: null;
     }
 
     /**
