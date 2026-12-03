@@ -366,12 +366,11 @@ Security problems: please do not open public issues; report them privately throu
 Translations
 ------------
 
-Only the English strings ship in the release package, as the plugins directory requires. The
-Brazilian Portuguese (`lang/pt_br`) and Spanish (`lang/es`) translations are kept in this
-repository for development and left out of the package. This fork has no moodle.org entry and no
-[AMOS](https://lang.moodle.org/) component of its own: both belong to the upstream
-`mod_googlemeet`. Sites in Brazilian Portuguese or Spanish therefore see this fork's own strings
-in English until AMOS carries them.
+The Brazilian Portuguese (`lang/pt_br`) and Spanish (`lang/es`) translations are kept in this
+repository and ship in its downloads and release zips. A package for the plugins directory,
+which accepts only English strings, is built without them. This fork has no moodle.org entry and
+no [AMOS](https://lang.moodle.org/) component of its own: both belong to the upstream
+`mod_googlemeet`.
 
 
 Credits
