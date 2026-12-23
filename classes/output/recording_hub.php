@@ -69,7 +69,8 @@ class recording_hub {
             // Teacher view: how students did on each question in the practice.
             $practicestats = \mod_googlemeet\local\practice_attempts::get_question_stats(
                 (int)$googlemeet->id,
-                (int)$recording->id
+                (int)$recording->id,
+                (new \mod_googlemeet\local\report_builder($googlemeet, $cm, $context))->get_fenced_student_ids()
             );
             foreach ($questions as &$question) {
                 $stat = $practicestats[(int)$question['id']] ?? null;
@@ -192,8 +193,8 @@ class recording_hub {
             return \mod_googlemeet\local\recording_format::short_date((int)$navrecording->createdtime, 'strftimedmy');
         };
 
-        $templatecontext = array_merge([
         $span = recording_span::context($recording, recording_span::sessions_for([$recording]));
+        $templatecontext = array_merge([
             'cmid' => $cm->id,
             'recordingid' => $recording->id,
             'name' => format_string($lessontitle['title']),

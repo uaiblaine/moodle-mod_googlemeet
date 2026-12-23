@@ -80,8 +80,10 @@ class report_page implements \renderable, \templatable {
      * @return array
      */
     public function export_for_template(renderer_base $output): array {
-        $recordings = $this->data['recordings'];
-        $totalrec = count($recordings);
+        // The totals read the class recordings students can see; the hidden ones are only shown.
+        $totalrec = count($this->data['recordings']);
+        $recordings = $this->data['recordings'] + $this->data['hiddenrecordings'];
+        \core_collator::asort_objects_by_property($recordings, 'createdtime', \core_collator::SORT_NUMERIC);
         $students = $this->data['totalstudents'];
         $now = time();
 
@@ -120,7 +122,7 @@ class report_page implements \renderable, \templatable {
         foreach ($rowsslice as $row) {
             $cells = [];
             foreach ($recordings as $recording) {
-                $cell = $row['cells'][$recording->id];
+                $cell = $row['cells'][$recording->id] ?? $row['hiddencells'][$recording->id];
                 $state = $cell['completed'] ? 'completed' : ($cell['opened'] ? 'partial' : 'unseen');
                 $cells[] = [
                     'pct' => $cell['pct'],
@@ -169,7 +171,11 @@ class report_page implements \renderable, \templatable {
         $avgpct = ($students && $totalrec) ? (int)round($completedsum * 100 / ($students * $totalrec)) : 0;
 
         // Most failed questions per recording.
-        $failed = practice_attempts::get_most_failed_by_recording((int)$this->googlemeet->id, 5);
+        $failed = practice_attempts::get_most_failed_by_recording(
+            (int)$this->googlemeet->id,
+            5,
+            $this->data['studentids']
+        );
         $failedsections = [];
         foreach ($recordings as $recording) {
             if (empty($failed[$recording->id])) {
@@ -223,7 +229,7 @@ class report_page implements \renderable, \templatable {
             'recordingcount' => $totalrec,
             'avgpct' => $avgpct,
             'inactivecount' => $inactive,
-            'hasrecordings' => $totalrec > 0,
+            'hasrecordings' => !empty($recordings),
             'hasrows' => !empty($rows),
             'headers' => $headers,
             'identityheaders' => $identityheaders,

@@ -315,7 +315,7 @@ $string['completiondetail:watchpercent'] = 'Assistir a {$a}% das aulas';
 $string['completionpractice'] = 'Responder a pelo menos esta quantidade de questões de prática';
 $string['completionpractice_help'] = 'A atividade é concluída quando o aluno responde a pelo menos esta quantidade de questões de prática diferentes das aulas, estando as respostas certas ou erradas.';
 $string['completionrecordings'] = 'Assistir a pelo menos esta quantidade de aulas';
-$string['completionrecordings_help'] = 'A atividade é concluída quando o aluno assiste a pelo menos esta quantidade de aulas gravadas. Contam apenas as aulas visíveis que não estão na lixeira.
+$string['completionrecordings_help'] = 'A atividade é concluída quando o aluno assiste a pelo menos esta quantidade de aulas gravadas. Contam apenas as aulas visíveis que não estão na lixeira; os outros vídeos da reunião não contam.
 
 O progresso é aproximado enquanto as aulas são reproduzidas com o player do Google Drive: uma aula conta como assistida após tempo suficiente com a página da aula aberta, ou quando o aluno a marca como assistida.';
 $string['completionrule_range'] = 'Digite um número inteiro entre 1 e {$a}.';

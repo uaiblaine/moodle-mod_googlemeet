@@ -315,7 +315,7 @@ $string['completiondetail:watchpercent'] = 'Watch {$a}% of the classes';
 $string['completionpractice'] = 'Answer at least this number of practice questions';
 $string['completionpractice_help'] = 'The activity is completed when the student has answered at least this number of different practice questions of the classes, whether the answers are right or wrong.';
 $string['completionrecordings'] = 'Watch at least this number of classes';
-$string['completionrecordings_help'] = 'The activity is completed when the student has watched at least this number of recorded classes. Only visible classes that are not in the trash count.
+$string['completionrecordings_help'] = 'The activity is completed when the student has watched at least this number of recorded classes. Only visible classes that are not in the trash count; the other videos of the meeting do not.
 
 Progress is approximate while classes are played with the Google Drive player: a class counts as watched after enough time with the class page open, or when the student marks it as watched.';
 $string['completionrule_range'] = 'Enter a whole number between 1 and {$a}.';

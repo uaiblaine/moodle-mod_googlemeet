@@ -108,17 +108,19 @@ class practice_attempts {
     }
 
     /**
-     * Recordings the current user may practise: not trashed, visible unless the user edits recordings.
+     * Class recordings the current user may practise; the hidden ones too when the user edits recordings.
+     *
+     * The other videos of the meeting keep their questions on their own page.
      *
      * @param stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
      * @return stdClass[] Recordings (recordings::list_recordings() shape, with aitopics) keyed by id.
      */
     public static function get_practice_recordings(stdClass $googlemeet, \context_module $context): array {
-        $params = ['googlemeetid' => $googlemeet->id];
-        if (!has_capability('mod/googlemeet:editrecording', $context)) {
-            $params['visible'] = 1;
-        }
+        $params = class_recordings::conditions(
+            (int)$googlemeet->id,
+            has_capability('mod/googlemeet:editrecording', $context)
+        );
         $recordings = [];
         foreach (recordings::list_recordings($params, true, 'ASC') as $recording) {
             $recordings[(int)$recording->id] = $recording;
@@ -350,18 +352,31 @@ class practice_attempts {
     /**
      * Per-question answer statistics for the teacher.
      *
+     * The callers pass the students the viewer may see, so a count never describes another group:
+     * {@see report_builder::build()} and {@see report_builder::get_fenced_student_ids()}.
+     *
      * @param int $googlemeetid Activity instance id.
      * @param int|null $recordingid Restrict to one recording.
+     * @param int[]|null $userids Restrict to these users (an empty array means nobody); null = everybody.
      * @return array questionid => ['questionid', 'recordingid', 'attempts', 'wrong', 'users', 'correctpct']
      */
-    public static function get_question_stats(int $googlemeetid, ?int $recordingid = null): array {
+    public static function get_question_stats(int $googlemeetid, ?int $recordingid = null, ?array $userids = null): array {
         global $DB;
+
+        if ($userids === []) {
+            return [];
+        }
 
         $params = ['googlemeetid' => $googlemeetid];
         $where = 'googlemeetid = :googlemeetid';
         if ($recordingid) {
             $where .= ' AND recordingid = :recordingid';
             $params['recordingid'] = $recordingid;
+        }
+        if ($userids !== null) {
+            [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'usr');
+            $where .= " AND userid {$usersql}";
+            $params += $userparams;
         }
         $sql = "SELECT questionid, recordingid,
                        COUNT(1) AS attempts,
@@ -397,13 +412,14 @@ class practice_attempts {
      *
      * @param int $googlemeetid Activity instance id.
      * @param int $limit Questions per recording.
+     * @param int[]|null $userids As in {@see self::get_question_stats()}.
      * @return array recordingid => list of stats rows (see get_question_stats()) with 'name' added.
      */
-    public static function get_most_failed_by_recording(int $googlemeetid, int $limit = 5): array {
+    public static function get_most_failed_by_recording(int $googlemeetid, int $limit = 5, ?array $userids = null): array {
         global $DB;
 
         $byrecording = [];
-        foreach (self::get_question_stats($googlemeetid) as $row) {
+        foreach (self::get_question_stats($googlemeetid, null, $userids) as $row) {
             if ($row['wrong'] > 0) {
                 $byrecording[$row['recordingid']][] = $row;
             }
@@ -452,7 +468,8 @@ class practice_attempts {
         if (has_capability('mod/googlemeet:managequestions', $context)) {
             return null;
         }
-        if (!self::get_ready_question_map($googlemeet, $cm, $context)) {
+        $ready = self::get_ready_question_map($googlemeet, $cm, $context);
+        if (!$ready || !array_intersect_key(array_flip($ready), self::get_practice_recordings($googlemeet, $context))) {
             return null;
         }
         $failed = self::count_failed_questions($googlemeet, $cm, $context, $userid);
