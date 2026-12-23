@@ -29,7 +29,7 @@ use stdClass;
  * (name, date, times, recurrence) are pushed with events.patch and deleting the activity removes
  * the event with events.delete. Both run in adhoc tasks with the creator's stored token so saving
  * the form never waits on (or fails because of) Google. Failures are logged (sync log + mtrace)
- * and the teacher who made the change gets a notice; nothing is retried automatically.
+ * and the teacher who made the change gets a notice; nothing Google refused is retried automatically.
  *
  * A change made directly in Google Calendar to the summary, times or recurrence is overwritten by
  * the next Moodle edit of any synced field: the patch always sends all of them.
@@ -42,9 +42,11 @@ class calendar_sync {
     /** @var string Calendar the events live on (same as creation). */
     public const CALENDAR_ID = 'primary';
 
-    /** @var string[] Fields whose change must be pushed to Google. */
-    private const SYNCED_FIELDS = ['name', 'eventdate', 'eventenddate', 'starthour', 'startminute', 'endhour',
-        'endminute', 'addmultiply', 'days', 'period'];
+    /** @var int Seconds a patch waits for another one of the same activity. */
+    private const LOCK_TIMEOUT = 30;
+
+    /** @var int Seconds the link of an activity is kept for a recycle bin whose items never expire. */
+    private const KEEP_FOREVER = 10 * YEARSECS;
 
     /** @var callable|null Test seam: fn(stdClass $user): ?object returning a rest-like service with call(). */
     private static $servicefactory = null;
@@ -126,28 +128,33 @@ class calendar_sync {
     /**
      * Build the Calendar event resource (summary, start, end, recurrence) for an activity.
      *
-     * Times are the instants Moodle uses for its own sessions (eventdate + HH:MM, see
-     * schedule::construct_events_data_for_add()), formatted as wall-clock time in $timezone and
-     * sent with that same timeZone, so Google never re-interprets them in another zone. The RRULE
-     * UNTIL is the end of the last day in $timezone, expressed in UTC as RFC 5545 requires.
+     * The days and times are the ones of Moodle's own sessions ({@see schedule::session_days()}), as wall-clock time in
+     * the schedule's timezone and with that same timeZone, so Google never re-interprets them in another zone. The
+     * RRULE UNTIL is the end of the last day in that timezone, expressed in UTC as RFC 5545 requires. The occurrences
+     * Moodle leaves out (holiday periods, cancelled dates) are an EXDATE of date-times with that timezone, the form RFC
+     * 5545 gives for a timed series and the Calendar API refers to; each one names an occurrence of the rule, as the API
+     * asks. A single session has no rule to leave a date out of.
      *
      * @param stdClass $googlemeet Activity data (form object or DB record).
-     * @param string $timezone IANA timezone, e.g. Europe/Madrid.
+     * @param string $timezone Timezone of the schedule, e.g. Europe/Madrid.
+     * @param stdClass[] $holidays Holiday periods ({@see schedule::get_holidays()}).
+     * @param stdClass[] $cancelled Cancelled dates ({@see schedule::get_cancelled()}).
      * @return array Event resource; 'recurrence' is [] for a single session.
      */
-    public static function build_event_body(stdClass $googlemeet, string $timezone): array {
-        try {
-            $tz = new \DateTimeZone($timezone);
-        } catch (\Exception $e) {
-            $tz = \core_date::get_server_timezone_object();
-            $timezone = $tz->getName();
-        }
-
-        $base = (int)$googlemeet->eventdate;
-        $start = $base + (int)$googlemeet->starthour * HOURSECS + (int)$googlemeet->startminute * MINSECS;
-        $end = $base + (int)$googlemeet->endhour * HOURSECS + (int)$googlemeet->endminute * MINSECS;
+    public static function build_event_body(
+        stdClass $googlemeet,
+        string $timezone,
+        array $holidays = [],
+        array $cancelled = []
+    ): array {
+        $days = schedule::session_days($googlemeet, $timezone);
+        // Wall-clock arithmetic, so it is done where no clock changes.
+        $wall = static fn(string $day, int $minutes): string =>
+            gmdate('Y-m-d\TH:i:s', strtotime($day . ' 00:00 UTC') + $minutes * MINSECS);
+        $start = (int)$googlemeet->starthour * 60 + (int)$googlemeet->startminute;
+        $end = (int)$googlemeet->endhour * 60 + (int)$googlemeet->endminute;
         if ($end <= $start) {
-            $end = $start + HOURSECS;
+            $end = $start + 60;
         }
 
         $recurrence = [];
@@ -158,70 +165,79 @@ class calendar_sync {
                 $byday[] = $map[$day];
             }
             $interval = max(1, (int)($googlemeet->period ?? 1));
-            $enddate = (int)($googlemeet->eventenddate ?? 0) ?: $base;
-            // End of the last day, in the activity timezone, as UTC.
-            $untillocal = (new \DateTime('@' . $enddate))->setTimezone($tz)->setTime(23, 59, 59);
-            $until = $untillocal->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z');
+            $lastday = schedule_zone::day((int)($googlemeet->eventenddate ?? 0) ?: (int)$googlemeet->eventdate, $timezone);
+            $until = gmdate('Ymd\THis\Z', schedule_zone::at($lastday, 23, 59, $timezone) + 59);
             $rule = 'RRULE:FREQ=WEEKLY;INTERVAL=' . $interval . ';UNTIL=' . $until;
             if ($byday) {
                 $rule .= ';BYDAY=' . implode(',', $byday);
             }
+            if ($interval > 1 && schedule::week_starts_on_sunday()) {
+                // Which week is the second one depends on where a week starts, and the rule's default is Monday.
+                $rule .= ';WKST=SU';
+            }
             $recurrence = [$rule];
+
+            $isleftout = static function (string $day) use ($googlemeet, $timezone, $holidays, $cancelled): bool {
+                $at = schedule_zone::at($day, (int)$googlemeet->starthour, (int)$googlemeet->startminute, $timezone);
+                return schedule::is_holiday($at, $holidays) || schedule::is_cancelled($at, $cancelled) !== false;
+            };
+            $excluded = array_filter($days, $isleftout);
+            if ($excluded) {
+                $times = array_map(
+                    static fn(string $day): string => str_replace(['-', ':'], '', $wall($day, $start)),
+                    array_values($excluded)
+                );
+                $recurrence[] = 'EXDATE;TZID=' . $timezone . ':' . implode(',', $times);
+            }
         }
 
         return [
             'summary' => (string)$googlemeet->name,
-            'start' => ['dateTime' => self::format_local($start, $tz), 'timeZone' => $timezone],
-            'end' => ['dateTime' => self::format_local($end, $tz), 'timeZone' => $timezone],
+            'start' => ['dateTime' => $wall($days[0], $start), 'timeZone' => $timezone],
+            'end' => ['dateTime' => $wall($days[0], $end), 'timeZone' => $timezone],
             'recurrence' => $recurrence,
         ];
     }
 
     /**
-     * Format an instant as local wall-clock time (no offset) in a timezone.
+     * The Calendar event resource of a stored activity, with its stored holidays and cancelled dates.
      *
-     * @param int $timestamp
-     * @param \DateTimeZone $tz
-     * @return string Y-m-d\TH:i:s
+     * @param stdClass $googlemeet Activity record whose timezone is recorded ({@see schedule_zone::ensure()}).
+     * @return array {@see self::build_event_body()}
      */
-    private static function format_local(int $timestamp, \DateTimeZone $tz): string {
-        return (new \DateTime('@' . $timestamp))->setTimezone($tz)->format('Y-m-d\TH:i:s');
+    public static function current_body(stdClass $googlemeet): array {
+        return self::build_event_body(
+            $googlemeet,
+            schedule_zone::of($googlemeet),
+            schedule::get_holidays($googlemeet->id),
+            schedule::get_cancelled($googlemeet->id)
+        );
     }
 
     /**
-     * Whether an edit changed something the Calendar event mirrors.
+     * The Calendar event resource of an activity being created, whose holidays and cancelled dates are only in the form.
      *
-     * @param stdClass $old Record before the update.
-     * @param stdClass $new Data being saved.
+     * @param stdClass $googlemeet Form data with its timezone set.
+     * @return array {@see self::build_event_body()}
+     */
+    public static function form_body(stdClass $googlemeet): array {
+        return self::build_event_body(
+            $googlemeet,
+            schedule_zone::of($googlemeet),
+            schedule::holidays_from_form($googlemeet),
+            schedule::cancelled_from_form($googlemeet)
+        );
+    }
+
+    /**
+     * Whether an edit changed something the Calendar event mirrors: what would be sent before and after it differs.
+     *
+     * @param array $before {@see self::current_body()} before the edit.
+     * @param array $after The same after it.
      * @return bool
      */
-    public static function needs_patch(stdClass $old, stdClass $new): bool {
-        foreach (self::SYNCED_FIELDS as $field) {
-            if ($field === 'days') {
-                if (self::normalise_days($old->days ?? null) !== self::normalise_days($new->days ?? null)) {
-                    return true;
-                }
-                continue;
-            }
-            $multi = !empty($new->addmultiply);
-            if (!$multi && in_array($field, ['eventenddate', 'period'], true)) {
-                // Not part of a single-session event.
-                if (!empty($old->addmultiply)) {
-                    return true;
-                }
-                continue;
-            }
-            if ($field === 'name') {
-                if ((string)($old->name ?? '') !== (string)($new->name ?? '')) {
-                    return true;
-                }
-                continue;
-            }
-            if ((int)($old->$field ?? 0) !== (int)($new->$field ?? 0)) {
-                return true;
-            }
-        }
-        return false;
+    public static function needs_patch(array $before, array $after): bool {
+        return $before !== $after;
     }
 
     /**
@@ -319,9 +335,18 @@ class calendar_sync {
         $task = new calendar_update_event();
         $task->set_custom_data(['googlemeetid' => (int)$googlemeet->id, 'editorid' => $editorid]);
         $task->set_component('mod_googlemeet');
-        // Two saves in a row by the same teacher collapse into one patch: the task reads the
-        // current record when it runs.
-        \core\task\manager::queue_adhoc_task($task, true);
+        // Two saves in a row by the same teacher collapse into one patch, since the task reads the current record when
+        // it runs. A task already running may have read it before this save, so only a waiting one counts: core's own
+        // duplicate check would take the running one and this save would never reach Google.
+        foreach (\core\task\manager::get_adhoc_tasks(calendar_update_event::class, false, true) as $waiting) {
+            if (
+                (array)$waiting->get_custom_data() == (array)$task->get_custom_data()
+                    && $waiting->get_attempts_available() > 0 && !$waiting->get_fail_delay()
+            ) {
+                return true;
+            }
+        }
+        \core\task\manager::queue_adhoc_task($task);
         return true;
     }
 
@@ -336,6 +361,10 @@ class calendar_sync {
      *    restoring the activity from the bin brings back an activity with the same URL, which
      *    cancels the deletion. With a bin that never expires the event is never deleted.
      *
+     * A deletion a recycle bin can undo leaves a task in every case, since the task is also the server's own record of
+     * the link: {@see self::claim_deleted_link()} gives it back to the activity the bin restores. When the event must
+     * not be deleted the task only keeps the link for as long as the bin keeps its item.
+     *
      * Everything the task needs is copied into the custom data because the record is gone by
      * the time it runs. Runs inside web requests too, so it never prints (no mtrace) when skipping.
      *
@@ -348,17 +377,21 @@ class calendar_sync {
         if (empty($googlemeet->eventid) || empty($googlemeet->creatoremail)) {
             return false;
         }
+        if (self::is_event_shared((string)$googlemeet->eventid, (int)$googlemeet->id)) {
+            // Somebody else holds the event: there is nothing to delete, and nothing to give back.
+            return false;
+        }
         $context = $context ?? self::deletion_context();
-        if ($context !== 'activity') {
-            return false;
-        }
-        if (self::is_room_shared((string)$googlemeet->eventid, (string)($googlemeet->url ?? ''), (int)$googlemeet->id)) {
-            // A duplicate or a copy in another course still uses the same room/event.
-            return false;
-        }
-        $delay = self::recyclebin_delay();
+        // A duplicate or a copy in another course may still use the same room.
+        $delete = $context === 'activity'
+            && !self::is_room_shared((string)$googlemeet->eventid, (string)($googlemeet->url ?? ''), (int)$googlemeet->id);
+        $delay = $delete ? self::recyclebin_delay() : null;
         if ($delay === null) {
-            return false;
+            $delete = false;
+            $delay = self::link_lifetime($context);
+            if ($delay === null) {
+                return false;
+            }
         }
         $task = new calendar_delete_event();
         $task->set_custom_data([
@@ -370,13 +403,67 @@ class calendar_sync {
             'name' => (string)$googlemeet->name,
             'course' => (int)$googlemeet->course,
             'editorid' => $editorid,
+            'keep' => $delete ? 0 : 1,
         ]);
         $task->set_component('mod_googlemeet');
         if ($delay > 0) {
             $task->set_next_run_time(time() + $delay);
         }
         \core\task\manager::queue_adhoc_task($task, true);
-        return true;
+        return $delete;
+    }
+
+    /**
+     * Seconds the recycle bin that holds a deleted activity can still give it back.
+     *
+     * @param string $context {@see self::deletion_context()}: the course bin keeps an activity, the category bin a course.
+     * @return int|null Null when no bin holds it.
+     */
+    private static function link_lifetime(string $context): ?int {
+        $bin = match ($context) {
+            'activity' => 'coursebin',
+            'course' => 'categorybin',
+            default => null,
+        };
+        if (
+            $bin === null || !\core_component::get_component_directory('tool_recyclebin')
+                || !get_config('tool_recyclebin', $bin . 'enable')
+        ) {
+            return null;
+        }
+        $expiry = (int)get_config('tool_recyclebin', $bin . 'expiry');
+        return $expiry > 0 ? $expiry + DAYSECS : self::KEEP_FOREVER;
+    }
+
+    /**
+     * Give a deleted activity's Google event back to the activity a recycle bin is restoring, and cancel its deletion.
+     *
+     * The event id is the one the server recorded in the task of {@see self::queue_delete()}, never the one the backup
+     * file names, and it is given once: only for the activity and course of the record, while the original is gone and
+     * no other activity holds the event.
+     *
+     * @param int $googlemeetid Id the activity had when it was deleted.
+     * @param int $courseid Course it was deleted from, as the restore under way establishes it.
+     * @return string|null Value for googlemeet.eventid, null when there is nothing to give back.
+     */
+    public static function claim_deleted_link(int $googlemeetid, int $courseid): ?string {
+        global $DB;
+        if ($googlemeetid <= 0 || $courseid <= 0 || $DB->record_exists('googlemeet', ['id' => $googlemeetid])) {
+            return null;
+        }
+        $eventid = null;
+        foreach (\core\task\manager::get_adhoc_tasks(calendar_delete_event::class, false, true) as $task) {
+            $data = (array)$task->get_custom_data();
+            if ((int)($data['googlemeetid'] ?? 0) !== $googlemeetid || (int)($data['course'] ?? 0) !== $courseid) {
+                continue;
+            }
+            $held = (string)($data['eventid'] ?? '');
+            if ($held !== '' && !self::is_event_shared($held, 0)) {
+                $eventid = $held;
+                \core\task\manager::delete_adhoc_task((int)$task->get_id());
+            }
+        }
+        return $eventid;
     }
 
     /**
@@ -402,13 +489,38 @@ class calendar_sync {
     /**
      * Run the patch for one activity (called by the adhoc task).
      *
+     * One patch at a time per activity: the record is read under the lock, so the last patch sent is the one of the
+     * last save, even when two tasks run on two nodes.
+     *
+     * @param int $googlemeetid
+     * @param int $editorid
+     * @return string Outcome: success, skipped or error.
+     * @throws \moodle_exception When another patch of the activity is still running; cron runs the task again.
+     */
+    public static function apply_update(int $googlemeetid, int $editorid): string {
+        $lock = \core\lock\lock_config::get_lock_factory('mod_googlemeet')
+            ->get_lock('calendar_' . $googlemeetid, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            throw new \moodle_exception('locktimeout');
+        }
+        try {
+            return self::apply_update_locked($googlemeetid, $editorid);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * {@see self::apply_update()} under its lock.
+     *
      * @param int $googlemeetid
      * @param int $editorid
      * @return string Outcome: success, skipped or error.
      */
-    public static function apply_update(int $googlemeetid, int $editorid): string {
+    private static function apply_update_locked(int $googlemeetid, int $editorid): string {
         global $DB;
 
+        schedule_zone::ensure($googlemeetid);
         $googlemeet = $DB->get_record('googlemeet', ['id' => $googlemeetid]);
         if (!$googlemeet) {
             self::trace($googlemeetid, 'update', 'skipped', 'activity no longer exists');
@@ -430,8 +542,8 @@ class calendar_sync {
             $googlemeet,
             sync_log::KIND_CALENDAR_UPDATE,
             $editorid,
-            function ($service, stdClass $creator) use ($googlemeet, $eventid, $DB) {
-                $body = self::build_event_body($googlemeet, \core_date::get_user_timezone($creator));
+            function ($service) use ($googlemeet, $eventid, $DB) {
+                $body = self::current_body($googlemeet);
                 helper::request(
                     $service,
                     'updateevent',
@@ -463,6 +575,10 @@ class calendar_sync {
         $eventid = self::decode_event_id($googlemeet->eventid);
         if ($eventid === '' || $googlemeet->creatoremail === '') {
             self::trace($googlemeet->id, 'delete', 'skipped', 'no Google event linked');
+            return 'skipped';
+        }
+        if (!empty($data['keep'])) {
+            self::trace($googlemeet->id, 'delete', 'skipped', 'link kept for the recycle bin only');
             return 'skipped';
         }
         if (self::is_room_shared($googlemeet->eventid, (string)($data['url'] ?? ''), $googlemeet->id)) {

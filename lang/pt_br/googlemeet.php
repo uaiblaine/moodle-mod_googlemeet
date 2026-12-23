@@ -576,6 +576,8 @@ $string['issuerid_desc'] = 'O serviço do Google que o Moodle usa para acessar o
 
 [Como configurar o serviço do Google](https://github.com/uaiblaine/moodle-mod_googlemeet#google-cloud-setup)';
 $string['lastsync'] = 'Última sincronização:';
+$string['length_hours'] = '{$a} h';
+$string['length_hoursminutes'] = '{$a->hours} h {$a->minutes} min';
 $string['lesson_has_test'] = 'Teste de prática';
 $string['list_action_aipanel'] = 'Ver ou gerar análise de IA';
 $string['list_action_editai'] = 'Editar análise de IA';
@@ -1094,6 +1096,7 @@ $string['roomurl_desc'] = 'A sala é criada e a URL dela é preenchida quando vo
 $string['schedule_next_badge'] = 'Próxima';
 $string['schedule_sync_note'] = 'Cronograma definido pela equipe docente.';
 $string['schedule_title'] = 'Cronograma das aulas';
+$string['scheduletimezone'] = 'As datas e os horários desta atividade estão no fuso horário dela, {$a->schedule}. O seu fuso horário é {$a->yours}.';
 $string['search_match_notes'] = 'Encontrado nas anotações';
 $string['search_match_summary'] = 'Encontrado no resumo';
 $string['search_match_topics'] = 'Encontrado nos tópicos';

@@ -447,15 +447,12 @@ class client {
      * @return object Google Calendar event
      */
     public function create_meeting_event($googlemeet) {
-        global $USER;
-
         $calendarid = 'primary';
 
         // Same body as the edit sync, so times are formatted in the timezone actually sent as timeZone
         // (not the server's) and the summary is the plain activity name: Meet names the recordings
         // after it, and the Drive sync matches them by that name.
-        $timezone = \core_date::get_user_timezone($USER);
-        $eventrawpost = \mod_googlemeet\local\calendar_sync::build_event_body($googlemeet, $timezone);
+        $eventrawpost = \mod_googlemeet\local\calendar_sync::form_body($googlemeet);
         if (empty($eventrawpost['recurrence'])) {
             unset($eventrawpost['recurrence']);
         }

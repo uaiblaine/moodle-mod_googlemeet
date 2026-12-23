@@ -22,8 +22,9 @@ use mod_googlemeet\local\calendar_sync;
  * Adhoc task: delete the Google Calendar event of a deleted activity.
  *
  * Queued by {@see calendar_sync::queue_delete()}, with the custom data captured before the record
- * was deleted: googlemeetid, eventid, url, creatoremail, name, course, editorid. Never throws:
- * failures are logged and the editor is notified.
+ * was deleted: googlemeetid, eventid, url, creatoremail, name, course, editorid. With keep = 1 it only
+ * holds that data for the recycle bin ({@see calendar_sync::claim_deleted_link()}) and deletes nothing.
+ * Never throws: failures are logged and the editor is notified.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
