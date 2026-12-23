@@ -26,7 +26,9 @@
  * Upgrade mod_googlemeet.
  *
  * Steps are numbered in the 5.2 namespace of the single main branch (20260420XX); nothing upgrades
- * into the first release 2026042000, so the first step starts above it.
+ * into the first release 2026042000. The first step is 2026042004: 2026042001 is v5.2-r2, which has
+ * none of these columns, and builds 2026042001 to 2026042003 of the recording lookup branch already
+ * have them, so the step adds only what is missing.
  *
  * @param int $oldversion The version we are upgrading from.
  * @return bool Always true.
@@ -36,7 +38,7 @@ function xmldb_googlemeet_upgrade($oldversion) {
 
     $dbman = $DB->get_manager();
 
-    if ($oldversion < 2026042001) {
+    if ($oldversion < 2026042004) {
         // Recording lookup (docs/recording-lookup-plan.md §3.4): how and for which session each
         // recording was found, and the columns stages M5 and M8 fill (manual link, placement).
         $table = new xmldb_table('googlemeet_recordings');
@@ -74,7 +76,7 @@ function xmldb_googlemeet_upgrade($oldversion) {
             }
         }
 
-        upgrade_mod_savepoint(true, 2026042001, 'googlemeet');
+        upgrade_mod_savepoint(true, 2026042004, 'googlemeet');
     }
 
     return true;

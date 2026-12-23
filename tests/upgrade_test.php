@@ -28,7 +28,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
  */
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
-    /** @var string[] Columns step 2026042001 adds to googlemeet_recordings. */
+    /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
         'placement', 'placementmanual', 'timelinked'];
 
@@ -44,7 +44,7 @@ final class upgrade_test extends \advanced_testcase {
     }
 
     /**
-     * Step 2026042001 on a site with recordings: the columns come back with their defaults on the
+     * Step 2026042004 on a site with recordings: the columns come back with their defaults on the
      * existing rows, the session key is restored, and the savepoint is recorded.
      */
     public function test_recording_lookup_step_on_a_site_with_rows(): void {
@@ -94,7 +94,7 @@ final class upgrade_test extends \advanced_testcase {
         $this->assertSame(0, (int)$row->placementmanual);
         $this->assertSame(0, (int)$row->timelinked);
         $this->assertNull($DB->get_field('googlemeet', 'sessionwindowbefore', ['id' => $gm->id]));
-        $this->assertSame('2026042001', (string)get_config('mod_googlemeet', 'version'));
+        $this->assertSame('2026042004', (string)get_config('mod_googlemeet', 'version'));
     }
 
     /**
@@ -105,7 +105,7 @@ final class upgrade_test extends \advanced_testcase {
         global $CFG;
         $pattern = '/upgrade_mod_savepoint\(\s*true,\s*(\d{10}),/';
         // Control: the pattern reads a savepoint written the way the steps write it.
-        $this->assertSame(1, preg_match($pattern, "upgrade_mod_savepoint(true, 2026042001, 'googlemeet');"));
+        $this->assertSame(1, preg_match($pattern, "upgrade_mod_savepoint(true, 2026042004, 'googlemeet');"));
 
         $source = file_get_contents($CFG->dirroot . '/mod/googlemeet/db/upgrade.php');
         $this->assertGreaterThan(0, preg_match_all($pattern, $source, $matches));

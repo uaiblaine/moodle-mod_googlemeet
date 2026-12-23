@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## Unreleased
 
 ### Added
 
@@ -32,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Recordings remember how they were found (`source`), the session they belong to (`sessionid`),
   the Meet conference record and the recorded span; the columns for manual linking and placement
   of later stages (`timelinked`, `placement`, `placementmanual`) are created now. First
-  `db/upgrade.php` step (2026042001); backup and restore carry the new fields and remap the session.
+  `db/upgrade.php` step (2026042004); backup and restore carry the new fields and remap the session.
 - Class recordings and other videos of the meeting (stage M8 of `docs/recording-lookup-plan.md`).
   A recording whose recorded span overlaps its session's scheduled time and lasts at least
   "Shortest class recording" minutes (`googlemeet/extraminutes`, 0 to 60, default 2) is a class
@@ -45,7 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (logged as `recording_updated`); the sync never recomputes a placement set by hand. A recording
   with a known span shows "Recorded 10:57–11:08 (11 min)", a bar of the scheduled and the recorded
   span, and a flag when it ran more than a minute past the scheduled end, in the list and in the
-  recording page. Version 2026042002 (no database change).
+  recording page.
 - Staff attendance (stage M11 of `docs/recording-lookup-plan.md`). The course users who hold
   `mod/googlemeet:viewreports` (teachers, non-editing teachers, enrolled managers) leave the student
   list of a session's attendance and get a "Staff" section above it, the organiser first, with their
@@ -59,11 +59,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Meet participants nobody was matched to (name, how they joined, first join, last leave, minutes);
   a teacher with `mod/googlemeet:manageattendance` pairs one of each, and can unpair the pairs made
   by hand. Every link and unlink is logged (`attendance_participant_linked`,
-  `attendance_participant_unlinked`, with the student as the related user). Version 2026042003
-  (new capability, no database change).
+  `attendance_participant_unlinked`, with the student as the related user).
 
 ### Changed
 
+- Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
+  repository: many sites install straight from GitHub. The package for the Moodle plugins
+  directory stays English-only and is built apart.
 - A Google account seen in Meet stands for one student per activity: linking it to a student while a
   manual link or an e-mail match of another session of the activity ties it to someone else is
   refused, naming that student. Later fetches follow the latest decision on that account in the
@@ -82,7 +84,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `cli/probe_recording_sources.php` uses the activity's session windows by default and prints,
   per session, the locator's verdict (the Meet recordings the sync would store, or that it waits
   for one). Its name search files are assigned with the same windows as the sync.
-
 - The Drive sync moves a recording to the activity trash only when Drive confirms its file is gone
   (404 or in the Drive trash), no longer whenever the name search did not return it; any other
   answer keeps the recording. It now also runs when the search finds nothing, so a deleted file is
@@ -106,10 +107,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   which is why the Behat run and the PHPUnit suite never hit it). The add and update callbacks now
   load it. The data was already saved when the error appeared.
 
+## [v5.2-r2] - 2026-10-23
+
+Version `2026042001`, brought to the Moodle plugins directory submission guidelines.
+
+### Fixed
+
+- The recordings layout preference (`mod_googlemeet_recordings_view`, cards or list) is declared
+  in the privacy metadata and exported with a data request; before, it was written but never
+  declared or exported.
+- Five stylesheet selectors applied outside the plugin's own markup: `.recording-name-text`, the
+  row-action focus outlines and the date-selector calendar icons (`#id_eventdate_calendar`,
+  `#id_eventenddate_calendar`, which matched the same ids in any other activity's form). They are
+  now scoped to the recordings panel, the recording page and the activity form.
+- Language files hold literal strings only: twelve strings built by concatenation (an apostrophe,
+  blank lines) in `lang/en`, `lang/es` and `lang/pt_br` are plain literals with the same text.
 - PHP 8.1+ deprecation "json_decode(): Passing null to parameter #1" when editing an activity
   saved without recurrence (`googlemeet.days` is NULL), when reading an AI analysis still being
   processed (the `get_ai_analysis` web service), and when listing or opening a recording whose
   completed analysis has no key points or topics.
+
+### Added
+
+- `LICENSE` (the GPL v3 text, a copy of `COPYING.txt`) in the release package.
+- `tests/marketplace_readiness_test.php`, which pins the directory's file-level rules (licence
+  files, English-only package, data-only lang files, README naming every table and capability,
+  per-plugin settings, scoped CSS, boilerplate), and `mutations/gates.conf` for the new guards.
+- README sections "Settings", "External services" (what each Google API receives, the
+  credentials it needs and what stops without them), "Data stored" (every table, what it keeps and
+  until when, what a data request exports and deletes) and "Translations".
+
+### Changed
+
+- Only English ships: `lang/pt_br` and `lang/es` stay in the repository but are export-ignored
+  and leave the release package. The moodle.org entry and the AMOS component belong to upstream,
+  so sites in Brazilian Portuguese or Spanish see this fork's own strings in English until AMOS
+  carries them.
 
 ## [v5.2-r1] - 2026-10-13
 
