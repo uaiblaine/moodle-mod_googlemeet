@@ -50,6 +50,8 @@ final class ai_content_access_test extends \advanced_testcase {
         global $DB;
         parent::setUp();
         $this->resetAfterTest();
+        // An answer that an earlier test scripted and never used would be taken for one of this test's.
+        (new \ReflectionProperty(\curl::class, 'mockresponses'))->setValue(null, []);
         set_config('enableai', 1, 'googlemeet');
         set_config('geminiapikey', 'test-key', 'googlemeet');
         $this->course = $this->getDataGenerator()->create_course();

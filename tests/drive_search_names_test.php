@@ -200,6 +200,8 @@ final class drive_search_names_test extends \advanced_testcase {
      */
     public function test_form_refuses_filter_and_url_of_another_teacher(): void {
         global $PAGE, $COURSE;
+        // A page of its own: the shared one may already have a theme, which fixes its course.
+        $PAGE = new \moodle_page();
         $PAGE->set_course($this->course);
         $COURSE = $this->course;
         $cm = get_coursemodule_from_instance('googlemeet', $this->googlemeet->id, 0, false, MUST_EXIST);

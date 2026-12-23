@@ -68,6 +68,8 @@ final class erased_texts_test extends \advanced_testcase {
         global $DB, $USER;
         parent::setUp();
         $this->resetAfterTest();
+        // An answer that an earlier test scripted and never used would be taken for one of this test's.
+        (new \ReflectionProperty(\curl::class, 'mockresponses'))->setValue(null, []);
         $this->setAdminUser();
         set_config('recordingsources', 'meetapi,drivesearch', 'googlemeet');
         set_config('makerecordingspublic', 0, 'googlemeet');
