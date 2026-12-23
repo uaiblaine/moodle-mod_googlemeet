@@ -39,8 +39,8 @@ function xmldb_googlemeet_upgrade($oldversion) {
     $dbman = $DB->get_manager();
 
     if ($oldversion < 2026042004) {
-        // Recording lookup (docs/recording-lookup-plan.md §3.4): how and for which session each
-        // recording was found, and the columns stages M5 and M8 fill (manual link, placement).
+        // How and for which session each recording was found, whether it is a class or another video of
+        // the meeting, and when a teacher linked it by hand.
         $table = new xmldb_table('googlemeet_recordings');
         $fields = [
             new xmldb_field('source', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, 'drivesearch', 'timemodified'),
@@ -109,6 +109,11 @@ function xmldb_googlemeet_upgrade($oldversion) {
         $index = new xmldb_index('recordingid', XMLDB_INDEX_NOTUNIQUE, ['recordingid']);
         if (!$dbman->index_exists($table, $index)) {
             $dbman->add_index($table, $index);
+        }
+
+        // Form settings that nothing reads.
+        foreach (['multieventdateexpanded', 'roomurlexpanded', 'notificationexpanded'] as $name) {
+            unset_config($name, 'googlemeet');
         }
 
         // Names in force before this version are the ones the sync already searched with.

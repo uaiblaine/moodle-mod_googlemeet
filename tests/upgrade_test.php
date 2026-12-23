@@ -126,6 +126,8 @@ final class upgrade_test extends \advanced_testcase {
         $dbman->drop_index($recordings, $index);
         $this->assertFalse($dbman->field_exists($recordings, 'timeshared'), 'Control: the column is gone.');
         set_config('version', 2026042004, 'mod_googlemeet');
+        set_config('roomurlexpanded', 1, 'googlemeet');
+        set_config('minutesbefore', 25, 'googlemeet');
 
         $this->assertTrue(xmldb_googlemeet_upgrade(2026042004));
 
@@ -141,6 +143,8 @@ final class upgrade_test extends \advanced_testcase {
         $activity = $DB->get_record('googlemeet', ['id' => $gm->id], '*', MUST_EXIST);
         $this->assertSame('Before the step', $activity->searchname);
         $this->assertNull($activity->timezone);
+        $this->assertFalse(get_config('googlemeet', 'roomurlexpanded'));
+        $this->assertSame('25', (string)get_config('googlemeet', 'minutesbefore'), 'Control: a setting in use stays.');
         $this->assertSame('2026042005', (string)get_config('mod_googlemeet', 'version'));
     }
 
