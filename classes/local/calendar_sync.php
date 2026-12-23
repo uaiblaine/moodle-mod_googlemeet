@@ -45,6 +45,9 @@ class calendar_sync {
     /** @var int Seconds a patch waits for another one of the same activity. */
     private const LOCK_TIMEOUT = 30;
 
+    /** @var int Seconds the link of an activity is kept for a recycle bin whose items never expire. */
+    private const KEEP_FOREVER = 10 * YEARSECS;
+
     /** @var callable|null Test seam: fn(stdClass $user): ?object returning a rest-like service with call(). */
     private static $servicefactory = null;
 
@@ -358,6 +361,10 @@ class calendar_sync {
      *    restoring the activity from the bin brings back an activity with the same URL, which
      *    cancels the deletion. With a bin that never expires the event is never deleted.
      *
+     * A deletion a recycle bin can undo leaves a task in every case, since the task is also the server's own record of
+     * the link: {@see self::claim_deleted_link()} gives it back to the activity the bin restores. When the event must
+     * not be deleted the task only keeps the link for as long as the bin keeps its item.
+     *
      * Everything the task needs is copied into the custom data because the record is gone by
      * the time it runs. Runs inside web requests too, so it never prints (no mtrace) when skipping.
      *
@@ -370,17 +377,21 @@ class calendar_sync {
         if (empty($googlemeet->eventid) || empty($googlemeet->creatoremail)) {
             return false;
         }
+        if (self::is_event_shared((string)$googlemeet->eventid, (int)$googlemeet->id)) {
+            // Somebody else holds the event: there is nothing to delete, and nothing to give back.
+            return false;
+        }
         $context = $context ?? self::deletion_context();
-        if ($context !== 'activity') {
-            return false;
-        }
-        if (self::is_room_shared((string)$googlemeet->eventid, (string)($googlemeet->url ?? ''), (int)$googlemeet->id)) {
-            // A duplicate or a copy in another course still uses the same room/event.
-            return false;
-        }
-        $delay = self::recyclebin_delay();
+        // A duplicate or a copy in another course may still use the same room.
+        $delete = $context === 'activity'
+            && !self::is_room_shared((string)$googlemeet->eventid, (string)($googlemeet->url ?? ''), (int)$googlemeet->id);
+        $delay = $delete ? self::recyclebin_delay() : null;
         if ($delay === null) {
-            return false;
+            $delete = false;
+            $delay = self::link_lifetime($context);
+            if ($delay === null) {
+                return false;
+            }
         }
         $task = new calendar_delete_event();
         $task->set_custom_data([
@@ -392,13 +403,67 @@ class calendar_sync {
             'name' => (string)$googlemeet->name,
             'course' => (int)$googlemeet->course,
             'editorid' => $editorid,
+            'keep' => $delete ? 0 : 1,
         ]);
         $task->set_component('mod_googlemeet');
         if ($delay > 0) {
             $task->set_next_run_time(time() + $delay);
         }
         \core\task\manager::queue_adhoc_task($task, true);
-        return true;
+        return $delete;
+    }
+
+    /**
+     * Seconds the recycle bin that holds a deleted activity can still give it back.
+     *
+     * @param string $context {@see self::deletion_context()}: the course bin keeps an activity, the category bin a course.
+     * @return int|null Null when no bin holds it.
+     */
+    private static function link_lifetime(string $context): ?int {
+        $bin = match ($context) {
+            'activity' => 'coursebin',
+            'course' => 'categorybin',
+            default => null,
+        };
+        if (
+            $bin === null || !\core_component::get_component_directory('tool_recyclebin')
+                || !get_config('tool_recyclebin', $bin . 'enable')
+        ) {
+            return null;
+        }
+        $expiry = (int)get_config('tool_recyclebin', $bin . 'expiry');
+        return $expiry > 0 ? $expiry + DAYSECS : self::KEEP_FOREVER;
+    }
+
+    /**
+     * Give a deleted activity's Google event back to the activity a recycle bin is restoring, and cancel its deletion.
+     *
+     * The event id is the one the server recorded in the task of {@see self::queue_delete()}, never the one the backup
+     * file names, and it is given once: only for the activity and course of the record, while the original is gone and
+     * no other activity holds the event.
+     *
+     * @param int $googlemeetid Id the activity had when it was deleted.
+     * @param int $courseid Course it was deleted from, as the restore under way establishes it.
+     * @return string|null Value for googlemeet.eventid, null when there is nothing to give back.
+     */
+    public static function claim_deleted_link(int $googlemeetid, int $courseid): ?string {
+        global $DB;
+        if ($googlemeetid <= 0 || $courseid <= 0 || $DB->record_exists('googlemeet', ['id' => $googlemeetid])) {
+            return null;
+        }
+        $eventid = null;
+        foreach (\core\task\manager::get_adhoc_tasks(calendar_delete_event::class, false, true) as $task) {
+            $data = (array)$task->get_custom_data();
+            if ((int)($data['googlemeetid'] ?? 0) !== $googlemeetid || (int)($data['course'] ?? 0) !== $courseid) {
+                continue;
+            }
+            $held = (string)($data['eventid'] ?? '');
+            if ($held !== '' && !self::is_event_shared($held, 0)) {
+                $eventid = $held;
+                \core\task\manager::delete_adhoc_task((int)$task->get_id());
+            }
+        }
+        return $eventid;
     }
 
     /**
@@ -510,6 +575,10 @@ class calendar_sync {
         $eventid = self::decode_event_id($googlemeet->eventid);
         if ($eventid === '' || $googlemeet->creatoremail === '') {
             self::trace($googlemeet->id, 'delete', 'skipped', 'no Google event linked');
+            return 'skipped';
+        }
+        if (!empty($data['keep'])) {
+            self::trace($googlemeet->id, 'delete', 'skipped', 'link kept for the recycle bin only');
             return 'skipped';
         }
         if (self::is_room_shared($googlemeet->eventid, (string)($data['url'] ?? ''), $googlemeet->id)) {
