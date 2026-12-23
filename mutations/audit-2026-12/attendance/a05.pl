@@ -1,1 +1,1 @@
-s/if \(\(int\)\$row\-\>eventdate \=\=\= \$start \&\& \!self\:\:reads_for_same_organiser\(\$row\, \$googlemeet\)\) \{/if (false) {/;
+s/if \(\$gid \!\=\= \(int\)\$googlemeet\-\>id \&\& self\:\:same_time\(\$row\, \$start\, \$end\)\) \{/if (false) {/;

@@ -16,7 +16,6 @@
 
 namespace mod_googlemeet\local\attendance;
 
-use mod_googlemeet\local\creator;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\schedule;
 
@@ -24,9 +23,12 @@ use mod_googlemeet\local\schedule;
  * Which part of which Meet conference counts for a session.
  *
  * A conference is the class whose window holds its start, by the rule the recordings follow
- * ({@see recording_locator::assign_session()}), among every session planned in the room: those of the
+ * ({@see recording_locator::assign_session()}), among the sessions planned in the room: those of the
  * same activity and those of other activities with the same meeting code. One conference that stays
- * open over the next class is cut at that class's start, so each minute counts for one session only.
+ * open over the next class is cut at that class's start, so each minute counts for one of them only.
+ *
+ * Activities whose sessions overlap in time are one class held for all of them (two courses in one
+ * meeting): they do not compete, and each reads the whole conference and matches its own students.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -37,25 +39,25 @@ class conference_shares {
     public const CONFERENCE_MAX = DAYSECS;
 
     /**
-     * The sessions planned in a room around a session of $googlemeet, that session included.
+     * The sessions that compete for the conferences of a room with a session of $googlemeet, that one included.
      *
-     * Left out: sessions cancelled for their day, activities being deleted, and a session with the
-     * same start as the wanted one in an activity that does not read attendance with the same
-     * organiser (a copy of the course, say): nobody would ever read the conference for it.
+     * Left out: sessions cancelled for their day, activities being deleted, and the sessions of other
+     * activities whose scheduled time overlaps the wanted one's, which are the same class.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param string $code Meeting code of the room.
      * @param int $eventid Wanted session, a session of $googlemeet.
      * @param int $start Its start.
+     * @param int $end Its scheduled end.
      * @return array[] Oldest first, each: 'id', 'start', 'end', 'before' and 'after' (window margins in seconds).
      */
-    public static function room_sessions(\stdClass $googlemeet, string $code, int $eventid, int $start): array {
+    public static function room_sessions(\stdClass $googlemeet, string $code, int $eventid, int $start, int $end): array {
         global $DB;
 
         // Three days each side hold every session whose window can reach a conference this session could count.
         $rows = $DB->get_records_sql(
-            "SELECT ge.id, ge.googlemeetid, ge.eventdate, ge.duration, gm.url, gm.attendanceenabled, gm.creatoruserid,
-                    gm.creatoremail, gm.sessionwindowbefore, gm.sessionwindowafter
+            "SELECT ge.id, ge.googlemeetid, ge.eventdate, ge.duration, gm.url, gm.sessionwindowbefore,
+                    gm.sessionwindowafter
                FROM {googlemeet_events} ge
                JOIN {googlemeet} gm ON gm.id = ge.googlemeetid
                JOIN {course_modules} cm ON cm.instance = gm.id AND cm.deletioninprogress = 0
@@ -78,7 +80,7 @@ class conference_shares {
                 if (schedule::is_cancelled((int)$row->eventdate, $cancelled[$gid]) !== false) {
                     continue;
                 }
-                if ((int)$row->eventdate === $start && !self::reads_for_same_organiser($row, $googlemeet)) {
+                if ($gid !== (int)$googlemeet->id && self::same_time($row, $start, $end)) {
                     continue;
                 }
             }
@@ -95,16 +97,17 @@ class conference_shares {
     }
 
     /**
-     * Whether another activity reads its attendance with the Google account of this one.
+     * Whether the scheduled time of a session overlaps a span; two that only touch do not.
      *
-     * @param \stdClass $other Columns attendanceenabled, creatoruserid and creatoremail.
-     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $session Session (eventdate, duration).
+     * @param int $start Start of the span.
+     * @param int $end End of the span.
      * @return bool
      */
-    private static function reads_for_same_organiser(\stdClass $other, \stdClass $googlemeet): bool {
-        return !empty($other->attendanceenabled)
-            && (int)$other->creatoruserid === (int)($googlemeet->creatoruserid ?? 0)
-            && creator::same_email((string)$other->creatoremail, (string)($googlemeet->creatoremail ?? ''));
+    private static function same_time(\stdClass $session, int $start, int $end): bool {
+        $other = (int)$session->eventdate;
+        // A session without a duration still has its start instant to overlap.
+        return $other < max($end, $start + 1) && max($other + (int)$session->duration, $other + 1) > $start;
     }
 
     /**
@@ -146,7 +149,7 @@ class conference_shares {
      * session it stays open for during at least half of its scheduled time.
      *
      * A class that runs a few minutes into the next one is not a conference of the next one; two
-     * sessions planned for overlapping times never share a conference.
+     * competing sessions planned for overlapping times never share a conference.
      *
      * @param array[] $sessions Sessions of the room, oldest first.
      * @param int $start Start of the conference.
