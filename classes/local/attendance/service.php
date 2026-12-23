@@ -1034,8 +1034,8 @@ class service {
     /**
      * The other student a Google id is tied to in this activity, by the same rule the matcher follows.
      *
-     * The latest decision of a teacher on the Google id in this activity counts, else its e-mail match ({@see
-     * self::remembered_google_ids()}): a manual link or an e-mail match ties it to that student while they
+     * The latest decision of a teacher on the Google id in this activity counts, else its e-mail match
+     * ({@see self::remembered_google_ids()}): a manual link or an e-mail match ties it to that student while they
      * are still a candidate; a later "unlinked" decision frees it. The row being linked is left out, since
      * its own decision is the one being replaced.
      *
