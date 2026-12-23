@@ -35,6 +35,8 @@ class attendance_source_double implements source {
     public $scopeerror = false;
     /** @var array Calls received. */
     public $calls = [];
+    /** @var callable|null Runs once while participants are listed: what a teacher does during a fetch. */
+    public $during = null;
 
     /**
      * Record the call and return the configured conferences.
@@ -61,6 +63,11 @@ class attendance_source_double implements source {
      */
     public function list_participants(string $conference): array {
         $this->calls[] = ['participants', $conference];
+        if ($this->during) {
+            $during = $this->during;
+            $this->during = null;
+            $during();
+        }
         return $this->participants[$conference] ?? [];
     }
 }

@@ -231,9 +231,10 @@ final class creator_identity_test extends \advanced_testcase {
             /**
              * Record which user the task runs as and return the double.
              *
+             * @param \stdClass $googlemeet Activity record.
              * @return \mod_googlemeet\local\attendance\source|null
              */
-            protected function get_source(): ?\mod_googlemeet\local\attendance\source {
+            protected function get_source(\stdClass $googlemeet): ?\mod_googlemeet\local\attendance\source {
                 global $USER;
                 $this->runas = (int)$USER->id;
                 return $this->source;

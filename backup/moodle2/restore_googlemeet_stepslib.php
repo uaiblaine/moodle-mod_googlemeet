@@ -401,10 +401,10 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                     COUNT(1) AS participants,
                     SUM(CASE WHEN a.userid > 0 THEN 1 ELSE 0 END) AS matched
                FROM {googlemeet_attendance} a
-              WHERE a.googlemeetid = :googlemeetid
+              WHERE a.googlemeetid = :googlemeetid AND a.matchedby <> :erased
                 AND NOT EXISTS (SELECT 1 FROM {googlemeet_attendance_sync} s WHERE s.eventid = a.eventid)
            GROUP BY a.eventid",
-            ['googlemeetid' => $googlemeetid]
+            ['googlemeetid' => $googlemeetid, 'erased' => \mod_googlemeet\local\attendance\service::MATCH_ERASED]
         );
         foreach ($counts as $count) {
             $DB->insert_record('googlemeet_attendance_sync', (object)[

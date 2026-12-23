@@ -74,7 +74,7 @@ class meet_api_source implements source {
     }
 
     /**
-     * Call the API translating authorisation errors.
+     * Call the API translating authorisation errors; an answer that is not a JSON object is an error too.
      *
      * @param string $function Function name.
      * @param array $args Arguments.
@@ -90,7 +90,11 @@ class meet_api_source implements source {
             }
             throw $e;
         }
-        return is_object($response) ? $response : new \stdClass();
+        if (!is_object($response)) {
+            // An empty list is still an object: anything else is an error page or a cut answer.
+            throw new \core\oauth2\rest_exception('Google Meet did not answer with JSON.');
+        }
+        return $response;
     }
 
     /**
@@ -188,19 +192,14 @@ class meet_api_source implements source {
 
             $sessions = [];
             if (!empty($item->name)) {
-                try {
-                    $sessionitems = $this->list_all('participantsessions', ['parent' => $item->name], 'participantSessions');
-                    foreach ($sessionitems as $session) {
-                        $sessions[] = [self::parse_time($session->startTime ?? ''), self::parse_time($session->endTime ?? '')];
-                    }
-                } catch (scope_exception $e) {
-                    throw $e;
-                } catch (\Throwable $e) {
-                    $sessions = [];
+                $sessionitems = $this->list_all('participantsessions', ['parent' => $item->name], 'participantSessions');
+                foreach ($sessionitems as $session) {
+                    $sessions[] = [self::parse_time($session->startTime ?? ''), self::parse_time($session->endTime ?? '')];
                 }
             }
             if (!$sessions) {
-                // Fallback: one span from the first join to the last leave.
+                // Google answered and lists no join: its first join and last leave are all there is. A failed
+                // call throws instead, since this span hides every absence in between.
                 $sessions[] = [self::parse_time($item->earliestStartTime ?? ''), self::parse_time($item->latestEndTime ?? '')];
             }
 

@@ -19,6 +19,7 @@ namespace mod_googlemeet\task;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\attendance\service;
 use mod_googlemeet\local\attendance\source;
+use mod_googlemeet\local\sync_manager;
 
 /**
  * Read real attendance of finished sessions from the Google Meet REST API.
@@ -100,10 +101,10 @@ class fetch_attendance extends \core\task\scheduled_task {
         $organiser = $this->get_organiser($googlemeet);
         if (!$organiser) {
             foreach ($rows as $row) {
-                service::record_outcome(
+                $this->conclude(
+                    $googlemeet,
                     $row,
                     service::STATUS_ERROR,
-                    [],
                     'No active organiser: the recorded creator is gone, or no single active user has the e-mail.',
                     $now
                 );
@@ -113,21 +114,30 @@ class fetch_attendance extends \core\task\scheduled_task {
 
         $impersonation = \mod_googlemeet\local\impersonation::begin($organiser);
         try {
-            $source = $this->get_source();
+            $refusal = [service::STATUS_SCOPE, 'The organiser is not linked to Google.'];
+            try {
+                $source = $this->get_source($googlemeet);
+            } catch (\Throwable $e) {
+                $source = null;
+                // Another account is the organiser's to replace, as a missing link is. Anything else (Google not
+                // saying whose account it is) proves nothing about the account and is tried again.
+                $wrongaccount = $e instanceof \moodle_exception && $e->errorcode === 'isnotcreatoremail';
+                $refusal = [$wrongaccount ? service::STATUS_SCOPE : service::STATUS_ERROR, $e->getMessage()];
+            }
             if (!$source) {
                 foreach ($rows as $row) {
-                    service::record_outcome(
-                        $row,
-                        service::STATUS_SCOPE,
-                        [],
-                        'The organiser is not linked to Google.',
-                        $now
-                    );
+                    $this->conclude($googlemeet, $row, $refusal[0], $refusal[1], $now);
                 }
                 return;
             }
             foreach ($rows as $row) {
-                $status = service::process($googlemeet, $row, $source, $now);
+                try {
+                    $status = service::process($googlemeet, $row, $source, $now);
+                } catch (\moodle_exception $e) {
+                    // The activity's lock stayed taken: nothing was stored, the session is still due.
+                    mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: {$e->getMessage()}");
+                    continue;
+                }
                 mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: {$status}.");
                 if ($status === service::STATUS_SCOPE) {
                     scope::mark_missing((int)$organiser->id);
@@ -135,6 +145,24 @@ class fetch_attendance extends \core\task\scheduled_task {
             }
         } finally {
             \mod_googlemeet\local\impersonation::end($impersonation);
+        }
+    }
+
+    /**
+     * Record the outcome of a session that could not be asked for; a session whose activity stays locked is left due.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $row Due sync row.
+     * @param string $status Status.
+     * @param string $message Why.
+     * @param int $now Current time.
+     * @return void
+     */
+    private function conclude(\stdClass $googlemeet, \stdClass $row, string $status, string $message, int $now): void {
+        try {
+            service::conclude($googlemeet, $row, $status, $message, $now);
+        } catch (\moodle_exception $e) {
+            mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: {$e->getMessage()}");
         }
     }
 
@@ -151,13 +179,31 @@ class fetch_attendance extends \core\task\scheduled_task {
     /**
      * Attendance source for the current (impersonated) user, null when not linked to Google.
      *
+     * The linked account must be the organiser's, by the check of the manual sync: Meet lists the
+     * meetings of the account asked, so another one would answer about somebody else's meetings or none.
+     *
+     * @param \stdClass $googlemeet Activity record.
      * @return source|null
+     * @throws \moodle_exception isnotcreatoremail for another account, sync_status_failed when Google does not name it.
      */
-    protected function get_source(): ?source {
-        $client = new \mod_googlemeet\client();
+    protected function get_source(\stdClass $googlemeet): ?source {
+        $client = $this->create_client();
         if (!$client->enabled || !$client->check_login()) {
             return null;
         }
+        $email = (string)$client->get_email();
+        if ($email === '') {
+            throw new \moodle_exception('sync_status_failed', 'googlemeet');
+        }
+        sync_manager::require_creator_account($email, (string)($googlemeet->creatoremail ?? ''));
         return $client->get_attendance_source();
+    }
+    /**
+     * Google client of the current (impersonated) user.
+     *
+     * @return \mod_googlemeet\client
+     */
+    protected function create_client(): \mod_googlemeet\client {
+        return new \mod_googlemeet\client();
     }
 }
