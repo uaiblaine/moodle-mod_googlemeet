@@ -263,6 +263,10 @@ class practice_attempts {
     /**
      * Build the questions of an activity-wide practice session (no correctness data).
      *
+     * The questions are chosen by id and only the chosen ones are loaded, so the cost does not depend on how many the
+     * activity has. By topic the choice is a random draw over every published question of the topic, in random
+     * order; in failed mode it is the most recent failures, newest first.
+     *
      * Each question carries its recordingid, so the client can check answers with the existing
      * per-recording WS (mod_googlemeet_check_practice_answer), which also records the attempt.
      *
@@ -285,19 +289,15 @@ class practice_attempts {
         int $limit = self::SESSION_LIMIT
     ): array {
         $recordings = self::get_practice_recordings($googlemeet, $context);
+        $ready = self::get_ready_question_map($googlemeet, $cm, $context);
 
-        $wanted = null; // Null = every ready question of the selected recordings.
-        $order = [];
         if ($mode === self::MODE_FAILED) {
-            $refs = self::get_failed_question_refs((int)$googlemeet->id, $userid);
-            $wanted = [];
-            foreach ($refs as $questionid => $recordingid) {
-                if (isset($recordings[$recordingid])) {
-                    $wanted[$recordingid][$questionid] = true;
-                    $order[] = $questionid;
+            $chosen = [];
+            foreach (self::get_failed_question_refs((int)$googlemeet->id, $userid) as $questionid => $recordingid) {
+                if (($ready[$questionid] ?? 0) === $recordingid && isset($recordings[$recordingid])) {
+                    $chosen[] = $questionid;
                 }
             }
-            $recordingids = array_keys($wanted);
         } else if ($mode === self::MODE_TOPIC) {
             if (trim($topic) === '') {
                 return [];
@@ -305,44 +305,26 @@ class practice_attempts {
             $recordingids = array_map(static function ($r) {
                 return (int)$r->id;
             }, recording_search::filter_recordings_by_topic(array_values($recordings), $topic));
+            $chosen = array_keys(array_intersect($ready, $recordingids));
+            shuffle($chosen);
         } else {
             throw new \moodle_exception('invalidparameter', 'debug');
         }
-
-        $service = new question_service();
-        $byid = [];
-        foreach ($recordingids as $recordingid) {
-            foreach ($service->get_ready_practice_questions($googlemeet, $cm, $context, $recordingid) as $question) {
-                $qid = (int)$question['questionid'];
-                if ($wanted !== null && empty($wanted[$recordingid][$qid])) {
-                    continue;
-                }
-                $question['recordingid'] = $recordingid;
-                // Plain spelling: a PARAM_TEXT field that practice_session.js writes as textContent.
-                $question['recordingname'] = format_string(
-                    recordings::display_name((string)$recordings[$recordingid]->name),
-                    true,
-                    ['context' => $context, 'escape' => false]
-                );
-                $byid[$qid] = $question;
-            }
-        }
-
-        if ($order) {
-            // Failed mode: keep "most recently failed first".
-            $sorted = [];
-            foreach ($order as $qid) {
-                if (isset($byid[$qid])) {
-                    $sorted[] = $byid[$qid];
-                }
-            }
-            $questions = $sorted;
-        } else {
-            $questions = array_values($byid);
-        }
-
         if ($limit > 0) {
-            $questions = array_slice($questions, 0, $limit);
+            $chosen = array_slice($chosen, 0, $limit);
+        }
+
+        $names = [];
+        $questions = [];
+        foreach ((new question_service())->load_practice_questions($chosen, $context) as $questionid => $question) {
+            $recordingid = $ready[$questionid];
+            // Plain spelling: a PARAM_TEXT field that practice_session.js writes as textContent.
+            $names[$recordingid] ??= format_string(
+                recordings::display_name((string)$recordings[$recordingid]->name),
+                true,
+                ['context' => $context, 'escape' => false]
+            );
+            $questions[] = $question + ['recordingid' => $recordingid, 'recordingname' => $names[$recordingid]];
         }
         return $questions;
     }

@@ -122,6 +122,10 @@ class custom_completion extends activity_custom_completion {
     /**
      * Number of distinct practice questions the user has answered (right or wrong).
      *
+     * An edit in the question bank makes a new question that is the next version of the same bank entry, so the
+     * entries are counted. A question deleted since has none and counts by its own id, negative so that it cannot
+     * equal an entry's.
+     *
      * @param int $googlemeetid Activity instance id.
      * @param int $userid User id.
      * @return int
@@ -130,10 +134,11 @@ class custom_completion extends activity_custom_completion {
         global $DB;
 
         return (int)$DB->count_records_sql(
-            "SELECT COUNT(DISTINCT questionid)
-               FROM {googlemeet_practice_attempts}
-              WHERE googlemeetid = :googlemeetid
-                AND userid = :userid",
+            "SELECT COUNT(DISTINCT COALESCE(qv.questionbankentryid, -a.questionid))
+               FROM {googlemeet_practice_attempts} a
+          LEFT JOIN {question_versions} qv ON qv.questionid = a.questionid
+              WHERE a.googlemeetid = :googlemeetid
+                AND a.userid = :userid",
             ['googlemeetid' => $googlemeetid, 'userid' => $userid]
         );
     }
