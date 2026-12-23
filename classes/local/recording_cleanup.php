@@ -191,7 +191,7 @@ class recording_cleanup {
      * @param int[] $recordingids Recording ids.
      * @return int Number of preference rows deleted.
      */
-    protected static function delete_preferences(array $recordingids): int {
+    public static function delete_preferences(array $recordingids): int {
         global $DB;
 
         $names = [];
@@ -368,13 +368,10 @@ class recording_cleanup {
         $stats['notifications'] = $DB->count_records_select('googlemeet_notify_done', $eventselect, $params);
         $DB->delete_records_select('googlemeet_notify_done', $eventselect, $params);
 
-        // Attendance read from Google Meet is student data too (names, Google ids). The fetch state
-        // is kept but marked done and emptied, so the task does not read those sessions again.
-        $stats['attendance'] = $DB->count_records_select('googlemeet_attendance', "googlemeetid $insql", $params);
-        $DB->delete_records_select('googlemeet_attendance', "googlemeetid $insql", $params);
-        $DB->execute("UPDATE {googlemeet_attendance_sync}
-                         SET status = 'done', participants = 0, matched = 0, message = NULL, nextattempt = 0
-                       WHERE googlemeetid $insql", $params);
+        // Attendance read from Google Meet is student data too (names, Google ids).
+        foreach ($googlemeetids as $googlemeetid) {
+            $stats['attendance'] += attendance\privacy::delete($googlemeetid);
+        }
 
         return $stats;
     }
