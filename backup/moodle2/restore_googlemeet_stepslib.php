@@ -161,6 +161,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                 $data->autosynchours = 0;
             }
         }
+        // The copy searches with the name in the backup only when its organiser stands for it, by the same rule.
+        $data->searchname = trim((string)($data->creatoremail ?? '')) !== '' ? $data->name : null;
         // A copy without user data (new course edition, duplicate) shares the Meet room of the
         // original; reading attendance must be switched on again deliberately by its teacher.
         if (!$this->userinfo) {
@@ -301,6 +303,9 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             unset($data->notesdocid);
             unset($data->notesreviewed);
         }
+
+        // What this site did to the file on Drive is never the backup's to say.
+        unset($data->timeshared);
 
         $newitemid = $DB->insert_record('googlemeet_recordings', $data);
         $this->set_mapping('googlemeet_recording', $oldid, $newitemid);
@@ -558,6 +563,9 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                 );
             }
         }
+        // The files may have been unshared when the original was deleted. The rows come from the backup, so
+        // they do not vouch for a file by themselves.
+        \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'), true);
         $this->add_related_files('mod_googlemeet', 'intro', null);
         $this->add_related_files('mod_googlemeet', 'attachment', null);
         $this->add_related_files('mod_googlemeet', 'recordingmaterial', 'googlemeet_recording');

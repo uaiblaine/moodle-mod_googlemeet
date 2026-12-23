@@ -199,10 +199,8 @@ foreach ($recordings as $recording) {
     }
 
     // Also save transcript to the recordings table for the transcript fast path of process_video_analysis.
-    $DB->update_record('googlemeet_recordings', (object)[
-        'id' => $recording->id,
-        'transcripttext' => $transcript,
-    ]);
+    // Not on a recording trashed or deleted for good while its subtitles were read.
+    $DB->set_field('googlemeet_recordings', 'transcripttext', $transcript, ['id' => $recording->id, 'deleted' => 0]);
 
     cli_writeln("  Transcript saved (analysis #{$analysisid}).");
 

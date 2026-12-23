@@ -89,6 +89,18 @@ class helper {
             return true;
         }
 
+        if ($e instanceof \core\oauth2\rest_exception) {
+            // A curl error number: no answer came. Read before the text, where "port 443:" looks like a status.
+            if ((int)$e->getCode() > 0 && (int)$e->getCode() < 400) {
+                return true;
+            }
+            // A token Google no longer accepts, or any failure of its own.
+            $status = self::extract_http_status($e);
+            if ($status === 401 || $status === 408 || $status >= 500) {
+                return true;
+            }
+        }
+
         if ($e instanceof \Exception) {
             return self::is_service_not_enabled_error($e) || self::is_transient_google_error($e);
         }
@@ -114,7 +126,7 @@ class helper {
      * encoded only as "HTTPSTATUS: message" in the exception text, and transport failures
      * as the curl errno in the exception code. With no structured status accessor, this
      * accepts only Google's transient set: 429/500/502/503, and a 403 or status-less error
-     * whose text names rateLimitExceeded, userRateLimitExceeded or backendError.
+     * whose text names a rate limit or a backend error, as Google's reason or in words.
      *
      * @param \Exception $e The exception thrown by core\oauth2\rest.
      * @return bool
@@ -122,7 +134,7 @@ class helper {
     private static function is_transient_google_error(\Exception $e): bool {
         $message = $e->getMessage();
         $status = self::extract_http_status($e);
-        $hastransientreason = preg_match('/\b(rateLimitExceeded|userRateLimitExceeded|backendError)\b/i', $message);
+        $hastransientreason = preg_match('/rate ?limit ?exceeded|\bbackend ?error\b/i', $message);
 
         if ($status === 403) {
             return (bool)$hastransientreason;

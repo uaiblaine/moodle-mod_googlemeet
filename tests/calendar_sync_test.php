@@ -242,8 +242,17 @@ final class calendar_sync_test extends \advanced_testcase {
         $this->assertSame(['dateTime' => '2026-03-02T17:30:00', 'timeZone' => 'Europe/Madrid'], $call['body']['start']);
         $this->assertSame(['RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20260630T215959Z;BYDAY=TU'], $call['body']['recurrence']);
         $this->assertSame([(int)$creator->id], $this->factoryusers, 'Runs with the creator token.');
-        $this->assertSame('Derecho administrativo II', $DB->get_field('googlemeet', 'originalname', ['id' => $record->id]));
         $this->assertSame(sync_log::STATUS_SUCCESS, sync_log::latest((int)$record->id, sync_log::KIND_CALENDAR_UPDATE)->status);
+        // The recording sync trusts the original name with the organiser's Drive: it takes the new one only once
+        // the organiser saves it.
+        $this->assertSame('Derecho administrativo', $DB->get_field('googlemeet', 'originalname', ['id' => $record->id]));
+        $this->setUser($creator);
+        $record = $DB->get_record('googlemeet', ['id' => $record->id]);
+        googlemeet_update_instance($this->form_data($record, $cm, ['starthour' => 16]));
+        ob_start();
+        $this->runAdhocTasks(calendar_update_event::class);
+        ob_end_clean();
+        $this->assertSame('Derecho administrativo II', $DB->get_field('googlemeet', 'originalname', ['id' => $record->id]));
     }
 
     /**

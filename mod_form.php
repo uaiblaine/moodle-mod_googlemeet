@@ -542,7 +542,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
      * @return array
      **/
     public function validation($data, $files) {
-        global $COURSE;
+        global $COURSE, $DB;
 
         $errors = parent::validation($data, $files);
 
@@ -651,6 +651,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
                 $errors['creatoremail'] = get_string('creatoremail_error', 'googlemeet');
             } else if (!$this->can_change_creatoremail($data['creatoremail'], $client, $isgooglelogged)) {
                 $errors['creatoremail'] = get_string('creatoremail_changedenied', 'googlemeet');
+            }
+            $stored = $DB->get_record('googlemeet', ['id' => $this->current->instance], '*', MUST_EXIST);
+            foreach (creator::denied_source_changes($stored, $data) as $field) {
+                $errors[$field] = get_string('drivesource_changedenied', 'googlemeet');
             }
         }
 

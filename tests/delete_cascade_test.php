@@ -186,7 +186,7 @@ final class delete_cascade_test extends \advanced_testcase {
         $result = \mod_googlemeet_external::purge_recording($purged, $cm->id);
         $this->assertTrue($result['success']);
 
-        $this->assertFalse($DB->record_exists('googlemeet_recordings', ['id' => $purged]));
+        $this->assertSame('purged', $DB->get_field('googlemeet_recordings', 'trashreason', ['id' => $purged]));
         $this->assertSame(
             array_fill_keys(['analysis', 'progress', 'attempts', 'files', 'preferences', 'tagged'], 0),
             $this->count_dependents($purged)
@@ -335,7 +335,7 @@ final class delete_cascade_test extends \advanced_testcase {
         $this->assertSame(30, recording_cleanup::get_retention_days());
         $stats = recording_cleanup::purge_expired_trash($now);
         $this->assertSame(1, $stats['recordings']);
-        $this->assertFalse($DB->record_exists('googlemeet_recordings', ['id' => $old]));
+        $this->assertSame(recording_cleanup::TRASH_PURGED, $DB->get_field('googlemeet_recordings', 'trashreason', ['id' => $old]));
         $this->assertSame(0, array_sum($this->count_dependents($old)));
         $this->assertTrue($DB->record_exists('googlemeet_recordings', ['id' => $recent]));
         $this->assertTrue($DB->record_exists('googlemeet_recordings', ['id' => $active]));
@@ -347,9 +347,11 @@ final class delete_cascade_test extends \advanced_testcase {
         ob_start();
         (new task\purge_trash())->execute();
         ob_end_clean();
-        $this->assertFalse($DB->record_exists('googlemeet_recordings', ['id' => $recent]));
-        $this->assertTrue($DB->record_exists('googlemeet_recordings', ['id' => $active]));
-        $this->assertTrue($DB->record_exists('googlemeet_recordings', ['id' => $synctrashed]));
+        $reasons = $DB->get_records_menu('googlemeet_recordings', ['googlemeetid' => $googlemeet->id], 'id', 'id, trashreason');
+        $this->assertSame(
+            [$old => 'purged', $recent => 'purged', $synctrashed => recording_cleanup::TRASH_SYNC, $active => ''],
+            $reasons
+        );
     }
 
     /**

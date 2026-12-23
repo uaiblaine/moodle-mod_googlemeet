@@ -344,6 +344,13 @@ $string['autosynchours_help'] = 'How many hours after a session ends Moodle look
 * The activity is not recorded: 0, so nobody is alerted about a missing recording.
 
 **Example**: a class ends at 20:00 with 4 here, and the site allows 3 attempts 3 hours apart. Moodle looks at midnight, 03:00 and 06:00.';
+$string['autosyncproblem_body'] = 'Automatic sync could not look for the recording of the session of {$a->date} in "{$a->name}" ({$a->course}).
+
+{$a->problem}
+
+Once this is solved, sync the recordings from the activity:
+{$a->url}';
+$string['autosyncproblem_subject'] = 'Recordings of "{$a->name}" are not being synced';
 $string['cachedef_userinfo'] = 'Linked Google account information (per session)';
 $string['calendar_action_enterroom'] = 'Go to classroom';
 $string['calendar_ics_activity'] = 'Activity page: {$a}';
@@ -426,6 +433,7 @@ $string['creatoremail_help'] = 'The Google account that owns the room. Moodle re
 Automatic sync and attendance stop working if this person leaves the site or disconnects Google.';
 $string['creatoremail_notyours'] = 'The organiser email must be your own Google account or your Moodle email. Only a site administrator can name another user.';
 $string['date'] = 'Date';
+$string['drivesource_changedenied'] = 'Only the organiser or a site administrator can change this: it decides what is searched for in the organiser\'s Google Drive.';
 $string['duration'] = 'Duration';
 $string['earlierto'] = 'The session date cannot be earlier than the course start date ({$a}).';
 $string['emailcontent'] = 'Reminder text';
@@ -1199,6 +1207,13 @@ $string['sync_status_running'] = 'Syncing with Google Drive…';
 $string['sync_status_stale'] = 'The previous sync did not finish (the background task did not run). You can request it again.';
 $string['sync_trashed_recordings'] = '{$a} recording(s) moved to trash';
 $string['sync_updated_recordings'] = '{$a} recording(s) updated';
+$string['syncproblem_gone'] = 'The organiser\'s Moodle account does not exist, is suspended, or cannot be told apart from another one with the same email. An administrator, or a teacher who takes over with their own Google account, can change the organiser email in the activity settings.';
+$string['syncproblem_left'] = 'The organiser is no longer active in the course. Enrol them again, or change the organiser email in the activity settings.';
+$string['syncproblem_nocapability'] = 'The organiser is not allowed to sync recordings in this activity. Check their role in the course.';
+$string['syncproblem_noorganiser'] = 'The activity has no organiser. Enter the organiser email in the activity settings.';
+$string['syncproblem_notlinked'] = 'The organiser\'s Google account is not linked to Moodle, or the link has expired. The organiser needs to open the activity and log in to Google.';
+$string['syncproblem_otheraccount'] = 'The organiser linked a Google account that is not the one of this activity. They need to open the activity and log in to Google with the organiser email.';
+$string['syncproblem_outage'] = 'Google did not answer for many days.';
 $string['syncretryinterval'] = 'Retry interval (seconds)';
 $string['syncretryinterval_desc'] = 'How many seconds Moodle waits between two attempts to find the recording of the same session. At least 60; when Google cannot be reached, the wait is never under 6 hours.
 
@@ -1208,6 +1223,7 @@ $string['task_calendar_delete_event'] = 'Delete the Google Calendar event of a d
 $string['task_calendar_update_event'] = 'Update the Google Calendar event of an edited Google Meet activity';
 $string['task_purge_trash'] = 'Purge expired recordings from the trash';
 $string['task_sync_recordings'] = 'Sync Google Meet recordings requested by a teacher';
+$string['task_update_recording_sharing'] = 'Share or unshare recordings on Google Drive';
 $string['thereisnorecordingtoshow'] = 'There are no recorded classes yet.';
 $string['timeahead'] = 'A series of sessions cannot be longer than one year. Adjust the first and the last date.';
 $string['timedate'] = '%d/%m/%Y %H:%M';

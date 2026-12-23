@@ -185,8 +185,8 @@ class recording_locator {
     /**
      * The session a conference, recording, attachment or file belongs to.
      *
-     * A time belongs to a session when it falls in [start - before, end + after]; when windows
-     * overlap, the session whose start is nearest wins.
+     * A time belongs to a session when it falls in [start - before, end + after]. When windows overlap, a
+     * session whose schedule holds the time wins over one that only starts nearer; then the nearest start.
      *
      * @param array $sessions Sessions as returned by load_sessions().
      * @param int $time Start time of the recording, conference or instance, or creation time of a file.
@@ -200,14 +200,17 @@ class recording_locator {
         }
         $best = 0;
         $bestdistance = PHP_INT_MAX;
+        $bestscheduled = false;
         foreach ($sessions as $session) {
             if ($time < $session['start'] - $before || $time > $session['end'] + $after) {
                 continue;
             }
             $distance = abs($time - $session['start']);
-            if ($distance < $bestdistance) {
+            $scheduled = $time >= $session['start'] && $time < $session['end'];
+            if ($scheduled === $bestscheduled ? $distance < $bestdistance : $scheduled) {
                 $best = (int)$session['id'];
                 $bestdistance = $distance;
+                $bestscheduled = $scheduled;
             }
         }
         return $best;
@@ -280,11 +283,13 @@ class recording_locator {
      * @param int $now Current time.
      * @return array 'candidates' (see verdict()), 'pending' (session id => true: a recording Meet has
      *     not saved to Drive yet), 'skipped' (why the source did not run, '' when it ran), 'error'
-     *     (Google's answer when a call failed, '' otherwise) and 'scopeerror' (true when the token
-     *     lacks the Meet scope).
+     *     (Google's answer when a call failed, '' otherwise), 'scopeerror' (true when the token
+     *     lacks the Meet scope) and 'outage' (true when Google did not answer, so a session without a
+     *     candidate may have a recording all the same).
      */
     public function locate(stdClass $googlemeet, array $sessions, int $now): array {
-        $result = ['candidates' => [], 'pending' => [], 'skipped' => '', 'error' => '', 'scopeerror' => false];
+        $result = ['candidates' => [], 'pending' => [], 'skipped' => '', 'error' => '', 'scopeerror' => false,
+            'outage' => false];
         if ($this->meet === null) {
             $result['skipped'] = $this->unavailable !== '' ? $this->unavailable : 'Meet REST API source not used.';
             return $result;
@@ -312,6 +317,7 @@ class recording_locator {
             return $result;
         } catch (\Throwable $e) {
             $result['error'] = self::error_text($e);
+            $result['outage'] = \mod_googlemeet\helper::is_infrastructure_error($e);
             return $result;
         }
 
@@ -331,6 +337,8 @@ class recording_locator {
                     $errors[] = "{$conference['name']} {$kind}: " . self::error_text($e);
                     if ($kind === 'recordings' && $e instanceof scope_exception) {
                         $result['scopeerror'] = true;
+                    } else if ($kind === 'recordings' && \mod_googlemeet\helper::is_infrastructure_error($e)) {
+                        $result['outage'] = true;
                     }
                 }
             }

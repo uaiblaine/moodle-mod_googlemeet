@@ -22,6 +22,7 @@ use core_external\external_single_structure;
 use core_external\external_value;
 use mod_googlemeet\event\recording_updated;
 use mod_googlemeet\local\recording_locator;
+use mod_googlemeet\local\recording_sharing;
 
 /**
  * A teacher shows a recording as a class recording or moves it to the other videos of the meeting.
@@ -121,6 +122,7 @@ class set_recording_placement extends external_api {
                 'objectid' => $recording->id,
                 'other' => ['field' => 'visible'],
             ])->trigger();
+            recording_sharing::queue_for_rows([(int)$recording->id]);
         }
 
         return ['placement' => $params['placement'], 'visible' => (bool)$visible];

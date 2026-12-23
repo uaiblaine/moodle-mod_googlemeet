@@ -114,7 +114,8 @@ class process_video_analysis extends adhoc_task {
                     mtrace("Subtitles extracted (" . strlen($transcript) . " chars). Using text-based analysis...");
 
                     // Save transcript to recording for future use.
-                    $DB->set_field('googlemeet_recordings', 'transcripttext', $transcript, ['id' => $recording->id]);
+                    $active = ['id' => $recording->id, 'deleted' => 0];
+                    $DB->set_field('googlemeet_recordings', 'transcripttext', $transcript, $active);
                     $recording->transcripttext = $transcript;
 
                     $result = $this->analyze_with_transcript($client, $recording);

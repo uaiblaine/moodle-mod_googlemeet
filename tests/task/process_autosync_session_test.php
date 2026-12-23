@@ -47,8 +47,8 @@ final class process_autosync_session_test extends \advanced_testcase {
         $this->resetAfterTest();
         set_config('maxsyncattempts', 3, 'googlemeet');
         set_config('syncretryinterval', 3600, 'googlemeet');
-        $organiser = $this->getDataGenerator()->create_user(['email' => 'organiser@example.com']);
         $course = $this->getDataGenerator()->create_course();
+        $organiser = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher', ['email' => 'organiser@example.com']);
         $gm = $this->getDataGenerator()->create_module('googlemeet', [
             'course' => $course->id,
             'name' => 'Bate-papo Moodle',

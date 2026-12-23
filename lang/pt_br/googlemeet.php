@@ -344,6 +344,13 @@ $string['autosynchours_help'] = 'Quantas horas depois do fim de uma aula o Moodl
 * A atividade não é gravada: 0, para que ninguém seja avisado da falta de uma gravação.
 
 **Exemplo**: uma aula termina às 20h com 4 aqui, e o site permite 3 tentativas com 3 horas de intervalo. O Moodle procura à meia-noite, às 3h e às 6h.';
+$string['autosyncproblem_body'] = 'A sincronização automática não pôde procurar a gravação da aula de {$a->date} em "{$a->name}" ({$a->course}).
+
+{$a->problem}
+
+Depois de resolver, sincronize as gravações na página da atividade:
+{$a->url}';
+$string['autosyncproblem_subject'] = 'As gravações de "{$a->name}" não estão sendo sincronizadas';
 $string['cachedef_userinfo'] = 'Informações da conta Google vinculada (por sessão)';
 $string['calendar_action_enterroom'] = 'Ir para a sala de aula';
 $string['calendar_ics_activity'] = 'Página da atividade: {$a}';
@@ -426,6 +433,7 @@ $string['creatoremail_help'] = 'A conta Google dona da sala. O Moodle lê as gra
 A sincronização automática e a presença param de funcionar se essa pessoa sair do site ou desconectar o Google.';
 $string['creatoremail_notyours'] = 'O e-mail do organizador deve ser da sua própria conta Google ou o seu e-mail do Moodle. Só um administrador do site pode indicar outro usuário.';
 $string['date'] = 'Data';
+$string['drivesource_changedenied'] = 'Só o organizador ou um administrador do site pode mudar isto: este campo define o que é procurado no Google Drive do organizador.';
 $string['duration'] = 'Duração';
 $string['earlierto'] = 'A data da aula não pode ser anterior à data de início do curso ({$a}).';
 $string['emailcontent'] = 'Texto do lembrete';
@@ -1199,6 +1207,13 @@ $string['sync_status_running'] = 'Sincronizando com o Google Drive…';
 $string['sync_status_stale'] = 'A sincronização anterior não terminou (a tarefa em segundo plano não foi executada). Você pode solicitá-la novamente.';
 $string['sync_trashed_recordings'] = '{$a} gravação(ões) movida(s) para a lixeira';
 $string['sync_updated_recordings'] = '{$a} gravação(ões) atualizada(s)';
+$string['syncproblem_gone'] = 'A conta do organizador no Moodle não existe, está suspensa ou não se distingue de outra com o mesmo e-mail. Um administrador, ou um professor que assuma com a própria conta Google, pode mudar o e-mail do organizador nas configurações da atividade.';
+$string['syncproblem_left'] = 'O organizador não está mais ativo no curso. Inscreva-o novamente ou mude o e-mail do organizador nas configurações da atividade.';
+$string['syncproblem_nocapability'] = 'O organizador não tem permissão para sincronizar gravações nesta atividade. Verifique o papel dele no curso.';
+$string['syncproblem_noorganiser'] = 'A atividade não tem organizador. Informe o e-mail do organizador nas configurações da atividade.';
+$string['syncproblem_notlinked'] = 'A conta Google do organizador não está vinculada ao Moodle ou o vínculo expirou. O organizador precisa abrir a atividade e entrar na conta Google.';
+$string['syncproblem_otheraccount'] = 'O organizador vinculou uma conta Google que não é a desta atividade. Ele precisa abrir a atividade e entrar no Google com o e-mail do organizador.';
+$string['syncproblem_outage'] = 'O Google não respondeu durante vários dias.';
 $string['syncretryinterval'] = 'Intervalo entre novas tentativas (segundos)';
 $string['syncretryinterval_desc'] = 'Quantos segundos o Moodle espera entre duas tentativas de encontrar a gravação da mesma aula. No mínimo 60; quando não é possível acessar o Google, a espera nunca é menor que 6 horas.
 
@@ -1208,6 +1223,7 @@ $string['task_calendar_delete_event'] = 'Excluir o evento do Google Agenda de um
 $string['task_calendar_update_event'] = 'Atualizar o evento do Google Agenda de uma atividade do Google Meet editada';
 $string['task_purge_trash'] = 'Limpar da lixeira as gravações expiradas';
 $string['task_sync_recordings'] = 'Sincronizar as gravações do Google Meet solicitadas por um professor';
+$string['task_update_recording_sharing'] = 'Compartilhar ou deixar de compartilhar gravações no Google Drive';
 $string['thereisnorecordingtoshow'] = 'Ainda não há aulas gravadas.';
 $string['timeahead'] = 'Uma série de aulas não pode passar de um ano. Ajuste a primeira e a última data.';
 $string['timedate'] = '%d/%m/%Y %H:%M';
