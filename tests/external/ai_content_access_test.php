@@ -191,7 +191,7 @@ final class ai_content_access_test extends \advanced_testcase {
         $this->assertFalse($this->ws('mod_googlemeet_save_ai_analysis', ['summary' => 'Second'] + $args)['error']);
         $this->assertSame('Second', $DB->get_field('googlemeet_ai_analysis', 'summary', ['recordingid' => $recordingid]));
 
-        // "There was none" is a version too.
+        // A base of 0, "there was none", is a version too.
         $result = $this->ws('mod_googlemeet_save_ai_analysis', ['summary' => 'Third', 'seen' => 0] + $args);
         $this->assertSame('ai_analysis_changed', $result['exception']->errorcode);
     }

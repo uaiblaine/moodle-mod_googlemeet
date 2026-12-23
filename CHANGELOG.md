@@ -6,12 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Security
+
+- The address of a recording and of the room are printed only as Google Drive and Google Meet
+  addresses, in the player, the links, the app and the calendar exports; a restore cleans them.
+- Gemini notes reach students only after a teacher releases them, when AI content is reviewed first
+  (`requireaireview`, now for both). Notes already stored start as not released. The transcript part
+  is cut whatever the language of the document, and a document is no longer taken by a loose name.
+- The HTML and PDF downloads of the attendance and of the viewing report escape names and headings.
+- Requests to Gemini, the Drive download and the subtitles verify the server's certificate and have time
+  and size limits. A server behind an inspecting proxy needs its authority in the trust store.
+- The transcript and an unreviewed summary are no longer returned to a role that may only generate them.
+- New-recording notices skip people who cannot open the course, and question statistics follow the
+  separate groups of the course.
+
 ### Added
 
+- The schedule of an activity keeps one timezone, that of the person who created it, whoever edits it.
+  The form names it when it differs from the reader's.
+- A teacher releases or withdraws the Gemini notes of a recording from its page (web service
+  `mod_googlemeet_review_recording_notes`, logged).
+- The result of every question generation is recorded and shown on the page of the recording.
 - `cli/probe_recording_sources.php`: a read-only probe that, for the last past sessions of one
   activity, lists what the Google Calendar event attachments, the Google Meet REST API
   (recordings, transcripts, Gemini notes) and the current Drive name search each return, next to
-  the stored recordings, with their Drive folders. Stage M0 of `docs/recording-lookup-plan.md`.
+  the stored recordings, with their Drive folders.
   The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
   the probe reports exactly what the sync sees. The probe also prints the auto-sync state of the
   activity (hours setting, per-session attempts, task runs, last sync log rows).
@@ -23,8 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the windows. Each Meet file is confirmed in Drive (not in the trash, owned by the organiser)
   before it is stored. Its notes come from the Gemini notes document Meet names (no search by
   name), its transcript from the transcript document exported as plain text, with the Drive
-  caption files as the fallback. A Meet or scope error never stops the name search. Stage M2 of
-  `docs/recording-lookup-plan.md`.
+  caption files as the fallback. A Meet or scope error never stops the name search.
 - Site settings "Where to look for recordings" (`recordingsources`: Google Meet meeting record,
   Drive search by name; both on by default) and the session window
   (`sessionwindowbefore`, `sessionwindowafter`, 0 to 720 minutes), with a per-activity override of
@@ -33,7 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the Meet conference record and the recorded span; the columns for manual linking and placement
   of later stages (`timelinked`, `placement`, `placementmanual`) are created now. First
   `db/upgrade.php` step (2026042004); backup and restore carry the new fields and remap the session.
-- Class recordings and other videos of the meeting (stage M8 of `docs/recording-lookup-plan.md`).
+- Class recordings and other videos of the meeting.
   A recording whose recorded span overlaps its session's scheduled time and lasts at least
   "Shortest class recording" minutes (`googlemeet/extraminutes`, 0 to 60, default 2) is a class
   recording; one made outside the schedule or shorter goes to a collapsed "Other videos of this
@@ -46,7 +64,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with a known span shows "Recorded 10:57–11:08 (11 min)", a bar of the scheduled and the recorded
   span, and a flag when it ran more than a minute past the scheduled end, in the list and in the
   recording page.
-- Staff attendance (stage M11 of `docs/recording-lookup-plan.md`). The course users who hold
+- Staff attendance. The course users who hold
   `mod/googlemeet:viewreports` (teachers, non-editing teachers, enrolled managers) leave the student
   list of a session's attendance and get a "Staff" section above it, the organiser first, with their
   course roles, first join, last leave, minutes and minutes late against the scheduled start. Every
@@ -55,7 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   capability `mod/googlemeet:viewstaffattendance` (managers by default). No group fence applies to
   staff rows. The export carries the staff rows with a new "Role" column (absent staff only for that
   capability) and its first column is now "Name".
-- Pairing screen (stage M12): "Pair participants" on a session lists the absent students next to the
+- Pairing screen: "Pair participants" on a session lists the absent students next to the
   Meet participants nobody was matched to (name, how they joined, first join, last leave, minutes);
   a teacher with `mod/googlemeet:manageattendance` pairs one of each, and can unpair the pairs made
   by hand. Every link and unlink is logged (`attendance_participant_linked`,
@@ -63,6 +81,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The other videos of a meeting never count as classes: progress, completion, latest class, practice,
+  notices, reports and the app show class recordings only, and list the others apart. A student who
+  completed the activity thanks to one is recalculated the next time completion is computed.
+- A started recording says how much is left to count as viewed instead of a percentage.
+- Editing a running series keeps the classes that already took place, with their recordings and
+  attendance; only what is still to come is written again.
+- Google Calendar leaves out holidays and cancelled dates, and an activity restored from the recycle bin
+  keeps its Google Calendar event.
+- Each minute of a meeting counts for one class, inside the activity's own session window; a class held
+  jointly for several activities is read by each of them.
+- Hidden recordings and other videos of the meeting are not sent to the AI unless a teacher asks.
+- The pages take their colours from the site's theme, in light and dark mode, and their blocks share one
+  width; hidden recordings stay readable.
+- The form fields about finding recordings have their own section, and every help text and setting
+  description says what each choice does and when to use it, in English and Brazilian Portuguese.
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
@@ -87,14 +120,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Drive sync moves a recording to the activity trash only when Drive confirms its file is gone
   (404 or in the Drive trash), no longer whenever the name search did not return it; any other
   answer keeps the recording. It now also runs when the search finds nothing, so a deleted file is
-  trashed in that case too. Stage M1 of `docs/recording-lookup-plan.md`.
+  trashed in that case too.
 
 ### Fixed
 
+- The viewing report was an error page, or showed `[[hidden]]`, as soon as an activity had a hidden
+  recording.
+- The last class of a series was lost after a clock change when it lasted an hour or less; a fortnightly
+  series could count its weeks from the wrong one.
+- Unlinking a Google account that was matched by name to the wrong student lasted one session only;
+  linking Google again now brings back the attendance of the last 7 days that had failed; a failed read is
+  tried again instead of estimated.
+- "Transcribe from the video" never received the file, and its automatic retry forgot the choice.
+- A failed question generation left the button waiting for weeks and could repeat paid requests; it ends,
+  says why and can be asked again. A practice session no longer costs one query per question, and an
+  edited question counts once.
+- A late AI answer could fill the form of another recording, and a save made before the content had
+  loaded erased it.
+- A 90-minute class was shown as 2 hours; Brazilian Portuguese calendar events were called
+  "… está agendado para".
+- Erased attendance, notes and transcripts are not read again from Google, exports carry every declared
+  column, and the plugin's preferences go when it is uninstalled.
 - The Drive name search gave an activity the recordings of any activity whose name starts with
   its own ("Bate-papo Moodle" took "Bate-papo Moodle 2 - ... - Recording"). The activity name must
   now stand whole: not inside a word, and followed by "(", "-", the file extension or the end.
-  Stage M4 of `docs/recording-lookup-plan.md`.
 - The "Sync with Google Drive" button rendered as plain text: it passed `true` where core's
   `single_button` takes its type, which became the class `btn-1`; it is a primary button again.
 - Short dates read "Qua.. 21 Out" on a pt_BR site: the plugin's date formats add a dot after the
@@ -106,6 +155,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   itself (it is loaded only when the course settings navigation was built earlier in the request,
   which is why the Behat run and the PHPUnit suite never hit it). The add and update callbacks now
   load it. The data was already saved when the error appeared.
+
+### Removed
+
+- The settings `multieventdateexpanded`, `roomurlexpanded` and `notificationexpanded`, which had no
+  effect, unused strings, `phpunit.xml` and `LICENSE.md` (a copy of `LICENSE`).
 
 ## [v5.2-r2] - 2026-10-23
 
