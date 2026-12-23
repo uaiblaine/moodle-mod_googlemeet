@@ -19,7 +19,8 @@ namespace mod_googlemeet\local;
 /**
  * Operational log of Google syncs, read by {@see sync_manager::get_status()} and {@see ops_status}.
  *
- * One row per run: manual Drive sync, autosync tick per activity, Calendar patch/delete. Rows hold
+ * One row per run: manual Drive sync, autosync tick per activity, Calendar patch/delete, and each generation
+ * of practice questions (read by {@see \mod_googlemeet\question_service::last_generation_error()}). Rows hold
  * no user id, and finish() masks e-mail addresses in the message (the privacy provider declares the
  * column); rows older than RETENTION_DAYS are purged whenever start() writes a new one.
  *
@@ -36,6 +37,8 @@ class sync_log {
     public const KIND_CALENDAR_UPDATE = 'calupdate';
     /** @var string Calendar events.delete. */
     public const KIND_CALENDAR_DELETE = 'caldelete';
+    /** @var string Generation of practice questions of one recording (its id is in stats). */
+    public const KIND_QUESTIONS = 'questions';
 
     /** @var string Waiting for cron. */
     public const STATUS_QUEUED = 'queued';

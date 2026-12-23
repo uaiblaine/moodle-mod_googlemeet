@@ -103,6 +103,7 @@
     "hasdrafts": true,
     "activitydraftcount": 3,
     "generationqueued": false,
+    "generationerror": "",
     "cangeneratequestions": true,
     "questions": [
       {
@@ -405,6 +406,9 @@
         {{#generationqueued}}
           <div class="alert alert-info googlemeet-question-generating">{{# str }} question_generating, mod_googlemeet {{/ str }}</div>
         {{/generationqueued}}
+        {{#generationerror}}
+          <div class="alert alert-warning googlemeet-question-generation-error">{{# str }} question_generate_failed, mod_googlemeet {{/ str }}<div class="small mt-1">{{generationerror}}</div></div>
+        {{/generationerror}}
         {{^hasquestions}}
           <div class="alert alert-secondary">{{# str }} question_empty_teacher, mod_googlemeet {{/ str }}</div>
         {{/hasquestions}}

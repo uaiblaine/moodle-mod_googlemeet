@@ -568,13 +568,20 @@ final class write_events_test extends \advanced_testcase {
     public function test_queue_generate_questions(): void {
         set_config('enableai', 1, 'googlemeet');
         set_config('geminiapikey', 'test-key', 'googlemeet');
-        $recording = $this->recording();
+        $recording = $this->generator->create_recording([
+            'googlemeetid' => $this->googlemeet->id, 'transcripttext' => 'A transcript.',
+        ]);
+        $args = ['recordingid' => $recording->id, 'coursemoduleid' => $this->cm->id, 'count' => 50];
 
         $sink = $this->redirectEvents();
-        $this->ws_ok('mod_googlemeet_queue_generate_questions', [
-            'recordingid' => $recording->id, 'coursemoduleid' => $this->cm->id, 'count' => 50,
-        ]);
+        $this->ws_ok('mod_googlemeet_queue_generate_questions', $args);
         $this->assert_one($sink, questions_changed::class, (int)$recording->id, 'u', ['action' => 'queued', 'count' => 20]);
+        $sink->close();
+
+        // A request that joins the generation already waiting logs nothing.
+        $sink = $this->redirectEvents();
+        $this->ws_ok('mod_googlemeet_queue_generate_questions', $args);
+        $this->assert_none($sink);
         $sink->close();
     }
 }

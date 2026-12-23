@@ -75,8 +75,16 @@ let initialised = false;
 let settings = {};
 let strings = {};
 const loadedTranscripts = {};
-/** @type {{recordingid: string, hasanalysis: boolean, manual: boolean}} State of the analysis open in the edit modal. */
-let editState = {recordingid: '', hasanalysis: false, manual: false};
+/**
+ * What the edit modal shows. Every opening makes a new object, so an answer that arrives late compares the object
+ * it was asked for with this one and leaves another recording's form alone. "seen" is the version of the analysis
+ * in the form (its timemodified, 0 = none), and null until the content has loaded: nothing can be saved before that.
+ *
+ * @type {{recordingid: string, hasanalysis: boolean, manual: boolean, seen: ?number}}
+ */
+let editState = {recordingid: '', hasanalysis: false, manual: false, seen: null};
+/** @type {string} Markup of the idle "Analyze" button. */
+let analyzeButtonHtml = '';
 const pollingIntervals = {};
 /** @type {WeakMap<HTMLElement, {animation: Animation, complete: Function}>} Slide running on each panel. */
 const runningSlides = new WeakMap();
@@ -1066,6 +1074,21 @@ const bindPanelEvents = () => {
 };
 
 /**
+ * Set the two buttons of the edit modal for the form just opened.
+ *
+ * @param {boolean} ready Whether the content of the form has loaded.
+ * @returns {void}
+ */
+const setEditReady = ready => {
+    setButton(document.getElementById('googlemeet-ai-edit-save'), !ready, strings.ai_edit_save);
+    const analyzeButton = document.getElementById('googlemeet-ai-analyze-transcript');
+    if (analyzeButton) {
+        analyzeButton.disabled = !ready;
+        analyzeButton.innerHTML = analyzeButtonHtml;
+    }
+};
+
+/**
  * Open the manual edit modal for a recording and load its stored analysis.
  *
  * @param {HTMLElement} button Edit button.
@@ -1075,7 +1098,9 @@ const openEditModal = button => {
     const recordingid = button.getAttribute('data-id');
     const recordingname = displayTitle(recordingid, button.getAttribute('data-recordingname') || '');
 
-    editState = {recordingid: recordingid, hasanalysis: false, manual: false};
+    const state = {recordingid: recordingid, hasanalysis: false, manual: false, seen: null};
+    editState = state;
+    setEditReady(false);
     setValue('googlemeet-ai-edit-recordingid', recordingid);
     setValue('googlemeet-ai-edit-summary', '');
     setValue('googlemeet-ai-edit-keypoints', '');
@@ -1090,14 +1115,20 @@ const openEditModal = button => {
         recordingid: recordingid,
         coursemoduleid: settings.cmid,
     }).then(response => {
-        if (response.found && response.status === 'completed' && editState.recordingid === recordingid) {
-            editState.hasanalysis = true;
-            editState.manual = response.aimodel === 'manual';
+        if (editState !== state) {
+            return;
+        }
+        state.seen = response.found ? response.timemodified : 0;
+        if (response.found) {
+            // A failed or running analysis still holds its previous text: show it, or a save would erase it unseen.
+            state.hasanalysis = response.status === 'completed';
+            state.manual = response.aimodel === 'manual';
             setValue('googlemeet-ai-edit-summary', response.summary || '');
             setValue('googlemeet-ai-edit-keypoints', (response.keypoints || []).join('\n'));
             setValue('googlemeet-ai-edit-topics', (response.topics || []).join(', '));
             setValue('googlemeet-ai-edit-transcript', response.transcript || '');
         }
+        setEditReady(true);
         return;
     }).catch(Notification.exception);
 
@@ -1112,21 +1143,24 @@ const openEditModal = button => {
  * @returns {void}
  */
 const analyzeTranscript = (button, transcript) => {
-    const recordingid = getValue('googlemeet-ai-edit-recordingid');
-    const originalText = button.innerHTML;
+    const state = editState;
     button.disabled = true;
     button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + escapeHtml(strings.ai_analyzing);
 
     call('mod_googlemeet_analyze_transcript', {
         transcript: transcript,
-        recordingid: parseInt(recordingid, 10),
+        recordingid: parseInt(state.recordingid, 10),
         coursemoduleid: settings.cmid,
     }, 120000).then(response => {
-        button.disabled = false;
-        button.innerHTML = originalText;
+        // The server stored the answer under its own recording; the form may show another one by now.
+        if (editState !== state) {
+            return;
+        }
+        setEditReady(true);
         if (response.success) {
-            editState.hasanalysis = true;
-            editState.manual = false;
+            state.hasanalysis = true;
+            state.manual = false;
+            state.seen = response.timemodified;
             setValue('googlemeet-ai-edit-summary', response.summary || '');
             setValue('googlemeet-ai-edit-keypoints', (response.keypoints || []).join('\n'));
             setValue('googlemeet-ai-edit-topics', (response.topics || []).join(', '));
@@ -1142,8 +1176,9 @@ const analyzeTranscript = (button, transcript) => {
         }
         return;
     }).catch(ex => {
-        button.disabled = false;
-        button.innerHTML = originalText;
+        if (editState === state) {
+            setEditReady(true);
+        }
         Notification.exception(ex);
     });
 };
@@ -1185,17 +1220,25 @@ const requestTranscriptAnalysis = button => {
  * @returns {void}
  */
 const saveManualAnalysis = button => {
-    const recordingid = getValue('googlemeet-ai-edit-recordingid');
+    const state = editState;
+    if (state.seen === null) {
+        return;
+    }
 
     setButton(button, true, strings.ai_edit_saving);
     call('mod_googlemeet_save_ai_analysis', {
-        recordingid: parseInt(recordingid, 10),
+        recordingid: parseInt(state.recordingid, 10),
         coursemoduleid: settings.cmid,
+        seen: state.seen,
         summary: getValue('googlemeet-ai-edit-summary'),
         keypoints: getValue('googlemeet-ai-edit-keypoints'),
         topics: getValue('googlemeet-ai-edit-topics'),
         transcript: getValue('googlemeet-ai-edit-transcript'),
     }).then(response => {
+        // Stored, but another recording is being edited by now: closing its form and reloading would lose that text.
+        if (editState !== state) {
+            return;
+        }
         setButton(button, false, strings.ai_edit_save);
         if (response.success) {
             toggleEditModal(false);
@@ -1209,7 +1252,9 @@ const saveManualAnalysis = button => {
         }
         return;
     }).catch(ex => {
-        setButton(button, false, strings.ai_edit_save);
+        if (editState === state) {
+            setButton(button, false, strings.ai_edit_save);
+        }
         Notification.exception(ex);
     });
 };
@@ -1228,6 +1273,7 @@ const bindManualEditEvents = () => {
     // Bound directly, as before: the modal is rendered once with the page.
     const analyzeButton = document.getElementById('googlemeet-ai-analyze-transcript');
     if (analyzeButton) {
+        analyzeButtonHtml = analyzeButton.innerHTML;
         analyzeButton.addEventListener('click', () => requestTranscriptAnalysis(analyzeButton));
     }
     const saveButton = document.getElementById('googlemeet-ai-edit-save');

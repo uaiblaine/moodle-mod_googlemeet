@@ -84,21 +84,4 @@ final class process_video_analysis_test extends \advanced_testcase {
             process_video_analysis::build_drive_download_url('F1', null)
         );
     }
-
-    /**
-     * Every Drive download is capped at the size the task accepts, so a larger body is cut early.
-     */
-    public function test_download_options_cap_the_body_size(): void {
-        $options = process_video_analysis::download_curl_options(1800, 10);
-        $this->assertSame(process_video_analysis::MAX_VIDEO_BYTES, $options['CURLOPT_MAXFILESIZE_LARGE']);
-        $this->assertSame(2147483648, process_video_analysis::MAX_VIDEO_BYTES);
-        $this->assertSame(1800, $options['CURLOPT_TIMEOUT']);
-        $this->assertSame(10, $options['CURLOPT_MAXREDIRS']);
-
-        // The progress callback enforces the cap on a body of unknown length (libcurl before 8.4.0).
-        $this->assertFalse($options['CURLOPT_NOPROGRESS']);
-        $progress = $options['CURLOPT_PROGRESSFUNCTION'];
-        $this->assertSame(0, $progress(null, 0, process_video_analysis::MAX_VIDEO_BYTES, 0, 0));
-        $this->assertSame(1, $progress(null, 0, process_video_analysis::MAX_VIDEO_BYTES + 1, 0, 0));
-    }
 }

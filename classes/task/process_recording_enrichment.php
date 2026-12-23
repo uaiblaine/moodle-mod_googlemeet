@@ -153,23 +153,7 @@ class process_recording_enrichment extends \core\task\adhoc_task {
      * @param int[] $recordingids Local recording ids.
      */
     private function queue_ai_analysis(array $recordingids): void {
-        if (empty($recordingids) || empty(get_config('googlemeet', 'ai_autogenerate'))) {
-            return;
-        }
-
-        $aiservice = new ai_service();
-        if (!$aiservice->is_available()) {
-            return;
-        }
-
-        foreach ($recordingids as $recordingid) {
-            try {
-                $aiservice->queue_for_analysis((int)$recordingid);
-            } catch (\Throwable $e) {
-                mtrace("mod_googlemeet enrichment: failed to queue AI for recording #{$recordingid}: " .
-                    $e->getMessage());
-            }
-        }
+        ai_service::queue_automatically($recordingids);
     }
 
     /**

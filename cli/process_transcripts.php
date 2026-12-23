@@ -215,6 +215,7 @@ foreach ($recordings as $recording) {
 
     cli_writeln("  Step 4: Running Gemini AI analysis...");
 
+    $run = null;
     try {
         $client = new \mod_googlemeet\gemini_client();
         if (!$client->is_configured()) {
@@ -223,11 +224,17 @@ foreach ($recordings as $recording) {
             continue;
         }
 
+        // The stamp of this run: what a teacher saves while Gemini answers is not overwritten.
+        $run = $aiservice->begin_run((int)$analysisid);
+        if ($run === null) {
+            cli_writeln("  SKIP: The analysis was saved by a teacher meanwhile.");
+            $skipped++;
+            continue;
+        }
         $result = $client->analyze_transcript($transcript, $recording->name, $recording->duration);
 
         // Save the analysis results; new AI text waits for a teacher review before students see it.
-        $DB->update_record('googlemeet_ai_analysis', (object)([
-            'id' => $analysisid,
+        $stored = $aiservice->finish_run((int)$analysisid, $run, [
             'summary' => $result->summary,
             'keypoints' => json_encode($result->keypoints),
             'topics' => json_encode($result->topics),
@@ -237,8 +244,12 @@ foreach ($recordings as $recording) {
             'error' => null,
             'retrycount' => 0,
             'nextretry' => 0,
-            'timemodified' => time(),
-        ] + \mod_googlemeet\local\ai_review::unreviewed_fields()));
+        ] + \mod_googlemeet\local\ai_review::unreviewed_fields());
+        if (!$stored) {
+            cli_writeln("  SKIP: The analysis was saved or requested again meanwhile; this result is discarded.");
+            $skipped++;
+            continue;
+        }
 
         $summarylen = strlen($result->summary);
         $keypointscount = count($result->keypoints);
@@ -246,7 +257,7 @@ foreach ($recordings as $recording) {
         cli_writeln("  AI analysis complete: summary={$summarylen} chars, {$keypointscount} key points, {$topicscount} topics.");
     } catch (\mod_googlemeet\gemini_transient_exception $e) {
         // Rate limit or overload: the cron retry policy applies (ai_service::TRANSIENT_BACKOFF).
-        $aiservice->record_transient_failure((int)$analysisid, $rc, $e->getMessage());
+        $aiservice->finish_run((int)$analysisid, $run, ai_service::transient_failure_fields($rc, $e->getMessage()));
         $retry = $DB->get_record('googlemeet_ai_analysis', ['id' => $analysisid], 'retrycount, nextretry');
         cli_writeln("  TRANSIENT ERROR (retrycount={$retry->retrycount}): " . $e->getMessage());
         $retrynote = empty($retry->nextretry)
@@ -257,7 +268,11 @@ foreach ($recordings as $recording) {
     } catch (\Throwable $e) {
         // Anything else is permanent: mark it, never retry. The transcript is already saved.
         $message = $e instanceof \mod_googlemeet\gemini_safety_exception ? $e->get_user_message() : $e->getMessage();
-        $aiservice->record_permanent_failure((int)$analysisid, $message);
+        if (isset($run)) {
+            $aiservice->finish_run((int)$analysisid, $run, ai_service::permanent_failure_fields($message));
+        } else {
+            $aiservice->record_permanent_failure((int)$analysisid, $message);
+        }
         cli_writeln("  PERMANENT ERROR (no retry): " . $message);
     }
 
