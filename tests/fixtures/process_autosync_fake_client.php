@@ -27,6 +27,12 @@ class process_autosync_fake_client extends client {
     /** @var callable fn(\stdClass $googlemeet): array stats, run by syncrecordings(). */
     public $sync;
 
+    /** @var string The Google account the double is linked to ('' = Google did not say). */
+    public string $email = 'organiser@example.com';
+
+    /** @var bool Whether the double is logged in to Google. */
+    public bool $loggedin = true;
+
     /**
      * A client without the OAuth constructor.
      *
@@ -41,16 +47,25 @@ class process_autosync_fake_client extends client {
     }
 
     /**
-     * Always logged in.
+     * The planned login state.
      *
      * @return bool
      */
     public function check_login() {
-        return true;
+        return $this->loggedin;
     }
 
     /**
-     * Run the planned sync.
+     * The planned Google account.
+     *
+     * @return string
+     */
+    public function get_email() {
+        return $this->email;
+    }
+
+    /**
+     * Run the planned sync, after the check of the account the real one starts with.
      *
      * @param object $googlemeet Activity record.
      * @param bool $noredirect Unused (always true from the task).
@@ -58,6 +73,7 @@ class process_autosync_fake_client extends client {
      * @return array Stats.
      */
     public function syncrecordings($googlemeet, $noredirect = false, bool $deferenrichment = false) {
+        $this->require_organiser($googlemeet);
         return ($this->sync)($googlemeet);
     }
 }

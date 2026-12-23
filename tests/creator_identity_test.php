@@ -316,6 +316,7 @@ final class creator_identity_test extends \advanced_testcase {
         $gm = $this->make_activity([
             'creatoremail' => 'profe@example.com', 'creatoruserid' => $owner->id, 'autosynchours' => 1,
         ]);
+        $this->getDataGenerator()->enrol_user($owner->id, $gm->course, 'editingteacher');
         $DB->insert_record('googlemeet_events', (object)[
             'googlemeetid' => $gm->id, 'eventdate' => time() - 5 * HOURSECS, 'duration' => HOURSECS,
             'timemodified' => time(), 'autosynced' => 0, 'syncattempts' => 0, 'nextsyncattempt' => 0,
