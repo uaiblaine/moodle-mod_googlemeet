@@ -21,6 +21,7 @@
  * @copyright   2020 Rone Santos <ronefel@hotmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 namespace mod_googlemeet\privacy;
 
 use core_privacy\local\metadata\collection;

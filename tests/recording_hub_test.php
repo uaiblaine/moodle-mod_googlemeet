@@ -19,7 +19,6 @@ namespace mod_googlemeet;
 use mod_googlemeet\output\recording_hub;
 use PHPUnit\Framework\Attributes\CoversClass;
 
-
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;

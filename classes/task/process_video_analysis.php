@@ -436,7 +436,7 @@ class process_video_analysis extends adhoc_task {
         } else {
             // Unknown file size - check for minimum 500MB free as safety.
             $freespace = disk_free_space($tempdir);
-            if ($freespace !== false && $freespace < 524288000) { // 500MB.
+            if ($freespace !== false && $freespace < 500 * 1024 * 1024) {
                 throw new \moodle_exception(
                     'ai_error',
                     'googlemeet',

@@ -216,7 +216,8 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             $mform->createElement('checkbox', 'days[Sat]', '', get_string('saturday', 'calendar')),
         ];
 
-        if ($CFG->calendar_startwday === '0') { // Week start from sunday.
+        // The week starts on Sunday when calendar_startwday is 0.
+        if ($CFG->calendar_startwday === '0') {
             array_unshift($days, $mform->createElement('checkbox', 'days[Sun]', '', get_string('sunday', 'calendar')));
         } else {
             array_push($days, $mform->createElement('checkbox', 'days[Sun]', '', get_string('sunday', 'calendar')));

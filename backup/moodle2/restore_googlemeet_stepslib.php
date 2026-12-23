@@ -218,6 +218,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             unset($data->transcriptfileid);
             unset($data->notestext);
             unset($data->notesdocid);
+            unset($data->notesreviewed);
         }
 
         $newitemid = $DB->insert_record('googlemeet_recordings', $data);

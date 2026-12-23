@@ -19,7 +19,6 @@ namespace mod_googlemeet\output;
 use mod_googlemeet\local\materials;
 use PHPUnit\Framework\Attributes\CoversClass;
 
-
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;

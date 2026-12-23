@@ -244,7 +244,8 @@ class schedule {
             // Getting first day of week.
             $sdate = $startdate;
             $dayinfo = usergetdate($sdate);
-            if ($CFG->calendar_startwday === '0') { // Week start from sunday.
+            // The week starts on Sunday when calendar_startwday is 0.
+            if ($CFG->calendar_startwday === '0') {
                 $startweek = $sdate - $dayinfo['wday'] * DAYSECS;
             } else {
                 $wday = $dayinfo['wday'] === 0 ? 7 : $dayinfo['wday'];

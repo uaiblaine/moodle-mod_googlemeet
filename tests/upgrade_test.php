@@ -94,7 +94,54 @@ final class upgrade_test extends \advanced_testcase {
         $this->assertSame(0, (int)$row->placementmanual);
         $this->assertSame(0, (int)$row->timelinked);
         $this->assertNull($DB->get_field('googlemeet', 'sessionwindowbefore', ['id' => $gm->id]));
-        $this->assertSame('2026042004', (string)get_config('mod_googlemeet', 'version'));
+        $this->assertSame('2026042005', (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042005: the columns come back with their defaults, the name in force becomes the name the
+     * sync may search with, and the Drive id gets its index.
+     */
+    public function test_audit_step_on_a_site_with_rows(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $course = $this->getDataGenerator()->create_course();
+        $gm = $this->getDataGenerator()->create_module('googlemeet', ['course' => $course->id, 'name' => 'Before the step']);
+        $recording = $this->getDataGenerator()->get_plugin_generator('mod_googlemeet')->create_recording([
+            'googlemeetid' => $gm->id,
+            'recordingid' => 'drive-before-upgrade',
+        ]);
+
+        $dbman = $DB->get_manager();
+        $added = ['googlemeet' => ['timezone', 'searchname'], 'googlemeet_events' => ['noticesent'],
+            'googlemeet_recordings' => ['notesreviewed', 'timeshared'], 'googlemeet_ai_analysis' => ['forcedownload']];
+        foreach ($added as $table => $names) {
+            foreach ($names as $name) {
+                $dbman->drop_field(new \xmldb_table($table), new \xmldb_field($name));
+            }
+        }
+        $recordings = new \xmldb_table('googlemeet_recordings');
+        $index = new \xmldb_index('recordingid', XMLDB_INDEX_NOTUNIQUE, ['recordingid']);
+        $dbman->drop_index($recordings, $index);
+        $this->assertFalse($dbman->field_exists($recordings, 'timeshared'), 'Control: the column is gone.');
+        set_config('version', 2026042004, 'mod_googlemeet');
+
+        $this->assertTrue(xmldb_googlemeet_upgrade(2026042004));
+
+        foreach ($added as $table => $names) {
+            foreach ($names as $name) {
+                $this->assertTrue($dbman->field_exists($table, $name), $table . '.' . $name);
+            }
+        }
+        $this->assertTrue($dbman->index_exists($recordings, $index));
+        $row = $DB->get_record('googlemeet_recordings', ['id' => $recording->id], '*', MUST_EXIST);
+        $this->assertSame(0, (int)$row->notesreviewed);
+        $this->assertSame(0, (int)$row->timeshared);
+        $activity = $DB->get_record('googlemeet', ['id' => $gm->id], '*', MUST_EXIST);
+        $this->assertSame('Before the step', $activity->searchname);
+        $this->assertNull($activity->timezone);
+        $this->assertSame('2026042005', (string)get_config('mod_googlemeet', 'version'));
     }
 
     /**

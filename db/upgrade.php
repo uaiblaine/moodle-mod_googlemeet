@@ -79,5 +79,43 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042004, 'googlemeet');
     }
 
+    if ($oldversion < 2026042005) {
+        // The state the audit of December 2026 found missing: each column records a fact a later decision reads.
+        $columns = [
+            'googlemeet' => [
+                new xmldb_field('timezone', XMLDB_TYPE_CHAR, '100', null, null, null, null, 'sessionwindowafter'),
+                new xmldb_field('searchname', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'timezone'),
+            ],
+            'googlemeet_events' => [
+                new xmldb_field('noticesent', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'nextsyncattempt'),
+            ],
+            'googlemeet_recordings' => [
+                new xmldb_field('notesreviewed', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'timelinked'),
+                new xmldb_field('timeshared', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'notesreviewed'),
+            ],
+            'googlemeet_ai_analysis' => [
+                new xmldb_field('forcedownload', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'nextretry'),
+            ],
+        ];
+        foreach ($columns as $tablename => $fields) {
+            $table = new xmldb_table($tablename);
+            foreach ($fields as $field) {
+                if (!$dbman->field_exists($table, $field)) {
+                    $dbman->add_field($table, $field);
+                }
+            }
+        }
+        $table = new xmldb_table('googlemeet_recordings');
+        $index = new xmldb_index('recordingid', XMLDB_INDEX_NOTUNIQUE, ['recordingid']);
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+
+        // Names in force before this version are the ones the sync already searched with.
+        $DB->execute('UPDATE {googlemeet} SET searchname = name WHERE searchname IS NULL');
+
+        upgrade_mod_savepoint(true, 2026042005, 'googlemeet');
+    }
+
     return true;
 }
