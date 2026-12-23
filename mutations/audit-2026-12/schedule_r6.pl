@@ -1,1 +1,1 @@
-s/^        if \(!\$this->bincourseid\) \{$/        if (false) {/;
+s/^        if \(!\$this->bincourseid\) \{$/        if (false) {/m;

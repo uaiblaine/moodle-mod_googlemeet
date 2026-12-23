@@ -1,1 +1,1 @@
-s/'progressleftlabel' => \$partial \? .*,$/'progressleftlabel' => \$percent . '%',/;
+s/'progressleftlabel' => \$partial \? .*,$/'progressleftlabel' => \$percent . '%',/m;

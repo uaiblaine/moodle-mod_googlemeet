@@ -1,1 +1,1 @@
-s/^        \$data->eventid = null;$//;
+s/^        \$data->eventid = null;$//m;

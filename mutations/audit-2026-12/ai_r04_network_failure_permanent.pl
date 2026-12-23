@@ -1,1 +1,1 @@
-s/^( +)CURLE_COULDNT_CONNECT,/$1/;
+s/^( +)CURLE_COULDNT_CONNECT,/$1/m;

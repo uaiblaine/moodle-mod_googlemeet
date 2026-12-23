@@ -1,1 +1,1 @@
-s/^        if \(\$end <= \$now\) \{$/        if (false) {/;
+s/^        if \(\$end <= \$now\) \{$/        if (false) {/m;

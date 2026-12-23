@@ -1,1 +1,1 @@
-s/^        self::release_recordings\(\$googlemeetid\);$//;
+s/^        self::release_recordings\(\$googlemeetid\);$//m;

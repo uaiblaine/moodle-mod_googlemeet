@@ -1,1 +1,1 @@
-s/^(\s*)'googlemeet\/extraminutes',/$1'googlemeet\/extraminutesold',/;
+s/^(\s*)'googlemeet\/extraminutes',/$1'googlemeet\/extraminutesold',/m;

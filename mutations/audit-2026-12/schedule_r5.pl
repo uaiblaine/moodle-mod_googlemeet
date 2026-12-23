@@ -1,1 +1,1 @@
-s/^        if \(!empty\(\$data\['keep'\]\)\) \{$/        if (false) {/;
+s/^        if \(!empty\(\$data\['keep'\]\)\) \{$/        if (false) {/m;

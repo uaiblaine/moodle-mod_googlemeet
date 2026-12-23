@@ -1,1 +1,1 @@
-s/^\s*\$mform->addElement\('header', 'headerrecordingsync'.*\n//;
+s/^\s*\$mform->addElement\('header', 'headerrecordingsync'.*\n//m;

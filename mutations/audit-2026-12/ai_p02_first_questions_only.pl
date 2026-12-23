@@ -1,1 +1,1 @@
-s/^( +)shuffle\(\$chosen\);/$1/;
+s/^( +)shuffle\(\$chosen\);/$1/m;

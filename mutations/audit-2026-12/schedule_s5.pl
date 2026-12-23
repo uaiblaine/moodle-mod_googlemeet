@@ -1,1 +1,1 @@
-s/\$end >= \$now - attendance_service::LOOKBACK$/false/;
+s/\$end >= \$now - attendance_service::LOOKBACK$/false/m;

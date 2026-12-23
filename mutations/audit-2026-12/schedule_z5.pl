@@ -1,1 +1,1 @@
-s/^            if \(!\$moves\) \{$/            if (true) {/;
+s/^            if \(!\$moves\) \{$/            if (true) {/m;

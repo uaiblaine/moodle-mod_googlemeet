@@ -1,1 +1,1 @@
-s/^            if \(\$excluded\) \{$/            if (false) {/;
+s/^            if \(\$excluded\) \{$/            if (false) {/m;

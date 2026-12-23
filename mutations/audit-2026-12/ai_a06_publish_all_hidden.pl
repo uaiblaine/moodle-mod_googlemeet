@@ -1,1 +1,1 @@
-s/^( +)\$conditions\['visible'\] = 1;/$1/;
+s/^( +)\$conditions\['visible'\] = 1;/$1/m;
