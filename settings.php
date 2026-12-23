@@ -67,27 +67,6 @@ if ($ADMIN->fulltree) {
     ));
 
     $settings->add(new admin_setting_configcheckbox(
-        'googlemeet/multieventdateexpanded',
-        get_string('multieventdateexpanded', 'googlemeet'),
-        get_string('multieventdateexpanded_desc', 'googlemeet'),
-        0
-    ));
-
-    $settings->add(new admin_setting_configcheckbox(
-        'googlemeet/roomurlexpanded',
-        get_string('roomurlexpanded', 'googlemeet'),
-        get_string('roomurlexpanded_desc', 'googlemeet'),
-        1
-    ));
-
-    $settings->add(new admin_setting_configcheckbox(
-        'googlemeet/notificationexpanded',
-        get_string('notificationexpanded', 'googlemeet'),
-        get_string('notificationexpanded_desc', 'googlemeet'),
-        0
-    ));
-
-    $settings->add(new admin_setting_configcheckbox(
         'googlemeet/notify',
         get_string('notify', 'googlemeet'),
         get_string('notify_desc', 'googlemeet'),

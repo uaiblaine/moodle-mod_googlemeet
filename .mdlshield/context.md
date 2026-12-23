@@ -1,10 +1,12 @@
 # Review context for mod_googlemeet
 
-An activity module that creates Google Meet rooms through the Calendar API, syncs recordings
-(with transcripts and notes) from Drive, optionally reads attendance from the Meet REST API, and
+An activity module that creates Google Meet rooms through the Calendar API, finds recordings (with
+transcripts and notes) through the Meet REST API meeting records and a Drive search by name,
+optionally reads attendance from the Meet REST API, and
 optionally analyses recordings with Gemini (summary, topics, chapters, practice questions in the
 core question bank). `requires = 2026042000` (5.2), `supported = [502, 503]`, review pinned to
-5.3. Clean installs only: there is no `db/upgrade.php`, and `install.xml` is the whole schema.
+5.3. Nothing upgrades into the first release `2026042000`; the steps of `db/upgrade.php` start at
+`2026042004` and equal `install.xml`.
 13 tables; five carry a `userid` (notification log, recording subscriptions, viewing progress,
 practice attempts, attendance); `googlemeet_ai_analysis` records `reviewedby` and `googlemeet`
 records the organiser (`creatoremail`, `creatoruserid`).
@@ -14,22 +16,26 @@ records the organiser (`creatoremail`, `creatoruserid`).
 - Site administrators are fully trusted: the OAuth 2 issuer (its login URL must be on
   `accounts.google.com`, otherwise the client throws), the Gemini key, model and prompt context,
   the `yt-dlp` path, link sharing, the AI review requirement and attendance are theirs.
-- Ten capabilities. `view`: manager, both teachers, student, guest (guests write nothing).
+- Eleven capabilities. `view`: manager, both teachers, student, guest (guests write nothing).
   `addinstance` (course level, cloned from `moodle/course:manageactivities`), `syncgoogledrive`,
   `editrecording` (`RISK_XSS`), `removerecording` (`RISK_DATALOSS`), `generateai`
   (`RISK_PERSONAL`) and `manageattendance` (`RISK_PERSONAL`): editing teacher and manager.
   `managequestions` (`RISK_SPAM`) and `viewreports` (`RISK_PERSONAL`): both teachers and manager.
-  `subscriberecordings` (riskbitmask 0): student, both teachers, manager.
+  `subscriberecordings` (riskbitmask 0): student, both teachers, manager. `viewstaffattendance`
+  (`RISK_PERSONAL`): manager.
+- Editing teachers of one activity are not trusted with the organiser's Drive: only the organiser or
+  `moodle/site:config` changes the room URL and the recording filter, and a file found only through a
+  name neither of them saved (`googlemeet.searchname`) is stored hidden and not shared.
 - Teachers who link their Google account are trusted with that account's Drive and Calendar.
   Students and guests are untrusted; recording names, transcripts, notes, attendance display
   names and all Gemini output are untrusted text at every output.
 
 ## Surfaces
 
-- 25 web service functions, all `ajax` (20 in `classes/external.php`, 5 in `classes/external/`),
+- 26 web service functions, all `ajax` (20 in `classes/external.php`, 6 in `classes/external/`),
   each calling `validate_context()` and `require_capability()` with its `services.php` capabilities:
-  `editrecording` (9: `recording_edit_name`, `showhide_recording`, `restore_recording`,
-  `trash_recording`, `save_ai_analysis`, `review_ai_analysis`; `analyze_transcript` also needs
+  `editrecording` (10: `recording_edit_name`, `showhide_recording`, `restore_recording`,
+  `trash_recording`, `save_ai_analysis`, `review_ai_analysis`, `set_recording_placement`; `analyze_transcript` also needs
   `generateai`; `request_sync` and `get_sync_status` also need `syncgoogledrive`);
   `removerecording` (2: `delete_all_recordings`, `purge_recording`); `generateai` (1:
   `generate_ai_analysis`); `managequestions` (7: `publish_questions`, `publish_activity_drafts`,
@@ -54,8 +60,8 @@ records the organiser (`creatoremail`, `creatoruserid`).
 - 6 scheduled tasks (`notify_event`, `process_ai_analysis`, `process_autosync`,
   `check_stale_recurrence`, `purge_trash`, `fetch_attendance`), 7 adhoc tasks (calendar
   update/delete, question generation, new-recording notices, enrichment, video analysis, manual
-  sync), 4 CLI scripts, 4 message providers, one session cache, a mobile handler; no hooks or
-  observers.
+  sync), 5 CLI scripts (`probe_recording_sources.php` is read-only), 4 message providers, one
+  session cache, a mobile handler; no hooks or observers.
 - Privacy: metadata, plugin, userlist and preference providers; a `core_oauth2` subsystem link;
   Google Drive, Calendar, Gemini and the Meet API declared as external locations.
 
@@ -63,7 +69,8 @@ records the organiser (`creatoremail`, `creatoruserid`).
 
 - **Google OAuth.** The plugin stores no token. It uses core's per-user OAuth 2 client
   (`\core\oauth2\api::get_user_oauth_client`, scopes `drive` and `calendar.events`, plus
-  `meetings.space.readonly` only while attendance is enabled), with the sesskey in the return URL.
+  `meetings.space.readonly` while the Meet source of `recordingsources`, on by default, or attendance
+  is on: `attendance\scope::requested()`), with the sesskey in the return URL.
   Google calls go through `\core\oauth2\rest` subclasses (`classes/rest.php`,
   `local/attendance/meet_rest.php`); Drive query values written by teachers go through
   `client::drive_quote()`. The login popup URL travels in a `data-*` attribute.
@@ -79,16 +86,18 @@ records the organiser (`creatoremail`, `creatoruserid`).
   `mod_form::can_change_creatoremail()`, `creator::may_user_name_email()`).
   `\mod_googlemeet\local\recordings::sync_recordings()` requires `syncgoogledrive` of the current
   (impersonated) user.
-- **Drive sharing.** With `makerecordingspublic` on (default), synced recordings get an "anyone
-  with the link" reader permission so students can play the embedded file; off, only the owner
-  can play them.
+- **Drive sharing.** With `makerecordingspublic` on (default), a recording students can see gets an
+  "anyone with the link" reader permission when it becomes visible, so they can play the embedded
+  file. `googlemeet_recordings.timeshared` records that the plugin gave it, and it is taken back when
+  no visible row needs the file; a permission a person gave is left alone. Off, nothing is shared.
 - **Gemini.** The key (`admin_setting_configpasswordunmask`) travels only in the `x-goog-api-key`
   header. Transcripts go to Gemini when AI is enabled; the full video is downloaded and uploaded
   only for a `generate_ai_analysis` call with `forcedownload` (background runs pass `false`).
 - **AI review gate** (`local\ai_review`). With `requireaireview` on (default, and unset counts as
   on), students see AI content only when the row is `completed` and `reviewed`. Every AI rewrite
   clears `reviewed`; publishing compares the `timemodified` the teacher saw, so content written
-  in between stays pending. `get_ai_analysis` strips unreviewed or in-progress text for users
+  in between stays pending. The Gemini notes of Google Meet pass the same setting through
+  `googlemeet_recordings.notesreviewed`. `get_ai_analysis` strips unreviewed or in-progress text for users
   without `editrecording`.
 
 ## Facts that look like findings but are by design
@@ -106,6 +115,8 @@ records the organiser (`creatoremail`, `creatoruserid`).
 - **`view.php` saves the cards/list preference from a GET parameter without a sesskey** (only the
   viewer's own preference, idempotent). `enter.php` redirects to the room without one and logs
   the entry only when a valid sesskey is present.
+- **A recording deleted for good keeps an emptied row** (`deleted = 1`, `trashreason = purged`) with its
+  Drive id: it is what stops the sync from importing the file again.
 - **No web service takes a `sesskey` parameter**: core checks the session key of every AJAX
   request. `check_practice_answer` returns `correct`, `correctanswerid` and the explanation after
   a submission and stores the attempt.

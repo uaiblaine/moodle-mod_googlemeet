@@ -55,7 +55,6 @@ final class settings_descriptions_test extends \advanced_testcase {
         $settings = $this->settings_page()->settings;
 
         $expected = [
-            'notificationexpanded' => 'notificationexpanded_desc',
             'notify' => 'notify_desc',
             'minutesbefore' => 'minutesbefore_desc',
             'emailcontent' => 'emailcontent_desc',
@@ -63,7 +62,6 @@ final class settings_descriptions_test extends \advanced_testcase {
         foreach ($expected as $name => $key) {
             $this->assertSame(get_string($key, 'googlemeet'), $settings->{'googlemeet' . $name}->description, $name);
         }
-        $this->assertFalse(get_string_manager()->string_exists('notifycationexpanded_desc', 'googlemeet'));
     }
 
     /**

@@ -10,8 +10,8 @@ creates the Google Calendar event that carries the Meet room in the teacher's li
 account, lists the sessions (one-off or recurring, with holidays and cancelled dates), reminds the
 participants and shows an "Enter room" button shortly before each session.
 
-After a session the plugin finds the recording in the organiser's Google Drive and gives each
-recording its own page: embedded player, transcript, "Notes by Gemini", materials, viewing progress
+After a session the plugin finds the recording, through the Google Meet meeting record and a search
+in the organiser's Google Drive, and gives each recording its own page: embedded player, transcript, "Notes by Gemini", materials, viewing progress
 and, optionally, an analysis by the Google Gemini API (summary, key points, topics, timestamped
 chapters and practice questions published to the course question bank after a teacher review).
 Attendance can be read from the Google Meet REST API.
@@ -67,7 +67,9 @@ Usage
    - **Google Calendar API** (create and update the meeting event and its Meet room),
    - **Google Drive API** (list recordings, transcripts and "Notes by Gemini" documents, set
      sharing),
-   - **Google Meet REST API**, only if you enable attendance.
+   - **Google Meet REST API** (find the recordings of each meeting of the room, and read attendance).
+     The default settings use it: leave it out only if you unselect "Google Meet meeting record" in
+     `recordingsources` and keep `attendanceenabled` off.
 3. Configure the OAuth consent screen and create an **OAuth client ID** of type *Web application*.
    Add `https://<your-moodle>/admin/oauth2callback.php` as an authorised redirect URI.
 4. In Moodle, go to *Site administration > Server > OAuth 2 services*, create a **Google** service
@@ -81,24 +83,33 @@ Scopes requested, in addition to the basic `openid profile email` of the Moodle 
 |---|---|
 | `https://www.googleapis.com/auth/drive` | Find the recordings, transcripts and notes in the organiser's Drive (Meet creates them, not this app, so a narrower scope cannot see them), download transcripts, and grant link sharing on recordings. |
 | `https://www.googleapis.com/auth/calendar.events` | Create the meeting event with its Meet room, and update or delete it when the activity changes. |
-| `https://www.googleapis.com/auth/meetings.space.readonly` | Only while attendance is enabled for the site: read conference records and participants. |
+| `https://www.googleapis.com/auth/meetings.space.readonly` | Read the meeting records of the organiser: which recordings, transcripts and notes each meeting had and, with attendance on, its participants. Requested while `recordingsources` includes the Google Meet meeting record (**on by default**) or `attendanceenabled` is on. |
 
-A sensitive or restricted scope such as `drive` may require Google's app verification if the
-consent screen is external; an *Internal* consent screen in a Google Workspace domain avoids that.
+Google classes `drive` as restricted and `calendar.events` and `meetings.space.readonly` as sensitive.
+They may require Google's app verification if the consent screen is external; an *Internal* consent
+screen in a Google Workspace domain avoids that.
 
-**Recording sharing.** With `makerecordingspublic` on (default), each synced recording is shared
-on Drive as "anyone with the link can view", so enrolled students, who are not the Drive owner,
-can play the embedded video. Anyone who obtains the link can watch it without logging in to
-Moodle. With the setting off, recordings stay private and only Google accounts with explicit
-access (normally just the organiser) can play them.
+A Google account linked before the Meet scope was requested does not have it. Its owner sees a notice
+asking to unlink and link the account again; until then the sync finds that account's recordings by
+file name only, and attendance is not read.
+
+**Recording sharing.** With `makerecordingspublic` on (default), a recording is shared on Drive as
+"anyone with the link can view" when students can see it, so that enrolled students, who are not the
+Drive owner, can play the embedded video. While it is shared, anyone who obtains the link can watch it
+without logging in to Moodle. Hidden recordings, the other videos of a meeting and recordings in the
+trash are not shared. When no visible recording needs the file any more, the plugin takes back the
+sharing it gave; sharing that a person gave in Drive is left alone. With the setting off nothing is
+shared, and only Google accounts with explicit access (normally just the organiser) can play the
+recordings.
 
 ### Live sessions
 
 - The activity form creates a Google Meet room and Calendar event in the calendar of the
   teacher's linked Google account.
 - One-off or recurring sessions (daily or weekly), exclusion periods (holidays) and cancelled
-  dates with a reason. Days are read in the site's default timezone for every viewer and for cron.
-- "Enter room" button active shortly before each session, upcoming-sessions block, Moodle calendar
+  dates with a reason. Each activity keeps the timezone of its schedule, so a teacher in another
+  timezone can edit it without moving the sessions; every viewer sees the times in their own.
+- "Join the live class" button active shortly before each session, upcoming-sessions block, Moodle calendar
   events with a "Go to classroom" action, and an "Add to my calendar" link (`.ics` file and Google
   Calendar template).
 - E-mail, popup and Moodle app push reminders before each session: `minutesbefore` and an optional
@@ -109,23 +120,43 @@ access (normally just the organiser) can play them.
 
 ### Recordings
 
-- Manual or automatic sync of the recordings from the organiser's Drive, matched by meeting name
-  or a custom filter, with retries (`autosynchours_default`, `maxsyncattempts`,
-  `syncretryinterval`) and a teacher alert when a recording never appears. Recurrences without
-  recordings for `stalerecurrence_weeks` weeks are reported to administrators.
+- Manual or automatic sync. The automatic one starts `autosynchours_default` hours after a session
+  ends (4 by default, changed per activity) and tries up to `maxsyncattempts` times,
+  `syncretryinterval` seconds apart. When it gives up, the teachers get one alert. A recording Google
+  Meet is still saving, or a Google outage, does not use up an attempt. The manual sync works only
+  for the organiser's Google account.
+- Recordings are found in two ways, both on by default (`recordingsources`):
+  1. **The Google Meet meeting record** of the room: the recordings Google says each meeting had,
+     whatever their file names. A recording belongs to the session it started nearest to, within
+     `sessionwindowbefore` minutes before the start and `sessionwindowafter` minutes after the end (60
+     and 180 by default; an activity can set its own). Sessions of the last 31 days are looked up.
+  2. **A search by name** in the organiser's Drive: videos they own whose name contains the meeting
+     code, the activity name or the activity's "Recording name filter". The filter adds files to
+     the search; it never leaves any out.
+- Both ways run with the organiser's account, so only the organiser or a site administrator can
+  change the room URL and the name filter. Anybody who can edit the activity can rename it, but files
+  found only through a name neither of them saved arrive hidden and are not shared.
+- **Other videos of this meeting**: a recording made wholly outside the scheduled time, or shorter
+  than `extraminutes` minutes (2 by default), is listed apart and hidden from students. A teacher can
+  show it, or turn it into a class recording. Other videos never count as classes: not in progress,
+  completion, practice or the reports.
 - List or card view, search (title, topics, summary; notes and transcript for teachers), topic
-  filter, pagination, show or hide per recording, rename, and a trash with restore. Recordings a
-  teacher trashed are purged after `trashretentiondays`; recordings the sync trashed because they
-  disappeared from Drive are never purged automatically.
-- "Notes by Gemini" documents generated by Google Meet are imported, cleaned and shown in a Notes
-  tab.
+  filter, pagination, show or hide per recording, and rename.
+- A trash with restore. A recording a person trashed or deleted never comes back through a sync, and
+  trashed ones are deleted for good after `trashretentiondays` days. A recording whose Drive file is
+  gone goes to the trash by itself, comes back if the file does, and is never deleted automatically.
+- Series without new recordings for `stalerecurrence_weeks` weeks are reported to administrators.
+- "Notes by Gemini" documents generated by Google Meet are imported, without the transcript they
+  carry, and shown in a Notes tab. With `requireaireview` on (default) students see them only after a
+  teacher releases them; teachers always see them. Students never see the raw transcript of a class.
 - Per-recording page: embedded Drive player, chapters and clickable timestamps, summary, key-points
   checklist, transcript, notes, materials (file attachments) and practice questions, with
   previous and next navigation.
 - Per-student viewing progress, a teacher report on viewing and practice per student (CSV/XLSX),
   and custom completion rules (watch N recordings, watch X % of the recordings, answer N practice
-  questions). "Mark as viewed" shows a recording as viewed to the student but never counts towards
-  completion; only measured viewing time does.
+  questions). A class counts as watched after its page was open and in view for 8 minutes, or for 60 %
+  of the recording when that is less. "Mark as viewed" shows a recording as viewed to the student but
+  never counts towards completion; only measured viewing time does.
 - Optional "new recording available" notifications that learners subscribe to.
 
 ### AI features (Google Gemini, optional)
@@ -135,7 +166,7 @@ access (normally just the organiser) can play them.
    (`aimodel`, default `gemini-3.5-flash`, with automatic fallback to `gemini-3.1-flash-lite`).
 3. Optionally analyse new recordings automatically (`ai_autogenerate`), adjust the safety threshold
    (`aisafetythreshold`) and decide whether AI content needs a teacher review before students see
-   it (`requireaireview`, on by default).
+   it (`requireaireview`, on by default; it also holds back the "Notes by Gemini" of Google Meet).
 4. Set the teaching context (`aicontext`): a short description of the kind of classes on the site
    (subject area, audience, exam or qualification) added to every Gemini prompt so summaries,
    topics, chapters and questions use the right focus. Default `Online training classes`; leave it
@@ -192,6 +223,9 @@ Run from the Moodle root; `--help` on each lists its options.
   an analysis.
 - `cli/cleanup_orphans.php`: find (and, when asked, delete) data whose recording or activity no
   longer exists; a dry run by default.
+- `cli/probe_recording_sources.php`: for the last sessions of one activity, print what the Google
+  Calendar event, the Google Meet meeting record and the Drive search by name each return, beside the
+  recordings stored. Read-only; use it when a recording does not appear.
 
 ### Optional integrations
 
@@ -219,7 +253,7 @@ Capabilities
 - `mod/googlemeet:syncgoogledrive` (editing teacher, manager): sync the recordings with Google
   Drive; the manual sync also needs `mod/googlemeet:editrecording`.
 - `mod/googlemeet:editrecording` (editing teacher, manager; `RISK_XSS`): rename, show and hide
-  recordings, move one to the trash and restore it, manage materials, view transcripts and notes,
+  recordings, move them to and from the other videos of the meeting and the trash, manage materials, view transcripts and notes,
   edit and publish AI content.
 - `mod/googlemeet:removerecording` (editing teacher, manager; `RISK_DATALOSS`): move all the
   recordings of an activity to the trash at once and purge recordings for good.
@@ -249,12 +283,15 @@ Settings
 activity modules.
 
 - Google: `issuerid` (the OAuth 2 service; nothing works without it), `makerecordingspublic`
-  (share synced recordings by link, default on).
-- Activity form defaults: `multieventdateexpanded`, `roomurlexpanded`, `notificationexpanded`.
-- Reminders: `notify`, `minutesbefore`, `notifyhoursbefore`, `emailcontent`.
-- Recording sync: `autosynchours_default`, `maxsyncattempts`, `syncretryinterval`,
-  `trashretentiondays`, `stalerecurrence_enabled`, `stalerecurrence_weeks`,
-  `stalerecurrence_renotifydays`.
+  (share the recordings students can see by link, default on).
+- Reminders: `notify`, `minutesbefore`, `notifyhoursbefore` (where new activities start) and
+  `emailcontent` (the text of the reminder).
+- Recording sync: `recordingsources` (Google Meet meeting record, Drive search by name; both on),
+  `sessionwindowbefore` and `sessionwindowafter` (minutes around a session, 60 and 180),
+  `extraminutes` (shortest class recording, 2), `autosynchours_default` (4 hours),
+  `maxsyncattempts` (3), `syncretryinterval` (10800 seconds), `trashretentiondays` (30).
+- Abandoned series: `stalerecurrence_enabled` (default on), `stalerecurrence_weeks` (3),
+  `stalerecurrence_renotifydays` (28).
 - AI (Gemini): `enableai` (default off), `geminiapikey`, `aimodel`, `aicontext`,
   `ai_autogenerate`, `requireaireview` (default on), `aisafetythreshold`, `aistuckminutes`,
   `subtitlelanguage`, `ytdlppath`.
@@ -273,8 +310,8 @@ The plugin works only with Google's services; it sends nothing anywhere else.
 | Service | Credentials (configured by the administrator) | What is sent | Without it |
 |---|---|---|---|
 | Google Calendar API | The core OAuth 2 Google service selected in `issuerid`; each teacher links a Google account | The activity name, the session dates, times, time zone and recurrence, as the organiser's Calendar event with its Meet room | No room can be created or updated |
-| Google Drive API | Same OAuth 2 service, `drive` scope | Queries for the recordings, transcripts and "Notes by Gemini" in the organiser's Drive; with `makerecordingspublic`, a link-sharing permission on each recording | No recording, transcript or notes are synced |
-| Google Meet REST API | Same OAuth 2 service, `meetings.space.readonly` scope, only with `attendanceenabled` | Requests for the conference records and participants of the organiser's meetings | No attendance report |
+| Google Drive API | Same OAuth 2 service, `drive` scope | Queries for the recordings, transcripts and "Notes by Gemini" in the organiser's Drive; with `makerecordingspublic`, a link-sharing permission on each recording students can see, and its removal | No recording, transcript or notes are synced |
+| Google Meet REST API | Same OAuth 2 service, `meetings.space.readonly` scope, with `recordingsources` including the meeting record (default) or `attendanceenabled` | The meeting code and the time span of the sessions, to read the meeting records of the organiser: recordings, transcripts, notes and, with attendance on, participants | Recordings are found by file name only; no attendance report |
 | Google Gemini API | The API key in `geminiapikey`, only with `enableai` | The transcript, title and duration of a recording and the teaching context (`aicontext`); as a last resort the recording video | No AI summary, chapters or practice questions |
 
 Google's own terms and data handling apply to every request (see [AI features](#ai-features-google-gemini-optional)
@@ -291,13 +328,13 @@ deletes its rows in every table, its files and its recording preferences.
 
 | Table | What it keeps | Kept until |
 |---|---|---|
-| `googlemeet` | The activity: schedule, room URL, sync options, the organiser's Google e-mail (`creatoremail`) and Moodle user (`creatoruserid`) | The activity is deleted |
-| `googlemeet_events` | One row per session date | The schedule changes or the activity is deleted |
+| `googlemeet` | The activity: schedule and its timezone, room URL, sync options and the name the search uses, the organiser's Google e-mail (`creatoremail`) and Moodle user (`creatoruserid`) | The activity is deleted |
+| `googlemeet_events` | One row per session date, with its sync attempts and whether the missing-recording alert was sent | The schedule changes or the activity is deleted |
 | `googlemeet_holidays` | Exclusion periods of a recurring schedule | The teacher removes them or the activity is deleted |
 | `googlemeet_cancelled` | Cancelled session dates and their reason | The teacher restores the date or the activity is deleted |
-| `googlemeet_recordings` | Synced recordings: Drive ids and links, name, duration, visibility, trash state, transcript and Gemini notes | Purged from the trash after `trashretentiondays`, or the activity is deleted |
+| `googlemeet_recordings` | Synced recordings: Drive ids and links, name, duration, the session and the recorded times, how it was found, visibility, class or other video, trash state, when the plugin shared the file, transcript, Gemini notes and whether a teacher released them | Emptied when it is deleted for good or after `trashretentiondays` in the trash: only a bare row with the Drive id stays, so that the sync does not import the file again. The activity is deleted |
 | `googlemeet_ai_analysis` | Gemini output per recording (summary, key points, topics, chapters, the transcript sent) and the teacher who published it (`reviewedby`) | The recording is purged |
-| `googlemeet_notify_done` | Which reminder was sent to which user for which session | The session is rescheduled or deleted, a course reset, or a privacy deletion |
+| `googlemeet_notify_done` | Which reminder was sent to which user for which session | The session starts, is rescheduled or is deleted; a course reset, or a privacy deletion |
 | `googlemeet_recording_subs` | Users subscribed to "new recording" notifications | The user unsubscribes, a course reset, or a privacy deletion |
 | `googlemeet_recording_progress` | Per user and recording: seconds viewed, "Mark as viewed", last view time | The recording is purged, a course reset, or a privacy deletion |
 | `googlemeet_practice_attempts` | Per user: each practice answer and whether it was right | The recording is purged, a course reset, or a privacy deletion |
@@ -307,7 +344,7 @@ deletes its rows in every table, its files and its recording preferences.
 
 User preferences: `mod_googlemeet_lastjump_<recordingid>` (last jump point),
 `mod_googlemeet_kp_<recordingid>` (key-points checklist), `mod_googlemeet_recordings_view` (cards
-or list) and the time the user granted the Meet attendance scope.
+or list) and `mod_googlemeet_meetscope` (when the user linked Google with the Meet scope).
 
 ### Data requests
 
@@ -328,7 +365,7 @@ handles:
   sync log, which stores e-mail addresses masked. A context-wide deletion removes them with the
   activity.
 - **External locations**: Google Drive and Google Calendar (requests on behalf of the linked
-  teacher account), the Google Meet REST API (attendance) and the Google Gemini API (transcripts
+  teacher account), the Google Meet REST API (recordings and attendance) and the Google Gemini API (transcripts
   and, as a fallback, the video). OAuth tokens belong to the `core_oauth2` subsystem.
 
 A data export carries, per activity, the user's reminders, subscription, viewing progress,
@@ -349,15 +386,19 @@ Troubleshooting
   redirect URI or the enabled Calendar and Drive APIs.
 - **Nothing happens after a sync request, a save or an AI request**: cron does not run, or runs
   too rarely. The admin status page of the plugin shows the last sync runs and stuck analyses.
-- **A recording never appears**: recordings are matched by meeting name in the organiser's Drive.
-  A renamed recording needs a custom filter in the activity settings, and only the organiser's
-  linked account can sync.
+- **A recording never appears**: check that the organiser has no notice asking to link Google again,
+  because without the Meet scope recordings are found by file name only. Then a renamed recording
+  needs the "Recording name filter" of the activity settings. A recording started long before or after
+  the session needs wider session windows. A recording a teacher trashed or deleted does not come
+  back. `cli/probe_recording_sources.php` shows what each source returns.
+- **A recording is hidden from students**: it is one of the "Other videos of this meeting", or it was
+  found through a name that neither the organiser nor an administrator saved. Show it by hand.
 - **Students cannot play a recording**: `makerecordingspublic` is off, so only accounts with
-  explicit Drive access can play it.
-- **Students do not see the AI summary or chapters**: with `requireaireview` on, AI content stays
-  hidden until a teacher publishes it from the recording page.
+  explicit Drive access can play it, or the Google Workspace domain forbids sharing outside it.
+- **Students do not see the AI summary, the chapters or the Gemini notes**: with `requireaireview`
+  on, they stay hidden until a teacher publishes or releases them from the recording page.
 - **The attendance report is empty**: the organiser must unlink and link the Google account again
-  after attendance is enabled (the Meet scope is added only then), the account type must expose
+  if it was linked before the Meet scope was requested, the account type must expose
   conference records (consumer Gmail accounts may not), and Google keeps them for about 30 days.
   Matching participants to Moodle users by name is heuristic; teachers can link them by hand.
 - **Viewing progress looks approximate**: the embedded Drive player does not expose the playback
