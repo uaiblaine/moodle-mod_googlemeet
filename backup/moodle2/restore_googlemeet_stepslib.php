@@ -318,12 +318,6 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             unset($data->notesdocid);
             unset($data->notesreviewed);
         }
-        if ($texterased) {
-            $data->transcripttext = null;
-            $data->notestext = null;
-            $data->transcriptfileid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
-            $data->notesdocid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
-        }
 
         // What this site did to the file on Drive is never the backup's to say, nor that the sync trashed it, which
         // the sync undoes. Nor that Google Meet led to it, or to a document not read yet: the next sync asks Meet.
@@ -333,6 +327,13 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             if (empty($data->$text)) {
                 unset($data->$document);
             }
+        }
+        // Last, since the rule above drops the id of a document without a text, which is what the mark is.
+        if ($texterased) {
+            $data->transcripttext = null;
+            $data->notestext = null;
+            $data->transcriptfileid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
+            $data->notesdocid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
         }
 
         $newitemid = $DB->insert_record('googlemeet_recordings', $data);
