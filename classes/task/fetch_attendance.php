@@ -135,7 +135,8 @@ class fetch_attendance extends \core\task\scheduled_task {
                     $status = service::process($googlemeet, $row, $source, $now);
                 } catch (\moodle_exception $e) {
                     // The activity's lock stayed taken: nothing was stored, the session is still due.
-                    mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: {$e->getMessage()}");
+                    mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: " .
+                        \mod_googlemeet\local\log_text::one_line($e->getMessage()));
                     continue;
                 }
                 mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: {$status}.");
@@ -162,7 +163,8 @@ class fetch_attendance extends \core\task\scheduled_task {
         try {
             service::conclude($googlemeet, $row, $status, $message, $now);
         } catch (\moodle_exception $e) {
-            mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: {$e->getMessage()}");
+            mtrace("mod_googlemeet attendance: activity #{$googlemeet->id} session #{$row->eventid}: " .
+                \mod_googlemeet\local\log_text::one_line($e->getMessage()));
         }
     }
 
