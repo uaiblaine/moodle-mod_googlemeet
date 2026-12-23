@@ -48,7 +48,7 @@ final class attendance_page_test extends \advanced_testcase {
      */
     private function rows(): array {
         $base = ['email' => '', 'timejoined' => 1760000000, 'timeleft' => 1760001830, 'durationseconds' => 1830,
-            'sessions' => 1];
+            'sessions' => 1, 'participanttype' => 'signedin'];
         return [
             ['name' => 'Ana Alpha', 'kind' => report::ROW_PRESENT, 'matchedby' => 'email', 'attendanceid' => 41,
                 'meetname' => 'Ana & <co>', 'userid' => 5] + $base,
@@ -123,7 +123,7 @@ final class attendance_page_test extends \advanced_testcase {
             $byclass[$form[2]] = $form;
         }
         $unlink = $byclass['d-inline googlemeet-attendance-unlink'];
-        $link = $byclass['d-flex flex-wrap gap-1 mt-1 googlemeet-attendance-link'];
+        $link = $byclass['d-flex flex-wrap gap-1 googlemeet-attendance-link'];
         foreach ([$unlink, $link] as $form) {
             $this->assertStringEndsWith('/mod/googlemeet/attendance.php?id=77', $form[1]);
             foreach (['id' => 77, 'session' => 9, 'action' => 'link', 'sesskey' => sesskey()] as $name => $value) {
@@ -138,8 +138,93 @@ final class attendance_page_test extends \advanced_testcase {
         $this->assertStringContainsString('<option value="0" selected>', $link[3]);
         // The candidate's name is escaped once.
         $this->assertStringContainsString('>Bruno Beta &amp; Co</option>', $link[3]);
-        // No whitespace between the name and the inline unlink form: it would show as a space.
-        $this->assertStringContainsString('Ana Alpha<form', $html);
+        // Undoing a match is an action, and looks like one.
+        $this->assertMatchesRegularExpression('~<button type="submit" class="btn btn-outline-secondary btn-sm"~', $unlink[3]);
+    }
+
+    /**
+     * The page of a session leads with it and its students have a title; the list to choose another session comes after.
+     */
+    public function test_the_session_leads(): void {
+        global $PAGE;
+        $html = $PAGE->get_renderer('core')->render($this->page(true, $this->rows()));
+        $order = [
+            '<h3>' . $this->page(true, $this->rows())->export_for_template($PAGE->get_renderer('core'))['session']['heading'],
+            'class="googlemeet-attendance-actions"',
+            '>' . get_string('attendance_students', 'googlemeet') . '</h4>',
+            'googlemeet-attendance-table',
+            'id="googlemeet-attendance-list"',
+            'googlemeet-attendance-sessions',
+        ];
+        $positions = array_map(static fn($text) => strpos($html, $text), $order);
+        $this->assertNotContains(false, $positions);
+        $sorted = $positions;
+        sort($sorted);
+        $this->assertSame($sorted, $positions);
+        $this->assertStringContainsString('href="#googlemeet-attendance-list"', $html);
+    }
+
+    /**
+     * The pairing view starts with the pairing: no fetch status, export or table before it.
+     */
+    public function test_the_pairing_leads(): void {
+        global $PAGE;
+        $page = new attendance_page(
+            $this->cm,
+            [$this->session->id => $this->session],
+            $this->session,
+            null,
+            $this->rows(),
+            true,
+            [],
+            [],
+            '',
+            '',
+            [],
+            [],
+            true
+        );
+        $html = $PAGE->get_renderer('core')->render($page);
+        $this->assertMatchesRegularExpression(
+            '~<h3>[^<]+</h3>\s*<h4[^>]*>' . get_string('attendance_pair', 'googlemeet') . '</h4>~',
+            $html
+        );
+        $this->assertStringNotContainsString('googlemeet-attendance-actions', $html);
+        $this->assertGreaterThan(strpos($html, 'googlemeet-attendance-pair"'), strpos($html, 'googlemeet-attendance-sessions'));
+    }
+
+    /**
+     * An unmatched participant is named once, in the column of the name in Meet, whoever looks.
+     */
+    public function test_an_unmatched_name_is_shown_once(): void {
+        global $PAGE;
+        $rows = $this->rows();
+        $rows[1]['name'] = $rows[1]['meetname'] = 'Lone visitor';
+        foreach ([true, false] as $canmanage) {
+            $html = $PAGE->get_renderer('core')->render($this->page($canmanage, $rows));
+            $visible = preg_replace('~<label class="visually-hidden".*?</label>~s', '', $html);
+            $this->assertSame(1, substr_count($visible, 'Lone visitor'));
+            $this->assertMatchesRegularExpression('~<td class="cell c2"[^>]*>Lone visitor</td>~', $visible);
+            // Control: a matched student keeps both names.
+            $this->assertStringContainsString('>Ana Alpha</span>', $visible);
+        }
+    }
+
+    /**
+     * Each cell of a table of people carries the name of its column, which a phone shows in place of the header row.
+     */
+    public function test_cells_name_their_column(): void {
+        global $PAGE;
+        $html = $PAGE->get_renderer('core')->render($this->page(true, $this->rows()));
+        $table = [];
+        $this->assertSame(1, preg_match('~<table class="[^"]*googlemeet-attendance-table">.*?</table>~s', $html, $table));
+        preg_match_all('~<th class="header c\d[^>]*>([^<]*)</th>~', $table[0], $headers);
+        preg_match_all('~<td class="cell c(\d)[^"]*"([^>]*)>~', $table[0], $cells, PREG_SET_ORDER);
+        $this->assertCount(18, $cells);
+        foreach ($cells as [, $column, $attributes]) {
+            $label = $column === '0' ? '' : ' data-label="' . $headers[1][(int)$column] . '"';
+            $this->assertSame($label, rtrim($attributes));
+        }
     }
 
     /**
@@ -167,7 +252,10 @@ final class attendance_page_test extends \advanced_testcase {
     public function test_participant_text_escaped_once(): void {
         global $PAGE;
         $html = $PAGE->get_renderer('core')->render($this->page(true, $this->rows()));
-        $this->assertStringContainsString('<td class="cell c2">Ana &amp; &lt;co&gt;</td>', $html);
+        $this->assertStringContainsString(
+            'data-label="' . get_string('attendance_col_meetname', 'googlemeet') . '">Ana &amp; &lt;co&gt;</td>',
+            $html
+        );
         $title = s(get_string('attendance_unlink_title', 'googlemeet', 'Ana & <co>'));
         $this->assertStringContainsString('title="' . $title . '"', $html);
         $this->assertStringNotContainsString('&amp;amp;', $html);
@@ -180,8 +268,9 @@ final class attendance_page_test extends \advanced_testcase {
             '<small class="text-muted"> (' . get_string('attendance_matchedby_email', 'googlemeet') . ')</small>',
             $html
         );
-        $this->assertStringContainsString('<td class="cell c5 lastcol"></td>', $html);
-        $this->assertStringContainsString('<td class="cell c5 lastcol">31</td>', $html);
+        $minutes = '<td class="cell c5 lastcol" data-label="' . get_string('attendance_col_minutes', 'googlemeet') . '">';
+        $this->assertStringContainsString($minutes . '</td>', $html);
+        $this->assertStringContainsString($minutes . '31</td>', $html);
     }
 
     /**
@@ -203,7 +292,8 @@ final class attendance_page_test extends \advanced_testcase {
         $this->assertStringContainsString('googlemeet-attendance-sessions', $html);
         $this->assertStringNotContainsString('googlemeet-attendance-table', $html);
         $this->assertStringContainsString(
-            '<p>' . get_string('attendance_status_error', 'googlemeet') . ' · Quota &lt;exceeded&gt;</p>',
+            'googlemeet-status--danger">' . get_string('attendance_status_error', 'googlemeet')
+                . '</span> Quota &lt;exceeded&gt;',
             $html
         );
         // The selected session is shown in bold, the others as links.

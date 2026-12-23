@@ -589,6 +589,7 @@ final class attendance_test extends \advanced_testcase {
      * the relink notice even while attendance is off; the grant made afterwards clears it.
      */
     public function test_relink_notice_for_the_recording_source(): void {
+        global $DB;
         set_config('attendanceenabled', 0, 'googlemeet');
         set_config('recordingsources', 'drivesearch', 'googlemeet');
         $context = \context_module::instance($this->cm->id);
@@ -598,8 +599,16 @@ final class attendance_test extends \advanced_testcase {
         $this->assertTrue(scope::needs_relink($this->googlemeet, $context, $this->teacher));
         $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->students['ana']));
 
-        // The notice speaks of the recordings, not of attendance, while attendance is off.
+        // Somebody who never linked an account has nothing to unlink: the panels of the page ask for a login.
         $this->setUser($this->teacher);
+        $this->assertSame('', scope::relink_notice($this->googlemeet, $context));
+        $DB->insert_record('oauth2_refresh_token', (object)['userid' => $this->teacher->id, 'issuerid' => 5,
+            'token' => 'x', 'scopehash' => 'old', 'timecreated' => time(), 'timemodified' => time()]);
+        set_config('issuerid', 6, 'googlemeet');
+        $this->assertSame('', scope::relink_notice($this->googlemeet, $context), 'An account of another issuer.');
+        set_config('issuerid', 5, 'googlemeet');
+
+        // The notice speaks of the recordings, not of attendance, while attendance is off.
         $notice = scope::relink_notice($this->googlemeet, $context);
         $this->assertStringContainsString('Google Meet meeting records', $notice);
         $this->assertStringNotContainsString('real attendance', $notice);

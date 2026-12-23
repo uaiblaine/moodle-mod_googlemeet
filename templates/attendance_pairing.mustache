@@ -68,7 +68,7 @@
                 <legend class="h6">{{#str}} attendance_pair_unmatched, mod_googlemeet {{/str}}</legend>
                 {{#hasunmatched}}
                 <div class="table-responsive">
-                    <table class="generaltable googlemeet-attendance-pair-participants">
+                    <table class="generaltable googlemeet-people googlemeet-attendance-pair-participants">
                         <thead>
                             <tr>
                                 <th class="header c0" scope="col">{{#str}} attendance_col_meetname, mod_googlemeet {{/str}}</th>
@@ -87,10 +87,10 @@
                                         <label class="form-check-label" for="{{radioid}}">{{meetname}}</label>
                                     </div>
                                 </td>
-                                <td class="cell c1">{{typelabel}}</td>
-                                <td class="cell c2">{{joined}}</td>
-                                <td class="cell c3">{{left}}</td>
-                                <td class="cell c4 lastcol">{{minutes}}</td>
+                                <td class="cell c1" data-label="{{#str}} attendance_col_participanttype, mod_googlemeet {{/str}}">{{typelabel}}</td>
+                                <td class="cell c2" data-label="{{#str}} attendance_col_joined, mod_googlemeet {{/str}}">{{joined}}</td>
+                                <td class="cell c3" data-label="{{#str}} attendance_col_left, mod_googlemeet {{/str}}">{{left}}</td>
+                                <td class="cell c4 lastcol" data-label="{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}">{{minutes}}</td>
                             </tr>
                             {{/unmatched}}
                         </tbody>
@@ -108,10 +108,10 @@
     {{/cansubmit}}
 </form>
 {{#haspaired}}
-<h5 class="h6 mt-4">{{#str}} attendance_paired, mod_googlemeet {{/str}}</h5>
+<h5 class="h6 googlemeet-attendance-heading">{{#str}} attendance_paired, mod_googlemeet {{/str}}</h5>
 <ul class="list-unstyled googlemeet-attendance-paired">
     {{#paired}}
-    <li class="mb-1">{{name}} · {{meetname}} ({{typelabel}})<form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unpair"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="pair" value="1"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-link btn-sm p-0 ms-2" title="{{unpairtitle}}">{{#str}} attendance_unpair, mod_googlemeet {{/str}}</button></form></li>
+    <li class="mb-2">{{name}} · {{meetname}} ({{typelabel}}) <form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unpair"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="pair" value="1"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-outline-secondary btn-sm" title="{{unpairtitle}}">{{#str}} attendance_unpair, mod_googlemeet {{/str}}</button></form></li>
     {{/paired}}
 </ul>
 {{/haspaired}}

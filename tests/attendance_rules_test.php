@@ -623,6 +623,10 @@ final class attendance_rules_test extends \advanced_testcase {
         $this->assertSame([], $this->seconds($sid));
         $this->setUser($this->teacher);
         $context = \context_module::instance(get_coursemodule_from_instance('googlemeet', $this->googlemeet->id)->id);
+        // The other account is linked, so there is something to unlink.
+        set_config('issuerid', 5, 'googlemeet');
+        $DB->insert_record('oauth2_refresh_token', (object)['userid' => $this->teacher->id, 'issuerid' => 5,
+            'token' => 'x', 'scopehash' => 'x', 'timecreated' => time(), 'timemodified' => time()]);
         $this->assertStringContainsString('organiser@example.com', scope::relink_notice($this->googlemeet, $context));
 
         // Google not saying whose account it is proves nothing about the account: an error to retry.

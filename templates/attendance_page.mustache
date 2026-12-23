@@ -57,19 +57,19 @@
         "hassession": true,
         "session": {
             "heading": "Session of 9 October 2025, 4:53 PM", "statuslabel": "Error reading attendance",
-            "haserror": true, "errormessage": "Quota exceeded", "hasrefetch": true,
+            "statusclass": "googlemeet-status--danger", "haserror": true, "errormessage": "Quota exceeded", "hasrefetch": true,
             "refetchhtml": "<button type=\"submit\" class=\"btn btn-secondary\">Read attendance again</button>",
             "hasrows": true, "downloadselector": "", "formaction": "#", "cmid": 3, "sessionid": 7,
             "sesskey": "abc123",
             "options": [{"value": 0, "label": "Choose a student", "selected": true},
                         {"value": 12, "label": "Ana Pérez", "selected": false}],
             "rows": [
-                {"name": "Bruno Silva", "canlink": false, "canunlink": true, "attendanceid": 41,
+                {"name": "Bruno Silva", "unmatched": false, "canlink": false, "canunlink": true, "attendanceid": 41,
                  "selectid": "googlemeet-attendance-link-41", "linklabel": "",
                  "unlinktitle": "Undo the match of \"Bruno\" with this student", "kindlabel": "Attended",
                  "hasmatchedby": true, "matchedby": "by e-mail", "meetname": "Bruno", "joined": "4:53 PM",
                  "left": "5:23 PM", "minutes": "31", "last": false},
-                {"name": "Visitor", "canlink": true, "canunlink": false, "attendanceid": 42,
+                {"name": "Visitor", "unmatched": true, "canlink": true, "canunlink": false, "attendanceid": 42,
                  "selectid": "googlemeet-attendance-link-42", "linklabel": "Student for participant Visitor",
                  "unlinktitle": "", "kindlabel": "Not matched", "hasmatchedby": false, "matchedby": "",
                  "meetname": "Visitor", "joined": "4:55 PM", "left": "5:20 PM", "minutes": "25", "last": true}
@@ -78,6 +78,7 @@
         }
     }
 }}
+<div id="googlemeet-attendance">
 <p class="text-muted">{{#str}} attendance_intro, mod_googlemeet {{/str}}</p>
 {{#notices}}
 {{{html}}}
@@ -89,7 +90,11 @@
 {{{nosessionshtml}}}
 {{/hassessions}}
 {{#hassessions}}
-<h3>{{#str}} attendance_sessions, mod_googlemeet {{/str}}</h3>
+{{! The page of one session leads with it; the list to choose another from comes after. }}
+{{#session}}
+{{> mod_googlemeet/attendance_session }}
+{{/session}}
+<h3 id="googlemeet-attendance-list" class="googlemeet-attendance-heading">{{#str}} attendance_sessions, mod_googlemeet {{/str}}</h3>
 <div class="table-responsive">
     <table class="generaltable googlemeet-attendance-sessions">
         <thead>
@@ -113,10 +118,10 @@
     </table>
 </div>
 {{#hasstaffsummary}}
-<h3>{{#str}} attendance_staff_summary, mod_googlemeet {{/str}}</h3>
+<h3 class="googlemeet-attendance-heading">{{#str}} attendance_staff_summary, mod_googlemeet {{/str}}</h3>
 <p class="text-muted">{{#str}} attendance_staff_summary_intro, mod_googlemeet {{/str}}</p>
 <div class="table-responsive">
-    <table class="generaltable googlemeet-attendance-staffsummary">
+    <table class="generaltable googlemeet-people googlemeet-attendance-staffsummary">
         <thead>
             <tr>
                 <th class="header c0" scope="col">{{#str}} attendance_col_name, mod_googlemeet {{/str}}</th>
@@ -129,18 +134,16 @@
         <tbody>
             {{#staffsummary}}
             <tr{{#last}} class="lastrow"{{/last}}>
-                <td class="cell c0">{{name}}{{#organiser}} <span class="badge bg-secondary text-dark">{{#str}} attendance_organiser, mod_googlemeet {{/str}}</span>{{/organiser}}</td>
-                <td class="cell c1">{{roles}}</td>
-                <td class="cell c2">{{attended}}</td>
-                <td class="cell c3">{{minutes}}</td>
-                <td class="cell c4 lastcol">{{avglate}}</td>
+                <td class="cell c0">{{name}}{{#organiser}} <span class="googlemeet-status">{{#str}} attendance_organiser, mod_googlemeet {{/str}}</span>{{/organiser}}</td>
+                <td class="cell c1" data-label="{{#str}} attendance_col_role, mod_googlemeet {{/str}}">{{roles}}</td>
+                <td class="cell c2" data-label="{{#str}} attendance_col_attended, mod_googlemeet {{/str}}">{{attended}}</td>
+                <td class="cell c3" data-label="{{#str}} attendance_col_totalminutes, mod_googlemeet {{/str}}">{{minutes}}</td>
+                <td class="cell c4 lastcol" data-label="{{#str}} attendance_col_avglate, mod_googlemeet {{/str}}">{{avglate}}</td>
             </tr>
             {{/staffsummary}}
         </tbody>
     </table>
 </div>
 {{/hasstaffsummary}}
-{{#session}}
-{{> mod_googlemeet/attendance_session }}
-{{/session}}
 {{/hassessions}}
+</div>
