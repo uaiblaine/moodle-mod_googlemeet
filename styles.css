@@ -249,6 +249,14 @@
 .googlemeet-seg-cell .icon {
     margin: 0;
 }
+/* On a dark page core underlines every link of the main region that is not a button, with a selector made of
+   an id and a dozen classes. These are controls with a ground or an edge of their own; the id is doubled to
+   outrank it. */
+#region-main#region-main .googlemeet-seg-cell,
+#region-main#region-main .googlemeet-hub-topic,
+#region-main#region-main .googlemeet-card-media {
+    text-decoration: none;
+}
 
 /* A wait: core's ring, the words that say for what, and the time gone by. */
 .googlemeet-wait {
