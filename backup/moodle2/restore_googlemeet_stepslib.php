@@ -64,6 +64,11 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             '/activity/googlemeet/recordings/recording'
         );
 
+        $paths[] = new restore_path_element(
+            'googlemeet_recordingdeletion',
+            '/activity/googlemeet/recordingdeletions/recordingdeletion'
+        );
+
         // AI analysis (summary, key points, topics, chapters) is course content, restored with or
         // without user info; process_googlemeet_aianalysis() decides what a copy without user info keeps.
         $paths[] = new restore_path_element(
@@ -168,8 +173,10 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                 $data->autosynchours = 0;
             }
         }
-        // The copy searches with the name in the backup only when its organiser stands for it, by the same rule.
-        $data->searchname = trim((string)($data->creatoremail ?? '')) !== '' ? $data->name : null;
+        // The name the organiser stands for comes with the organiser, by the same rule. A backup that does not say
+        // which one it is (older than the field) gives none: what only the activity's name finds enters hidden
+        // until the organiser saves the copy.
+        $data->searchname = trim((string)($data->creatoremail ?? '')) !== '' ? ($data->searchname ?? null) : null;
         // A copy without user data (new course edition, duplicate) shares the Meet room of the
         // original; reading attendance must be switched on again deliberately by its teacher.
         if (!$this->userinfo) {
@@ -311,11 +318,33 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             unset($data->notesreviewed);
         }
 
-        // What this site did to the file on Drive is never the backup's to say.
-        unset($data->timeshared);
+        // What this site did to the file on Drive is never the backup's to say, nor that the sync trashed it, which
+        // the sync undoes. Nor that Google Meet led to it, or to a document not read yet: the next sync asks Meet.
+        unset($data->timeshared, $data->deleted, $data->timedeleted, $data->trashreason);
+        $data->source = \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH;
+        foreach (['transcripttext' => 'transcriptfileid', 'notestext' => 'notesdocid'] as $text => $document) {
+            if (empty($data->$text)) {
+                unset($data->$document);
+            }
+        }
 
         $newitemid = $DB->insert_record('googlemeet_recordings', $data);
         $this->set_mapping('googlemeet_recording', $oldid, $newitemid);
+    }
+
+    /**
+     * Keep out of the copy a file somebody deleted in the original.
+     *
+     * @param array $data The data in object form
+     * @return void
+     */
+    protected function process_googlemeet_recordingdeletion($data) {
+        $data = (object)$data;
+        \mod_googlemeet\local\recording_cleanup::add_deletion(
+            (int)$this->get_new_parentid('googlemeet'),
+            (string)($data->recordingid ?? ''),
+            (int)($data->timedeleted ?? 0)
+        );
     }
 
     /**
@@ -570,9 +599,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                 );
             }
         }
-        // The files may have been unshared when the original was deleted. The rows come from the backup, so
-        // they do not vouch for a file by themselves.
-        \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'), true);
+        // The files may have been unshared when the original was deleted.
+        \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'));
         $this->add_related_files('mod_googlemeet', 'intro', null);
         $this->add_related_files('mod_googlemeet', 'attachment', null);
         $this->add_related_files('mod_googlemeet', 'recordingmaterial', 'googlemeet_recording');

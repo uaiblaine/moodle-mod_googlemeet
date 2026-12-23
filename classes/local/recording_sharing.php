@@ -49,6 +49,9 @@ final class recording_sharing {
     /** @var int Files handled by one task. */
     private const FILES_PER_TASK = 50;
 
+    /** @var int Times one run settles a file whose recordings change while Drive is being called. */
+    private const SETTLE_TRIES = 3;
+
     /** @var callable|null Test seam: fn(): client, called as the impersonated organiser. */
     private static $clientfactory = null;
 
@@ -182,14 +185,13 @@ final class recording_sharing {
      * Queue the change every recording of an activity needs.
      *
      * @param int $googlemeetid Activity id.
-     * @param bool $namesonly Trust only the file names: the rows came from a backup, which anybody can write.
      * @return void
      */
-    public static function queue_for_activity(int $googlemeetid, bool $namesonly = false): void {
+    public static function queue_for_activity(int $googlemeetid): void {
         global $DB;
         $googlemeet = $DB->get_record('googlemeet', ['id' => $googlemeetid], '*', MUST_EXIST);
         $files = self::due($DB->get_fieldset_select('googlemeet_recordings', 'recordingid', 'googlemeetid = ?', [$googlemeetid]));
-        self::queue($googlemeet, $files, $namesonly);
+        self::queue($googlemeet, $files);
     }
 
     /**
@@ -221,10 +223,9 @@ final class recording_sharing {
      *
      * @param stdClass $googlemeet Activity record.
      * @param array $files Drive id => when this plugin shared it, 0 when the rows say.
-     * @param bool $namesonly See {@see self::queue_for_activity()}.
      * @return void
      */
-    public static function queue(stdClass $googlemeet, array $files, bool $namesonly = false): void {
+    public static function queue(stdClass $googlemeet, array $files): void {
         foreach (array_chunk($files, self::FILES_PER_TASK, true) as $chunk) {
             $task = new update_recording_sharing();
             $task->set_component('mod_googlemeet');
@@ -234,7 +235,6 @@ final class recording_sharing {
                 'creatoruserid' => (int)$googlemeet->creatoruserid,
                 'creatoremail' => (string)$googlemeet->creatoremail,
                 'files' => $chunk,
-                'namesonly' => $namesonly,
             ]);
             \core\task\manager::queue_adhoc_task($task);
         }
@@ -271,7 +271,7 @@ final class recording_sharing {
             if (!$files) {
                 break;
             }
-            $result = self::run_as_organiser($googlemeet, $files, !empty($data->namesonly));
+            $result = self::run_as_organiser($googlemeet, $files);
             $files = $result['left'];
             $retry = $retry || $result['retry'];
         }
@@ -289,10 +289,9 @@ final class recording_sharing {
      *
      * @param stdClass $googlemeet Activity record, or its organiser when it is deleted.
      * @param array $files Drive id => when shared.
-     * @param bool $namesonly See {@see self::queue_for_activity()}.
      * @return array 'left' and 'retry' ({@see client::share_recordings()}).
      */
-    private static function run_as_organiser(stdClass $googlemeet, array $files, bool $namesonly): array {
+    private static function run_as_organiser(stdClass $googlemeet, array $files): array {
         $organiser = creator::resolve($googlemeet);
         if (!$organiser) {
             return ['left' => $files, 'retry' => false];
@@ -305,7 +304,7 @@ final class recording_sharing {
                 $state = self::state(array_keys($files));
                 return ['left' => $files, 'retry' => in_array(false, array_column($state, 'wanted'), true)];
             }
-            return $client->share_recordings($googlemeet, $files, [], $namesonly);
+            return $client->share_recordings($googlemeet, $files);
         } catch (\Throwable $e) {
             mtrace('mod_googlemeet sharing: ' . log_text::one_line($e->getMessage()));
             return ['left' => $files, 'retry' => helper::is_infrastructure_error($e)];
@@ -324,7 +323,6 @@ final class recording_sharing {
      * @param array $files Drive id => when this plugin shared it, 0 when the rows say.
      * @param array $known Drive id => file read in this request (id, name, permissionIds).
      * @param bool $maygive False when the user may only take permissions back.
-     * @param bool $namesonly See {@see self::queue_for_activity()}.
      * @return array 'left': files this account does not settle, 'retry': whether trying again may.
      */
     public static function apply(
@@ -332,8 +330,7 @@ final class recording_sharing {
         stdClass $googlemeet,
         array $files,
         array $known,
-        bool $maygive,
-        bool $namesonly
+        bool $maygive
     ): array {
         $left = [];
         $retry = false;
@@ -347,8 +344,24 @@ final class recording_sharing {
                 continue;
             }
             try {
-                if (!self::settle($service, $googlemeet, $driveid, (int)$given, $known[$driveid] ?? null, $maygive, $namesonly)) {
+                $file = $known[$driveid] ?? null;
+                $since = (int)$given;
+                $settled = false;
+                $state = self::state([$driveid])[$driveid];
+                for ($try = 1; $try <= self::SETTLE_TRIES && !$settled; $try++) {
+                    $before = $state;
+                    $mine = self::settle($service, $googlemeet, $driveid, $since, $file, $maygive, $before);
+                    // Who hid or showed a recording during the call read timeshared before the call was recorded,
+                    // and may have queued nothing: what the rows say now is compared with what was just done.
+                    $state = self::state([$driveid])[$driveid];
+                    $settled = $state['wanted'] === $before['wanted'];
+                    // Both described the file before this call.
+                    $file = null;
+                    $since = 0;
+                }
+                if (!$mine || !$settled) {
                     $left[$driveid] = $given;
+                    $retry = $retry || !$settled;
                 }
             } catch (\Throwable $e) {
                 // One refused file (a domain that forbids public links) must not stop the others.
@@ -373,7 +386,7 @@ final class recording_sharing {
      * @param int $given When this plugin shared it according to rows that are gone, 0 for none.
      * @param stdClass|null $file The file as Drive showed it in this request, null to ask.
      * @param bool $maygive False when the user may only take permissions back.
-     * @param bool $namesonly See {@see self::queue_for_activity()}.
+     * @param array $state What the rows say about the file ({@see self::state()}), read under the lock.
      * @return bool False when this account is not the one to settle it.
      */
     private static function settle(
@@ -383,11 +396,10 @@ final class recording_sharing {
         int $given,
         ?stdClass $file,
         bool $maygive,
-        bool $namesonly
+        array $state
     ): bool {
         global $DB;
 
-        $state = self::state([$driveid])[$driveid];
         $given = max($given, $state['given']);
         if (!$state['wanted']) {
             if (!$given) {
@@ -429,7 +441,7 @@ final class recording_sharing {
             return true;
         }
         $vouched = $state['before'] || client::vouches_for_name($googlemeet, (string)($file->name ?? ''))
-            || (!$namesonly && in_array(recording_locator::SOURCE_MEETAPI, array_column($rows, 'source'), true));
+            || in_array(recording_locator::SOURCE_MEETAPI, array_column($rows, 'source'), true);
         if (!$vouched) {
             // Found by a name the organiser never saved: showing it to students does not publish it.
             return false;

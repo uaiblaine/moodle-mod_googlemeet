@@ -461,10 +461,9 @@ class client {
      * @param stdClass $googlemeet Activity whose organiser the current user acts as (it may be deleted).
      * @param array $files Drive id => when this plugin shared the file, 0 when only the rows say.
      * @param array $known Drive id => file read in this request (id, name, permissionIds).
-     * @param bool $namesonly Trust only the file names, not the source stored in the rows.
      * @return array 'left' (files this account does not settle, same shape as $files) and 'retry' (bool).
      */
-    public function share_recordings(stdClass $googlemeet, array $files, array $known = [], bool $namesonly = false): array {
+    public function share_recordings(stdClass $googlemeet, array $files, array $known = []): array {
         $maygive = true;
         try {
             $this->require_organiser($googlemeet);
@@ -475,7 +474,7 @@ class client {
             // The right account, whose user lost their place in the course: it only takes back.
             $maygive = false;
         }
-        return recording_sharing::apply($this->get_sync_service(), $googlemeet, $files, $known, $maygive, $namesonly);
+        return recording_sharing::apply($this->get_sync_service(), $googlemeet, $files, $known, $maygive);
     }
 
     /**
@@ -954,21 +953,7 @@ class client {
         }
 
         if ($files) {
-            [$insql, $params] = $DB->get_in_or_equal(array_keys($files), SQL_PARAMS_NAMED);
-            $owners = [];
-            $rows = $DB->get_recordset_select(
-                'googlemeet_recordings',
-                "recordingid $insql",
-                $params,
-                '',
-                'id, recordingid, googlemeetid, trashreason'
-            );
-            foreach ($rows as $row) {
-                if (self::row_claims_file($row, $googlemeetid)) {
-                    $owners[$row->recordingid][(int)$row->googlemeetid] = true;
-                }
-            }
-            $rows->close();
+            $owners = self::file_owners(array_keys($files), $googlemeetid);
             foreach ($owners as $driveid => $activities) {
                 if (empty($activities[$googlemeetid])) {
                     unset($files[$driveid]);
@@ -979,17 +964,35 @@ class client {
     }
 
     /**
-     * Whether a stored row makes its file belong to the row's activity.
+     * The activities that have each file, so that no other imports it ({@see recording_cleanup::keeps_file_from()}).
      *
-     * The emptied row of a recording deleted for good only answers for its own activity, where it keeps the
-     * file out; another activity may import the file as if that row were not there.
-     *
-     * @param stdClass $row googlemeetid and trashreason of a googlemeet_recordings row.
-     * @param int $googlemeetid The activity asking.
-     * @return bool
+     * @param string[] $driveids Drive ids.
+     * @param int $googlemeetid The activity asking; its own rows always count.
+     * @return array Drive id => activity id => true.
      */
-    private static function row_claims_file(stdClass $row, int $googlemeetid): bool {
-        return (int)$row->googlemeetid === $googlemeetid || $row->trashreason !== recording_cleanup::TRASH_PURGED;
+    private static function file_owners(array $driveids, int $googlemeetid): array {
+        global $DB;
+
+        if (!$driveids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_map('strval', $driveids), SQL_PARAMS_NAMED);
+        $course = (int)$DB->get_field('googlemeet', 'course', ['id' => $googlemeetid]);
+        $owners = [];
+        $rows = $DB->get_recordset_sql(
+            "SELECT r.id, r.recordingid, r.googlemeetid, r.deleted, r.trashreason, g.course
+               FROM {googlemeet_recordings} r
+          LEFT JOIN {googlemeet} g ON g.id = r.googlemeetid
+              WHERE r.recordingid $insql",
+            $params
+        );
+        foreach ($rows as $row) {
+            if ((int)$row->googlemeetid === $googlemeetid || recording_cleanup::keeps_file_from($row, $course)) {
+                $owners[$row->recordingid][(int)$row->googlemeetid] = true;
+            }
+        }
+        $rows->close();
+        return $owners;
     }
 
     /**
@@ -1173,23 +1176,7 @@ class client {
         // Map Drive recording id => [googlemeetid => true]. A Drive file can belong to several
         // activities (a duplicated or restored activity keeps its source's recordings); the copy's
         // own rows must not be skipped here, or the sync would trash them.
-        $existingrecordings = [];
-        if (!empty($recordingids)) {
-            [$insql, $params] = $DB->get_in_or_equal($recordingids, SQL_PARAMS_NAMED);
-            $records = $DB->get_recordset_select(
-                'googlemeet_recordings',
-                "recordingid $insql",
-                $params,
-                '',
-                'id, recordingid, googlemeetid, trashreason'
-            );
-            foreach ($records as $rec) {
-                if (self::row_claims_file($rec, (int)$googlemeetid)) {
-                    $existingrecordings[$rec->recordingid][(int)$rec->googlemeetid] = true;
-                }
-            }
-            $records->close();
-        }
+        $existingrecordings = self::file_owners(array_values($recordingids), (int)$googlemeetid);
 
         $filtered = [];
         $vouchednames = $vouchednames ?? [$activityname];

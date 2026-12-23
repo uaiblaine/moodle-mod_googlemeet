@@ -213,11 +213,14 @@ final class recording_tombstone_test extends \advanced_testcase {
     }
 
     /**
-     * A file stays another activity's while its recording is stored there, in the trash too; once deleted for good
-     * there, the other activity may have it.
+     * What a person trashed or deleted for good in one activity stays out of the others of the course, whose students
+     * are the same; another course may have the file. An active recording, or one the sync trashed, keeps it from both.
      */
-    public function test_a_purged_row_does_not_claim_the_file_for_its_activity(): void {
-        $other = $this->getDataGenerator()->create_module('googlemeet', ['course' => $this->cm->course, 'name' => 'Room']);
+    public function test_a_deletion_holds_for_the_course(): void {
+        global $DB;
+        $gen = $this->getDataGenerator();
+        $other = $gen->create_module('googlemeet', ['course' => $this->cm->course, 'name' => 'Room']);
+        $away = $gen->create_module('googlemeet', ['course' => $gen->create_course()->id, 'name' => 'Room']);
         $client = (new \ReflectionClass(backup_restore_testable_client::class))->newInstanceWithoutConstructor();
         $found = static fn(int $id): int => count($client->filter_for_test(
             [(object)['id' => 'file', 'name' => 'Room - Recording']],
@@ -225,12 +228,20 @@ final class recording_tombstone_test extends \advanced_testcase {
             'Room',
             $id
         ));
+        $all = fn(): array => array_map($found, [(int)$this->googlemeet->id, (int)$other->id, (int)$away->id]);
         $id = $this->recording('file');
-        $this->assertSame([1, 0], [$found((int)$this->googlemeet->id), $found((int)$other->id)]);
+        $this->assertSame([1, 0, 0], $all());
+        $DB->update_record('googlemeet_recordings', (object)['id' => $id, 'deleted' => 1, 'trashreason' => 'sync']);
+        $this->assertSame([1, 0, 0], $all());
+        $DB->update_record('googlemeet_recordings', (object)['id' => $id, 'deleted' => 0, 'trashreason' => '']);
         $this->ws('trash_recording', $id);
-        $this->assertSame([1, 0], [$found((int)$this->googlemeet->id), $found((int)$other->id)]);
+        $this->assertSame([1, 0, 1], $all());
         $this->ws('purge_recording', $id);
-        $this->assertSame([1, 1], [$found((int)$this->googlemeet->id), $found((int)$other->id)]);
+        $this->assertSame([1, 0, 1], $all());
+
+        // The other activity keeps a recording it already had: only its own people delete that one.
+        $this->recording('file', ['googlemeetid' => $other->id]);
+        $this->assertSame([1, 1, 0], $all());
     }
 
     /**

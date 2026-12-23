@@ -39,6 +39,9 @@ class recording_locator_fake_drive_service {
     /** @var array Captured calls: api, params and the Moodle user ($USER) each was made as. */
     public array $calls = [];
 
+    /** @var callable|null fn(string $api): void, run while a call is on its way: what others do meanwhile. */
+    public $meanwhile = null;
+
     /** @var string Message of the Google error create_permission throws, '' for none. */
     public string $shareerror = '';
 
@@ -89,6 +92,9 @@ class recording_locator_fake_drive_service {
     public function call($api, $params, $rawpost = false): mixed {
         global $USER;
         $this->calls[] = ['api' => $api, 'params' => $params, 'userid' => (int)$USER->id];
+        if ($this->meanwhile !== null) {
+            ($this->meanwhile)($api);
+        }
         switch ($api) {
             case 'list':
                 $q = (string)($params['q'] ?? '');
