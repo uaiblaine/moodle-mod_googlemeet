@@ -285,7 +285,10 @@ class recordings {
             }
             $update = self::lookup_fields_update($googlemeetrecording, $incoming);
             $update += self::placement_update($googlemeetrecording, $update, $sessions, $extraminutes);
-            if (empty($googlemeetrecording->notestext) && !empty($incoming->notestext)) {
+            if (
+                empty($googlemeetrecording->notestext) && !empty($incoming->notestext)
+                    && $googlemeetrecording->notesdocid !== \mod_googlemeet\privacy\provider::TEXT_ERASED
+            ) {
                 $update += recording_notes::new_content($incoming->notestext, $incoming->notesdocid ?? null);
             }
             if ($update) {
@@ -343,7 +346,10 @@ class recordings {
                     'trashreason' => '',
                     'timemodified' => time(),
                 ];
-                if (empty($existing->notestext) && !empty($restorerecording->notestext)) {
+                if (
+                    empty($existing->notestext) && !empty($restorerecording->notestext)
+                        && $existing->notesdocid !== \mod_googlemeet\privacy\provider::TEXT_ERASED
+                ) {
                     $notes = recording_notes::new_content($restorerecording->notestext, $restorerecording->notesdocid ?? null);
                     foreach ($notes as $field => $value) {
                         $update->$field = $value;

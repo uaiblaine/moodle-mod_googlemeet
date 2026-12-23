@@ -223,6 +223,7 @@ $string['attendance_activity_help'] = 'After each session, reads from Google Mee
 
 It works only for meetings organised by the account in "Organiser email", and Google keeps their data for about 30 days.';
 $string['attendance_activity_relink'] = 'If the organiser linked their Google account before this site asked for access to the Google Meet meeting data, they have to link it again. A notice on the activity page tells them when.';
+$string['attendance_busy'] = 'Somebody else is changing the attendance of this activity. Try again in a few seconds.';
 $string['attendance_col_attended'] = 'Sessions attended';
 $string['attendance_col_avglate'] = 'Average minutes late';
 $string['attendance_col_joined'] = 'Joined';
@@ -275,6 +276,7 @@ $string['attendance_pair_unmatched'] = 'Participants not matched';
 $string['attendance_paired'] = 'Paired by hand';
 $string['attendance_refetch'] = 'Read attendance again';
 $string['attendance_refetch_queued'] = 'Attendance will be read again in the next few minutes.';
+$string['attendance_relink_account'] = 'Attendance is read with the Google account that organises the meetings, {$a->email}, and that is not the account linked now. <a href="{$a->url}">Unlink the Google account</a> and log in with {$a->email}.';
 $string['attendance_relink_done'] = 'The Google account has been unlinked. Log in again to grant access to Meet attendance.';
 $string['attendance_relink_notice'] = 'To read real attendance, link your Google account again so that Google grants access to Meet attendance data: <a href="{$a}">unlink the Google account</a> and then log in again.';
 $string['attendance_relink_organiser'] = 'Attendance cannot be read until the organiser of the room ({$a}) links their Google account again from this activity.';
@@ -758,8 +760,11 @@ $string['privacy:metadata:core_oauth2'] = 'The Google Meet activity makes use of
 $string['privacy:metadata:google_calendar'] = 'Calendar events and the Meet room are created and read in the user\'s Google Calendar on their behalf using their OAuth 2 authorisation.';
 $string['privacy:metadata:google_calendar:userid'] = 'The identity of the authenticated user is sent to Google Calendar to manage their events and Meet room.';
 $string['privacy:metadata:google_drive'] = 'Recordings are read from the user\'s Google Drive on their behalf using their OAuth 2 authorisation.';
+$string['privacy:metadata:google_drive:linksharing'] = 'When the site shares recordings by link, Google Drive is asked to let anyone who has the link of a recording watch it, so the voices, images and names in it are open to whoever receives that link.';
 $string['privacy:metadata:google_drive:userid'] = 'The identity of the authenticated user is sent to Google Drive to access their recordings.';
 $string['privacy:metadata:google_gemini'] = 'Recording transcripts and, as a fallback, the full recording video are sent to the Google Gemini API to generate the analysis. These may contain personal data such as participants\' names and voices.';
+$string['privacy:metadata:google_gemini:duration'] = 'The duration of the recording, sent with the transcript or the video.';
+$string['privacy:metadata:google_gemini:title'] = 'The name of the recording, sent with the transcript or the video. It can hold the name of the class or of a person.';
 $string['privacy:metadata:google_gemini:transcript'] = 'The transcript text of the recording sent for analysis.';
 $string['privacy:metadata:google_gemini:video'] = 'The full recording video file, sent for analysis when no transcript is available.';
 $string['privacy:metadata:googlemeet'] = 'Information about the Google Meet activity instances.';
@@ -774,7 +779,7 @@ $string['privacy:metadata:googlemeet_ai_analysis:summary'] = 'An AI-generated su
 $string['privacy:metadata:googlemeet_ai_analysis:timereviewed'] = 'When the AI content was published to students.';
 $string['privacy:metadata:googlemeet_ai_analysis:topics'] = 'AI-generated topics discussed in the recording content.';
 $string['privacy:metadata:googlemeet_ai_analysis:transcript'] = 'A transcript of the recording, which may contain the names or voices of session participants.';
-$string['privacy:metadata:googlemeet_attendance'] = 'Participants of each live session, read from Google Meet. A participant no Moodle user matched is kept with the name, e-mail and Google id Google returned until the activity is deleted, the course is reset or the activity\'s data is deleted.';
+$string['privacy:metadata:googlemeet_attendance'] = 'Participants of each live session, read from Google Meet. A participant no Moodle user matched is kept with the name, e-mail and Google id Google returned until the activity is deleted, the course is reset or the activity\'s data is deleted. A person whose attendance is erased leaves an empty row with a one-way hash, so that reading the session again does not store them again.';
 $string['privacy:metadata:googlemeet_attendance:displayname'] = 'The name shown in Google Meet.';
 $string['privacy:metadata:googlemeet_attendance:durationseconds'] = 'Total time in the session.';
 $string['privacy:metadata:googlemeet_attendance:email'] = 'The participant e-mail, when Google provides it.';

@@ -98,13 +98,15 @@ if ($action === 'refetch' && $session) {
     // session ({@see report::sessions()}). A refetch re-reads the whole session from Google, as the
     // scheduled fetch does, and keeps every teacher's manual link and unlink ({@see service::store()}),
     // so a manager fenced to their own groups overrides no decision taken for another group.
-    service::request_refetch((int)$googlemeet->id, (int)$session->id);
-    redirect(
-        new moodle_url($baseurl, ['session' => $session->id]),
-        get_string('attendance_refetch_queued', 'googlemeet'),
-        null,
-        \core\output\notification::NOTIFY_SUCCESS
-    );
+    try {
+        service::request_refetch((int)$googlemeet->id, (int)$session->id);
+        $message = get_string('attendance_refetch_queued', 'googlemeet');
+        $type = \core\output\notification::NOTIFY_SUCCESS;
+    } catch (moodle_exception $e) {
+        $message = $e->getMessage();
+        $type = \core\output\notification::NOTIFY_ERROR;
+    }
+    redirect(new moodle_url($baseurl, ['session' => $session->id]), $message, null, $type);
 }
 if ($action === 'link' && $session) {
     // The pairing form posts both values only when the teacher picked one of each column; the row
@@ -122,7 +124,8 @@ if ($action === 'link' && $session) {
     }
     try {
         // Only a row this teacher is shown, of this session, to a user inside their groups (separate
-        // groups fence): an attendance id of another activity or session is refused here.
+        // groups fence): an attendance id of another activity or session is refused here. The service
+        // asks the same again once nobody else is writing.
         if (!report::can_link($googlemeet, (int)$session->id, $attendanceid, $userid, (int)$USER->id)) {
             throw new moodle_exception('invaliduser');
         }
@@ -144,7 +147,7 @@ if ($download !== '' && $session) {
     $table = report::export_table(array_merge($staffrows, $rows), $context);
     $filename = clean_filename(format_string($googlemeet->name) . '-' . get_string('attendance_title', 'googlemeet')
         . '-' . userdate($session->eventdate, '%Y%m%d-%H%M'));
-    \core\dataformat::download_data($filename, $download, $table['columns'], $table['rows']);
+    \mod_googlemeet\local\table_export::download($filename, $download, $table['columns'], $table['rows']);
     die();
 }
 

@@ -1332,7 +1332,7 @@ class client {
             ];
             $haschanges = false;
 
-            if (empty($recording->transcripttext)) {
+            if (empty($recording->transcripttext) && $recording->transcriptfileid !== privacy\provider::TEXT_ERASED) {
                 // A Meet row stored the id of the transcript document without its text (deferred sync).
                 $transcriptdata = null;
                 if (($recording->source ?? '') === recording_locator::SOURCE_MEETAPI && !empty($recording->transcriptfileid)) {
@@ -1365,7 +1365,7 @@ class client {
                 }
             }
 
-            if (empty($recording->notestext)) {
+            if (empty($recording->notestext) && $recording->notesdocid !== privacy\provider::TEXT_ERASED) {
                 // A notes document id without text was named by Meet (deferred sync): read that one.
                 $notesdata = !empty($recording->notesdocid)
                     ? $this->notes_from_doc($service, (string)$recording->notesdocid)

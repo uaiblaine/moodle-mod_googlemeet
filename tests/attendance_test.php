@@ -236,9 +236,10 @@ final class attendance_test extends \advanced_testcase {
         $status = service::process($this->googlemeet, $this->sync_row(), $source, $this->start + 5 * HOURSECS);
         $this->assertSame(service::STATUS_DONE, $status);
 
-        // The query is scoped to the meeting code with a margin around the session.
+        // The query is scoped to the meeting code and to the starts that can reach the session.
         $this->assertSame(
-            ['conferences', 'abc-defg-hij', $this->start - HOURSECS, $this->start + 2 * HOURSECS],
+            // Back a day for a conference left running; three hours after the end, the default window.
+            ['conferences', 'abc-defg-hij', $this->start - DAYSECS, $this->start + 4 * HOURSECS],
             $source->calls[0]
         );
 
@@ -490,9 +491,10 @@ final class attendance_test extends \advanced_testcase {
             /**
              * Record which user the task runs as and return the double.
              *
+             * @param \stdClass $googlemeet Activity record.
              * @return \mod_googlemeet\local\attendance\source|null
              */
-            protected function get_source(): ?\mod_googlemeet\local\attendance\source {
+            protected function get_source(\stdClass $googlemeet): ?\mod_googlemeet\local\attendance\source {
                 global $USER;
                 $this->runas = (int)$USER->id;
                 return $this->source;
@@ -558,7 +560,9 @@ final class attendance_test extends \advanced_testcase {
         $this->assertTrue($DB->record_exists('googlemeet_attendance', ['userid' => $this->students['luis']->id]));
 
         \mod_googlemeet\privacy\provider::delete_data_for_all_users_in_context($context);
-        $this->assertFalse($DB->record_exists('googlemeet_attendance', ['googlemeetid' => $this->googlemeet->id]));
+        // All that is left is the empty row that keeps a later read from storing Ana again.
+        $left = $DB->get_records('googlemeet_attendance', ['googlemeetid' => $this->googlemeet->id]);
+        $this->assertSame([service::MATCH_ERASED], array_column($left, 'matchedby'));
     }
 
     /**

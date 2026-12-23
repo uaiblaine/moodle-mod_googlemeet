@@ -133,11 +133,12 @@ class report {
         $viewerid = $viewerid ?? (int)$USER->id;
         $candidates = $candidates ?? service::get_candidates($googlemeet);
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
-        $staff = self::staff($googlemeet);
+        $attendance = service::get_attendance((int)$googlemeet->id, $eventid);
+        $staff = self::staff_of_rows($googlemeet, $attendance);
         $present = [];
         $unmatched = [];
         $seen = [];
-        foreach (service::get_attendance((int)$googlemeet->id, $eventid) as $row) {
+        foreach ($attendance as $row) {
             if ($row->userid && isset($staff[$row->userid])) {
                 continue;
             }
@@ -227,6 +228,38 @@ class report {
     }
 
     /**
+     * The staff, and whoever among the users of these attendance rows ran the class and left it since.
+     *
+     * Somebody no longer enrolled still counts as staff when they are the activity's organiser or
+     * hold mod/googlemeet:viewreports in it. Nothing recorded tells any other teacher who left from a student.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass[] $rows Attendance rows (userid).
+     * @return \stdClass[] As {@see self::staff()}.
+     */
+    protected static function staff_of_rows(\stdClass $googlemeet, array $rows): array {
+        global $DB;
+
+        $staff = self::staff($googlemeet);
+        $userids = array_unique(array_map(static fn(\stdClass $row): int => (int)$row->userid, $rows));
+        $others = array_filter($userids, static fn(int $userid): bool => $userid && !isset($staff[$userid]));
+        if (!$others) {
+            return $staff;
+        }
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
+        $context = \context_module::instance($cm->id);
+        $others = array_diff($others, array_map('intval', array_keys(get_enrolled_users($context, '', 0, 'u.id'))));
+        $organiserid = (int)($googlemeet->creatoruserid ?? 0);
+        $left = array_filter($others, static fn(int $userid): bool => $userid === $organiserid
+            || has_capability('mod/googlemeet:viewreports', $context, $userid));
+        if (!$left) {
+            return $staff;
+        }
+        $fields = 'id, email, ' . implode(', ', \core_user\fields::get_name_fields());
+        return $staff + $DB->get_records_list('user', 'id', $left, '', $fields);
+    }
+
+    /**
      * The staff section of one session: the present staff and, for a viewer holding
      * mod/googlemeet:viewstaffattendance, the absent ones; the organiser first, then by name.
      *
@@ -243,7 +276,8 @@ class report {
         global $DB, $USER;
 
         $viewerid = $viewerid ?? (int)$USER->id;
-        $staff = self::staff($googlemeet);
+        $attendance = service::get_attendance((int)$googlemeet->id, $eventid);
+        $staff = self::staff_of_rows($googlemeet, $attendance);
         if (!$staff) {
             return [];
         }
@@ -254,11 +288,20 @@ class report {
         $organiserid = self::organiser_id($googlemeet);
 
         $rows = [];
-        foreach (service::get_attendance((int)$googlemeet->id, $eventid) as $row) {
+        foreach ($attendance as $row) {
             if (!$row->userid || !isset($staff[$row->userid])) {
                 continue;
             }
             $userid = (int)$row->userid;
+            if (isset($rows[$userid])) {
+                // Another account of the same person: its minutes are the ones the first does not hold.
+                $rows[$userid]['timejoined'] = min($rows[$userid]['timejoined'], (int)$row->timejoined);
+                $rows[$userid]['timeleft'] = max($rows[$userid]['timeleft'], (int)$row->timeleft);
+                $rows[$userid]['durationseconds'] += (int)$row->durationseconds;
+                $rows[$userid]['sessions'] += (int)$row->sessions;
+                $rows[$userid]['minuteslate'] = self::minutes_late($rows[$userid]['timejoined'], $start);
+                continue;
+            }
             $rows[$userid] = [
                 'kind' => self::ROW_PRESENT,
                 'userid' => $userid,
@@ -309,7 +352,8 @@ class report {
      * Per-staff summary over the activity's sessions whose attendance was read, for a viewer holding
      * mod/googlemeet:viewstaffattendance (empty for anyone else).
      *
-     * A session is held when its attendance was read (fetch status done) and it started by $now; a
+     * A session is held when attendance read from Google is stored for it and it started by $now: one
+     * emptied by a course reset or an erasure is not, one whose last new read failed still is. A
      * staff member attended it when its attendance has their row. Minutes add up the time in each
      * attended session; the average lateness is over the attended sessions only.
      *
@@ -335,8 +379,9 @@ class report {
             "SELECT ge.id, ge.eventdate
                FROM {googlemeet_events} ge
                JOIN {googlemeet_attendance_sync} s ON s.eventid = ge.id
-              WHERE ge.googlemeetid = :googlemeetid AND s.status = :done AND ge.eventdate <= :now",
-            ['googlemeetid' => (int)$googlemeet->id, 'done' => service::STATUS_DONE, 'now' => $now]
+              WHERE ge.googlemeetid = :googlemeetid AND ge.eventdate <= :now
+                    AND EXISTS (SELECT 1 FROM {googlemeet_attendance} a WHERE a.eventid = ge.id AND a.matchedby <> :erased)",
+            ['googlemeetid' => (int)$googlemeet->id, 'erased' => service::MATCH_ERASED, 'now' => $now]
         );
         $stats = array_fill_keys(array_keys($staff), ['attended' => 0, 'seconds' => 0, 'late' => 0]);
         if ($held) {
@@ -347,16 +392,24 @@ class report {
                   WHERE a.googlemeetid = :googlemeetid AND a.userid $usql",
                 $uparams + ['googlemeetid' => (int)$googlemeet->id]
             );
+            $joined = [];
             foreach ($rs as $row) {
                 if (!isset($held[$row->eventid])) {
                     continue;
                 }
                 $userid = (int)$row->userid;
-                $stats[$userid]['attended']++;
+                $eventid = (int)$row->eventid;
                 $stats[$userid]['seconds'] += (int)$row->durationseconds;
-                $stats[$userid]['late'] += self::minutes_late((int)$row->timejoined, (int)$held[$row->eventid]);
+                // Two accounts of one person in a session are one attendance, from the first join.
+                $joined[$userid][$eventid] = min($joined[$userid][$eventid] ?? PHP_INT_MAX, (int)$row->timejoined);
             }
             $rs->close();
+            foreach ($joined as $userid => $sessions) {
+                $stats[$userid]['attended'] = count($sessions);
+                foreach ($sessions as $eventid => $first) {
+                    $stats[$userid]['late'] += self::minutes_late($first, (int)$held[$eventid]);
+                }
+            }
         }
 
         $roles = self::role_names($context, array_keys($staff));
@@ -475,9 +528,15 @@ class report {
         }
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
         $seeunmatched = self::sees_unmatched($cm, $viewerid);
-        $staff = self::staff($googlemeet);
-        $rs = $DB->get_recordset('googlemeet_attendance', ['googlemeetid' => $googlemeet->id], '', 'id, eventid, userid');
-        foreach ($rs as $row) {
+        $rows = $DB->get_records_select(
+            'googlemeet_attendance',
+            'googlemeetid = :googlemeetid AND matchedby <> :erased',
+            ['googlemeetid' => $googlemeet->id, 'erased' => service::MATCH_ERASED],
+            '',
+            'id, eventid, userid'
+        );
+        $staff = self::staff_of_rows($googlemeet, $rows);
+        foreach ($rows as $row) {
             $userid = (int)$row->userid;
             if (!isset($sessions[$row->eventid])) {
                 continue;
@@ -490,7 +549,6 @@ class report {
                 $sessions[$row->eventid]->matched++;
             }
         }
-        $rs->close();
         return $sessions;
     }
 

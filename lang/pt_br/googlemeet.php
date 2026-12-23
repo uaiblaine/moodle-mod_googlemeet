@@ -223,6 +223,7 @@ $string['attendance_activity_help'] = 'Depois de cada aula, lê do Google Meet q
 
 Só funciona para reuniões organizadas pela conta indicada em "E-mail do organizador", e o Google guarda esses dados por cerca de 30 dias.';
 $string['attendance_activity_relink'] = 'Se o organizador vinculou a conta Google antes de este site solicitar acesso aos dados de reuniões do Google Meet, ele precisa vinculá-la de novo. Um aviso na página da atividade informa quando.';
+$string['attendance_busy'] = 'Outra pessoa está alterando a presença desta atividade. Tente novamente em alguns segundos.';
 $string['attendance_col_attended'] = 'Aulas com presença';
 $string['attendance_col_avglate'] = 'Atraso médio em minutos';
 $string['attendance_col_joined'] = 'Entrou';
@@ -275,6 +276,7 @@ $string['attendance_pair_unmatched'] = 'Participantes não associados';
 $string['attendance_paired'] = 'Pareados manualmente';
 $string['attendance_refetch'] = 'Ler a presença novamente';
 $string['attendance_refetch_queued'] = 'A presença será lida novamente nos próximos minutos.';
+$string['attendance_relink_account'] = 'A presença é lida com a conta Google que organiza as reuniões, {$a->email}, e não é essa a conta vinculada agora. <a href="{$a->url}">Desvincule a conta Google</a> e entre com {$a->email}.';
 $string['attendance_relink_done'] = 'A conta Google foi desvinculada. Faça login novamente para conceder acesso à presença do Meet.';
 $string['attendance_relink_notice'] = 'Para ler a presença real, vincule sua conta Google novamente para que o Google conceda acesso aos dados de presença do Meet: <a href="{$a}">desvincule a conta Google</a> e depois faça login novamente.';
 $string['attendance_relink_organiser'] = 'A presença não pode ser lida até que o organizador da sala ({$a}) vincule sua conta Google novamente a partir desta atividade.';
@@ -758,8 +760,11 @@ $string['privacy:metadata:core_oauth2'] = 'A atividade Google Meet utiliza o sub
 $string['privacy:metadata:google_calendar'] = 'Os eventos e a sala do Meet são criados e lidos no Google Agenda do usuário, em nome dele, com a autorização OAuth 2.';
 $string['privacy:metadata:google_calendar:userid'] = 'A identidade do usuário autenticado é enviada ao Google Agenda para gerenciar os eventos e a sala do Meet dele.';
 $string['privacy:metadata:google_drive'] = 'As gravações são lidas do Google Drive do usuário, em nome dele, com a autorização OAuth 2.';
+$string['privacy:metadata:google_drive:linksharing'] = 'Quando o site compartilha as gravações por link, o Google Drive é instruído a deixar qualquer pessoa com o link da gravação assisti-la; as vozes, imagens e nomes que ela contém ficam abertos a quem receber esse link.';
 $string['privacy:metadata:google_drive:userid'] = 'A identidade do usuário autenticado é enviada ao Google Drive para acessar suas gravações.';
 $string['privacy:metadata:google_gemini'] = 'As transcrições das gravações e, como alternativa, o vídeo completo da gravação são enviados à API do Google Gemini para gerar a análise. Podem conter dados pessoais como nomes e vozes dos participantes.';
+$string['privacy:metadata:google_gemini:duration'] = 'A duração da gravação, enviada com a transcrição ou o vídeo.';
+$string['privacy:metadata:google_gemini:title'] = 'O nome da gravação, enviado com a transcrição ou o vídeo. Pode conter o nome da turma ou de uma pessoa.';
 $string['privacy:metadata:google_gemini:transcript'] = 'O texto da transcrição da gravação enviado para análise.';
 $string['privacy:metadata:google_gemini:video'] = 'O arquivo de vídeo completo da gravação, enviado para análise quando não há transcrição disponível.';
 $string['privacy:metadata:googlemeet'] = 'Informações sobre as instâncias da atividade Google Meet.';
@@ -774,7 +779,7 @@ $string['privacy:metadata:googlemeet_ai_analysis:summary'] = 'Um resumo do conte
 $string['privacy:metadata:googlemeet_ai_analysis:timereviewed'] = 'Quando o conteúdo de IA foi publicado para os alunos.';
 $string['privacy:metadata:googlemeet_ai_analysis:topics'] = 'Tópicos abordados no conteúdo da gravação gerados por IA.';
 $string['privacy:metadata:googlemeet_ai_analysis:transcript'] = 'Uma transcrição da gravação, que pode conter os nomes ou as vozes dos participantes da aula.';
-$string['privacy:metadata:googlemeet_attendance'] = 'Participantes de cada aula ao vivo, lidos do Google Meet. Um participante não associado a nenhum usuário do Moodle é mantido com o nome, o e-mail e o id do Google devolvidos pelo Google até que a atividade seja excluída, o curso seja reiniciado ou os dados da atividade sejam excluídos.';
+$string['privacy:metadata:googlemeet_attendance'] = 'Participantes de cada aula ao vivo, lidos do Google Meet. Um participante não associado a nenhum usuário do Moodle é mantido com o nome, o e-mail e o id do Google devolvidos pelo Google até que a atividade seja excluída, o curso seja reiniciado ou os dados da atividade sejam excluídos. Uma pessoa cuja presença foi apagada deixa uma linha vazia com um hash irreversível, para que uma nova leitura da aula não a grave outra vez.';
 $string['privacy:metadata:googlemeet_attendance:displayname'] = 'O nome exibido no Google Meet.';
 $string['privacy:metadata:googlemeet_attendance:durationseconds'] = 'Tempo total na aula.';
 $string['privacy:metadata:googlemeet_attendance:email'] = 'O e-mail do participante, quando o Google o fornece.';

@@ -17,6 +17,7 @@
 namespace mod_googlemeet\local\attendance;
 
 use mod_googlemeet\local\recording_format;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\schedule;
 
 defined('MOODLE_INTERNAL') || die();
@@ -42,6 +43,8 @@ class service {
 
     /** @var string matchedby of a participant a teacher unlinked: stays unmatched on re-fetch. */
     public const MATCH_UNLINKED = 'unlinked';
+    /** @var string matchedby of the empty row an erased participant leaves ({@see privacy::delete()}); never listed or counted. */
+    public const MATCH_ERASED = 'erased';
     /** @var string Google returned no conference for the session (yet). */
     public const STATUS_NODATA = 'nodata';
     /** @var string The organiser's token lacks the Meet scope: the teacher must link Google again. */
@@ -57,8 +60,34 @@ class service {
     public const FETCH_DELAY = 30 * MINSECS;
     /** @var int Sessions that ended earlier than this are not queued automatically. */
     public const LOOKBACK = 7 * DAYSECS;
-    /** @var int Conferences that started this long before/after the scheduled session still belong to it. */
-    public const WINDOW_MARGIN = HOURSECS;
+    /** @var int Seconds a write waits for the activity's lock, which is never held during a call to Google. */
+    public const LOCK_TIMEOUT = 10;
+    /** @var int Seconds two joins may overlap and still be one person whose connection dropped and came back. */
+    protected const REJOIN_OVERLAP = MINSECS;
+
+    /**
+     * Run a write of an activity's attendance alone.
+     *
+     * One lock per activity covers every writer of its attendance and fetch state: linking, unlinking,
+     * a new read asked by a teacher, the outcome of a read, course reset and erasure. Not reentrant.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param callable $write The write; decides from what it reads itself.
+     * @return mixed What $write returns.
+     * @throws \moodle_exception attendance_busy when the lock stays taken.
+     */
+    public static function with_lock(int $googlemeetid, callable $write) {
+        $lock = \core\lock\lock_config::get_lock_factory('mod_googlemeet_attendance')
+            ->get_lock('activity_' . $googlemeetid, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            throw new \moodle_exception('attendance_busy', 'googlemeet');
+        }
+        try {
+            return $write();
+        } finally {
+            $lock->release();
+        }
+    }
 
     /**
      * Create pending fetch rows for sessions of opted-in activities that ended recently.
@@ -89,25 +118,44 @@ class service {
             'earliest' => $now - self::LOOKBACK,
         ]);
 
-        $created = 0;
-        $cancelled = [];
+        $bygooglemeet = [];
         foreach ($rows as $row) {
-            $gid = (int)$row->googlemeetid;
-            if (!array_key_exists($gid, $cancelled)) {
-                $cancelled[$gid] = schedule::get_cancelled($gid);
-            }
-            if (schedule::is_cancelled((int)$row->eventdate, $cancelled[$gid]) !== false) {
+            $bygooglemeet[(int)$row->googlemeetid][] = $row;
+        }
+        $created = 0;
+        foreach ($bygooglemeet as $gid => $due) {
+            $cancelled = schedule::get_cancelled($gid);
+            $due = array_filter($due, static fn($row) => schedule::is_cancelled((int)$row->eventdate, $cancelled) === false);
+            if (!$due) {
                 continue;
             }
-            $DB->insert_record('googlemeet_attendance_sync', (object)[
-                'googlemeetid' => $gid,
-                'eventid' => (int)$row->id,
-                'status' => self::STATUS_PENDING,
-                'attempts' => 0,
-                'nextattempt' => 0,
-                'timemodified' => $now,
-            ]);
-            $created++;
+            try {
+                $created += self::with_lock($gid, static function () use ($DB, $gid, $due, $now): int {
+                    $created = 0;
+                    foreach ($due as $row) {
+                        // A teacher may have asked for this session since the query above.
+                        if ($DB->record_exists('googlemeet_attendance_sync', ['eventid' => $row->id])) {
+                            continue;
+                        }
+                        $DB->insert_record('googlemeet_attendance_sync', (object)[
+                            'googlemeetid' => $gid,
+                            'eventid' => (int)$row->id,
+                            'status' => self::STATUS_PENDING,
+                            'attempts' => 0,
+                            'nextattempt' => 0,
+                            'timemodified' => $now,
+                        ]);
+                        $created++;
+                    }
+                    return $created;
+                });
+            } catch (\moodle_exception $e) {
+                if ($e->errorcode !== 'attendance_busy') {
+                    throw $e;
+                }
+                // Somebody is writing this activity's attendance: the next run queues its sessions.
+                continue;
+            }
         }
         return $created;
     }
@@ -141,87 +189,139 @@ class service {
     /**
      * Fetch, match and store the attendance of one session, recording the outcome.
      *
+     * Google is asked without the activity's lock; the answer is matched and stored under it, from the
+     * decisions stored by then ({@see self::conclude()}).
+     *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass $sync Sync row joined with eventdate and duration.
      * @param source $source Attendance source.
      * @param int|null $now Current time.
      * @return string Resulting status.
+     * @throws \moodle_exception attendance_busy: nothing was stored and the session is still due.
      */
     public static function process(\stdClass $googlemeet, \stdClass $sync, source $source, ?int $now = null): string {
         $now = $now ?? time();
-        $counts = ['conferences' => 0, 'participants' => 0, 'matched' => 0];
 
         $meetingcode = \mod_googlemeet\client::extract_meeting_code((string)($googlemeet->url ?? ''));
         if ($meetingcode === null) {
-            self::record_outcome($sync, self::STATUS_ERROR, $counts, 'No valid Meet room URL.', $now, true);
-            return self::STATUS_ERROR;
+            return self::conclude($googlemeet, $sync, self::STATUS_ERROR, 'No valid Meet room URL.', $now, null, true);
         }
 
         try {
             $start = (int)$sync->eventdate;
-            $end = $start + (int)$sync->duration;
-            $conferences = $source->list_conferences($meetingcode, $start - self::WINDOW_MARGIN, $end + self::WINDOW_MARGIN);
-            $counts['conferences'] = count($conferences);
-            if (!$conferences) {
-                self::record_outcome($sync, self::STATUS_NODATA, $counts, null, $now);
-                return self::STATUS_NODATA;
+            [, $after] = recording_locator::windows($googlemeet);
+            // From before the window: a conference still running from an earlier class may cover this one.
+            $conferences = $source->list_conferences(
+                $meetingcode,
+                $start - conference_shares::CONFERENCE_MAX,
+                $start + (int)$sync->duration + $after
+            );
+            $sessions = conference_shares::room_sessions($googlemeet, $meetingcode, (int)$sync->eventid, $start);
+            $shares = conference_shares::of($conferences, $sessions, (int)$sync->eventid, $now);
+            if (!$shares) {
+                return self::conclude($googlemeet, $sync, self::STATUS_NODATA, null, $now);
+            }
+            if (in_array(true, array_column($shares, 'open'), true) && (int)$sync->attempts + 1 < self::MAX_ATTEMPTS) {
+                // The people in the room have not left: their minutes, and whether the conference goes on
+                // over the next class, are known when it ends.
+                return self::conclude($googlemeet, $sync, self::STATUS_PENDING, 'The meeting is still running.', $now);
             }
             $lists = [];
-            foreach ($conferences as $conference) {
-                $lists[] = $source->list_participants($conference['name']);
+            foreach ($shares as $share) {
+                $lists[] = conference_shares::clip($source->list_participants($share['name']), $share);
             }
             $participants = self::aggregate($lists, $now);
-            $participants = self::match($googlemeet, $participants);
-            self::store($googlemeet, (int)$sync->eventid, $participants, $now);
-            $counts['participants'] = count($participants);
-            $counts['matched'] = count(array_filter($participants, static fn($p) => !empty($p['userid'])));
-            self::record_outcome($sync, self::STATUS_DONE, $counts, null, $now);
-            return self::STATUS_DONE;
         } catch (scope_exception $e) {
-            self::record_outcome($sync, self::STATUS_SCOPE, $counts, $e->debuginfo ?? $e->getMessage(), $now);
-            return self::STATUS_SCOPE;
+            return self::conclude($googlemeet, $sync, self::STATUS_SCOPE, $e->debuginfo ?? $e->getMessage(), $now);
         } catch (\Throwable $e) {
-            self::record_outcome($sync, self::STATUS_ERROR, $counts, $e->getMessage(), $now);
-            return self::STATUS_ERROR;
+            return self::conclude($googlemeet, $sync, self::STATUS_ERROR, $e->getMessage(), $now);
         }
+        $read = ['conferences' => count($shares), 'participants' => $participants];
+        return self::conclude($googlemeet, $sync, self::STATUS_DONE, null, $now, $read);
     }
 
     /**
-     * Store the outcome of an attempt.
+     * Record how an attempt ended and, when it read the session, store its participants.
      *
-     * @param \stdClass $sync Sync row.
-     * @param string $status Status.
-     * @param array $counts Counters.
+     * The state is read again under the lock. When it is no longer the one the attempt started from (a
+     * new read was asked, the session was emptied by a reset or an erasure, the session or the opt-in
+     * is gone) the attempt is dropped: it would undo what somebody did meanwhile. The counts change only with a
+     * read: attendance stored before a failed one stays, and so do its counts.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $sync Sync row the attempt started from.
+     * @param string $status Status of the attempt.
      * @param string|null $message Error message.
      * @param int $now Current time.
+     * @param array|null $read What was read: 'conferences' (count) and 'participants' ({@see self::aggregate()}).
      * @param bool $final Do not retry.
-     * @return void
+     * @return string The status stored now.
+     * @throws \moodle_exception attendance_busy: nothing was stored.
      */
-    public static function record_outcome(
+    public static function conclude(
+        \stdClass $googlemeet,
         \stdClass $sync,
         string $status,
-        array $counts,
         ?string $message,
         int $now,
+        ?array $read = null,
         bool $final = false
-    ): void {
-        global $DB;
+    ): string {
+        return self::with_lock((int)$googlemeet->id, static function () use (
+            $googlemeet,
+            $sync,
+            $status,
+            $message,
+            $now,
+            $read,
+            $final
+        ): string {
+            global $DB;
 
-        $attempts = (int)$sync->attempts + 1;
-        if ($final) {
-            $attempts = max($attempts, self::MAX_ATTEMPTS);
-        }
-        $DB->update_record('googlemeet_attendance_sync', (object)[
-            'id' => $sync->id,
-            'status' => $status,
-            'attempts' => $attempts,
-            'nextattempt' => $status === self::STATUS_DONE ? 0 : $now + self::RETRY_INTERVAL,
-            'conferences' => (int)($counts['conferences'] ?? 0),
-            'participants' => (int)($counts['participants'] ?? 0),
-            'matched' => (int)($counts['matched'] ?? 0),
-            'message' => $message === null ? null : \core_text::substr($message, 0, 1000),
-            'timemodified' => $now,
-        ]);
+            $current = $DB->get_record('googlemeet_attendance_sync', ['id' => $sync->id]);
+            if (!$current) {
+                return $status;
+            }
+            if ($current->status !== $sync->status || (int)$current->timemodified !== (int)$sync->timemodified) {
+                return $current->status;
+            }
+            if (!$DB->get_field('googlemeet', 'attendanceenabled', ['id' => $googlemeet->id])) {
+                return $current->status;
+            }
+            $counts = [];
+            if ($read !== null) {
+                try {
+                    $participants = self::match($googlemeet, $read['participants']);
+                    self::store($googlemeet, (int)$sync->eventid, $participants, $now);
+                    $counts = ['conferences' => $read['conferences']];
+                } catch (\Throwable $e) {
+                    $status = self::STATUS_ERROR;
+                    $message = $e->getMessage();
+                }
+            }
+            $attempts = (int)$current->attempts + 1;
+            $DB->update_record('googlemeet_attendance_sync', (object)($counts + [
+                'id' => $current->id,
+                'status' => $status,
+                'attempts' => $final ? max($attempts, self::MAX_ATTEMPTS) : $attempts,
+                'nextattempt' => $status === self::STATUS_DONE ? 0 : $now + self::RETRY_INTERVAL,
+                'message' => $message === null ? null : \core_text::substr($message, 0, 1000),
+                'timemodified' => self::later_than((int)$current->timemodified, $now),
+            ]));
+            return $status;
+        });
+    }
+
+    /**
+     * A change time that always differs from the one stored, since {@see self::conclude()} tells a
+     * changed state by it: two changes can happen within one second.
+     *
+     * @param int $stored Time stored now.
+     * @param int $now Current time.
+     * @return int
+     */
+    private static function later_than(int $stored, int $now): int {
+        return max($now, $stored + 1);
     }
 
     /**
@@ -230,17 +330,34 @@ class service {
      * @param int $googlemeetid Activity id.
      * @param int $eventid Session id.
      * @return void
+     * @throws \moodle_exception attendance_busy.
      */
     public static function request_refetch(int $googlemeetid, int $eventid): void {
+        self::with_lock($googlemeetid, static function () use ($googlemeetid, $eventid): void {
+            self::requeue($googlemeetid, $eventid);
+        });
+    }
+
+    /**
+     * Queue a session for a read with all its attempts, under the activity's lock.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $eventid Session id.
+     * @return void
+     */
+    private static function requeue(int $googlemeetid, int $eventid): void {
         global $DB;
 
         $row = $DB->get_record('googlemeet_attendance_sync', ['eventid' => $eventid, 'googlemeetid' => $googlemeetid]);
         if ($row) {
-            $row->status = self::STATUS_PENDING;
-            $row->attempts = 0;
-            $row->nextattempt = 0;
-            $row->timemodified = time();
-            $DB->update_record('googlemeet_attendance_sync', $row);
+            $DB->update_record('googlemeet_attendance_sync', (object)[
+                'id' => $row->id,
+                'status' => self::STATUS_PENDING,
+                'attempts' => 0,
+                'nextattempt' => 0,
+                'message' => null,
+                'timemodified' => self::later_than((int)$row->timemodified, time()),
+            ]);
             return;
         }
         if ($DB->record_exists('googlemeet_events', ['id' => $eventid, 'googlemeetid' => $googlemeetid])) {
@@ -254,11 +371,85 @@ class service {
     }
 
     /**
+     * Bring back the sessions of an activity that could not be read for lack of Google's permission,
+     * now that its organiser linked Google again.
+     *
+     * Sessions that ended within {@see self::LOOKBACK} are read again. An older one is closed as an
+     * error a teacher can still ask to read again: linking again is no longer what it needs.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $now Current time.
+     * @return void
+     * @throws \moodle_exception attendance_busy.
+     */
+    public static function retry_without_permission(int $googlemeetid, int $now): void {
+        self::with_lock($googlemeetid, static function () use ($googlemeetid, $now): void {
+            global $DB;
+
+            $rows = $DB->get_records_sql(
+                "SELECT s.id, s.eventid, s.timemodified, ge.eventdate, ge.duration
+                   FROM {googlemeet_attendance_sync} s
+              LEFT JOIN {googlemeet_events} ge ON ge.id = s.eventid
+                  WHERE s.googlemeetid = :googlemeetid AND s.status = :scope",
+                ['googlemeetid' => $googlemeetid, 'scope' => self::STATUS_SCOPE]
+            );
+            foreach ($rows as $row) {
+                if ((int)$row->eventdate + (int)$row->duration >= $now - self::LOOKBACK) {
+                    self::requeue($googlemeetid, (int)$row->eventid);
+                    continue;
+                }
+                $DB->update_record('googlemeet_attendance_sync', (object)[
+                    'id' => $row->id,
+                    'status' => self::STATUS_ERROR,
+                    'attempts' => self::MAX_ATTEMPTS,
+                    'message' => 'Google was not linked with access to Meet when this session was due: read it again.',
+                    'timemodified' => self::later_than((int)$row->timemodified, $now),
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Store again the counts of an activity's sessions, from the attendance they hold now.
+     *
+     * Called under the activity's lock after every change of its attendance rows.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $eventid Only this session, 0 for all.
+     * @return void
+     */
+    public static function recount(int $googlemeetid, int $eventid = 0): void {
+        global $DB;
+
+        $only = $eventid ? ['eventid' => $eventid] : [];
+        $counts = $DB->get_records_sql(
+            "SELECT a.eventid, COUNT(1) AS participants, SUM(CASE WHEN a.userid > 0 THEN 1 ELSE 0 END) AS matched
+               FROM {googlemeet_attendance} a
+              WHERE a.googlemeetid = :googlemeetid AND a.matchedby <> :erased" . ($eventid ? ' AND a.eventid = :eventid' : '') . "
+           GROUP BY a.eventid",
+            ['googlemeetid' => $googlemeetid, 'erased' => self::MATCH_ERASED] + $only
+        );
+        foreach ($DB->get_records('googlemeet_attendance_sync', ['googlemeetid' => $googlemeetid] + $only) as $sync) {
+            $participants = (int)($counts[$sync->eventid]->participants ?? 0);
+            $matched = (int)($counts[$sync->eventid]->matched ?? 0);
+            if ((int)$sync->participants !== $participants || (int)$sync->matched !== $matched) {
+                $DB->update_record('googlemeet_attendance_sync', (object)['id' => $sync->id, 'participants' => $participants,
+                    'matched' => $matched]);
+            }
+        }
+    }
+
+    /**
      * Merge the participants of several conferences: one entry per person, sessions combined.
+     *
+     * A Google id is one person. Nothing but the name identifies an anonymous or phone participant, so
+     * two with one name are one person who came back, unless both were in the room at the same time
+     * or neither gave a name.
      *
      * @param array[] $lists Participant lists as returned by source::list_participants().
      * @param int $now Used as the end of sessions that are still open.
-     * @return array[] Each: type, displayname, googleuserid, email, timejoined, timeleft, durationseconds, sessions.
+     * @return array[] Each: type, displayname, googleuserid, email, timejoined, timeleft, durationseconds, sessions
+     *     and intervals ([[start, end], ...]).
      */
     public static function aggregate(array $lists, int $now): array {
         $people = [];
@@ -267,16 +458,7 @@ class service {
                 $type = (string)($p['type'] ?? 'signedin');
                 $googleuserid = (string)($p['googleuserid'] ?? '');
                 $displayname = trim((string)($p['displayname'] ?? ''));
-                $key = $googleuserid !== '' ? 'g:' . $googleuserid : $type . ':' . self::normalise_name($displayname);
-                if (!isset($people[$key])) {
-                    $people[$key] = [
-                        'type' => $type,
-                        'displayname' => $displayname,
-                        'googleuserid' => $googleuserid,
-                        'email' => (string)($p['email'] ?? ''),
-                        'intervals' => [],
-                    ];
-                }
+                $intervals = [];
                 foreach ((array)($p['sessions'] ?? []) as $session) {
                     $start = (int)($session[0] ?? 0);
                     $end = (int)($session[1] ?? 0);
@@ -286,15 +468,37 @@ class service {
                     if ($end <= 0 || $end < $start) {
                         $end = max($start, $now);
                     }
-                    $people[$key]['intervals'][] = [$start, $end];
+                    $intervals[] = [$start, $end];
                 }
+                $name = self::normalise_name($displayname);
+                $key = 'g:' . $googleuserid;
+                if ($googleuserid === '') {
+                    $key = $type . ':' . $name;
+                    $twin = 0;
+                    while (
+                        isset($people[$key . ':' . $twin])
+                            && ($name === '' || self::overlap($people[$key . ':' . $twin]['intervals'], $intervals))
+                    ) {
+                        $twin++;
+                    }
+                    $key .= ':' . $twin;
+                }
+                if (!isset($people[$key])) {
+                    $people[$key] = [
+                        'type' => $type,
+                        'displayname' => $displayname,
+                        'googleuserid' => $googleuserid,
+                        'email' => (string)($p['email'] ?? ''),
+                        'intervals' => [],
+                    ];
+                }
+                $people[$key]['intervals'] = array_merge($people[$key]['intervals'], $intervals);
             }
         }
 
         $result = [];
         foreach ($people as $person) {
             $intervals = $person['intervals'];
-            unset($person['intervals']);
             $person['sessions'] = count($intervals);
             $person['timejoined'] = 0;
             $person['timeleft'] = 0;
@@ -306,6 +510,24 @@ class service {
             $result[] = $person;
         }
         return $result;
+    }
+
+    /**
+     * Whether two sets of intervals show two people in the room at once, not one who dropped and came back.
+     *
+     * @param array $a [[start, end], ...].
+     * @param array $b [[start, end], ...].
+     * @return bool
+     */
+    private static function overlap(array $a, array $b): bool {
+        foreach ($a as [$start, $end]) {
+            foreach ($b as [$otherstart, $otherend]) {
+                if (min($end, $otherend) - max($start, $otherstart) > self::REJOIN_OVERLAP) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -366,11 +588,13 @@ class service {
     }
 
     /**
-     * Assign a Moodle user to each participant: e-mail, then a remembered Google id
-     * ({@see self::remembered_google_ids()}), then the name.
+     * Assign a Moodle user to each participant: what a teacher decided about the Google account, then
+     * the e-mail, then a remembered e-mail match of the Google id, then the name.
      *
-     * A name only matches when exactly one candidate fits. {@see meet_api_source} returns no e-mail
-     * addresses; e-mail is matched first for sources that provide it.
+     * A teacher's latest decision about an account ({@see self::remembered_google_ids()}) is the end of
+     * it, "not this student" and a link to somebody who left included: no other rule is asked. A name only
+     * matches when exactly one candidate fits. {@see meet_api_source} returns no e-mail addresses; e-mail is
+     * matched first for sources that provide it.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param array[] $participants Aggregated participants.
@@ -400,15 +624,20 @@ class service {
         foreach ($participants as &$p) {
             $p['userid'] = 0;
             $p['matchedby'] = '';
+            $remembered = $byid[(string)($p['googleuserid'] ?? '')] ?? null;
+            if ($remembered && $remembered['decided']) {
+                $p['userid'] = $remembered['userid'];
+                $p['matchedby'] = $remembered['userid'] ? 'googleuser' : '';
+                continue;
+            }
             $email = \core_text::strtolower(trim((string)($p['email'] ?? '')));
             if ($email !== '' && isset($byemail[$email])) {
                 $p['userid'] = $byemail[$email];
                 $p['matchedby'] = 'email';
                 continue;
             }
-            $gid = (string)($p['googleuserid'] ?? '');
-            if ($gid !== '' && isset($byid[$gid])) {
-                $p['userid'] = $byid[$gid];
+            if ($remembered && $remembered['userid']) {
+                $p['userid'] = $remembered['userid'];
                 $p['matchedby'] = 'googleuser';
                 continue;
             }
@@ -428,18 +657,18 @@ class service {
     /**
      * The user each signed-in participant's Google id was last tied to in this activity.
      *
-     * The latest decision on a Google id wins (a teacher's link or unlink, or an e-mail match), read
-     * by its timemodified, which {@see self::store()} keeps from the moment the decision was taken.
-     * An unlink as the latest decision ties the id to nobody, so undoing a pairing stops later
-     * fetches from matching it again; so does a latest decision for a user who is no longer a
-     * candidate (an older decision is never revived). Name matches are never remembered: a wrong
-     * guess must not become permanent. Only this activity's rows count, as {@see self::link_manually()}
-     * keeps one student per Google id within the activity.
+     * The latest decision of a teacher on a Google id wins (a link or an unlink), read by its
+     * timemodified, which {@see self::store()} keeps from the moment the decision was taken; an
+     * e-mail match, whatever its time, is remembered only while no teacher decided. An unlink as the latest
+     * decision ties the id to nobody, so undoing a pairing stops later fetches from matching it again; so
+     * does a latest decision for a user who is no longer a candidate (an older decision is never revived).
+     * Name matches are never remembered: a wrong guess must not become permanent. Only this activity's rows
+     * count, as {@see self::link_manually()} keeps one student per Google id within the activity.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param array[] $participants Aggregated participants.
      * @param \stdClass[] $candidates id => user, as {@see self::get_candidates()}.
-     * @return int[] Google id => user id.
+     * @return array[] Google id => ['userid' => int (0 for nobody), 'decided' => bool (by a teacher)].
      */
     protected static function remembered_google_ids(\stdClass $googlemeet, array $participants, array $candidates): array {
         global $DB;
@@ -455,10 +684,10 @@ class service {
             'm'
         );
         $rows = $DB->get_records_sql(
-            "SELECT a.id, a.googleuserid, a.userid
+            "SELECT a.id, a.googleuserid, a.userid, a.matchedby
                FROM {googlemeet_attendance} a
               WHERE a.googlemeetid = :googlemeetid AND a.googleuserid $gsql AND a.matchedby $msql
-           ORDER BY a.timemodified DESC, a.id DESC",
+           ORDER BY CASE WHEN a.matchedby = 'email' THEN 1 ELSE 0 END, a.timemodified DESC, a.id DESC",
             $gparams + $mparams + ['googlemeetid' => (int)$googlemeet->id]
         );
         $decided = [];
@@ -468,9 +697,10 @@ class service {
                 continue;
             }
             $decided[$row->googleuserid] = true;
-            if ((int)$row->userid && isset($candidates[$row->userid])) {
-                $byid[$row->googleuserid] = (int)$row->userid;
-            }
+            $byid[$row->googleuserid] = [
+                'userid' => isset($candidates[$row->userid]) ? (int)$row->userid : 0,
+                'decided' => $row->matchedby !== 'email',
+            ];
         }
         return $byid;
     }
@@ -522,12 +752,17 @@ class service {
     }
 
     /**
-     * Replace the stored attendance of a session, merging participants matched to the same user.
+     * Store the attendance of a session: one row per participant, over the rows it already had.
      *
-     * Teacher decisions from a previous fetch (manual link or unlink) win over automatic matching
-     * for the same person ({@see person_key()}) and keep the time they were taken: that time orders
-     * the decisions {@see self::remembered_google_ids()} follows, so a re-fetch of an older session
-     * never makes its decision the latest one.
+     * Under the activity's lock. A teacher's decision from a previous fetch (manual link or unlink) wins
+     * over automatic matching for the same person of this session ({@see self::person_key()}) and keeps
+     * the time it was taken: that time orders the decisions {@see self::remembered_google_ids()}
+     * follows, so a re-fetch of an older session never makes its decision the latest one. A person
+     * already stored keeps their row, so that a page opened before the fetch still acts on it.
+     *
+     * A student who joined with two accounts has a row for each, which a teacher can undo one by one;
+     * the time both were in the room is counted in the first only, so the rows add up to the time the
+     * student was there. An erased person ({@see privacy::delete()}) is not stored again.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $eventid Session id.
@@ -538,42 +773,30 @@ class service {
     public static function store(\stdClass $googlemeet, int $eventid, array $participants, int $now): void {
         global $DB;
 
-        $manual = [];
-        [$msql, $mparams] = $DB->get_in_or_equal([self::MATCH_MANUAL, self::MATCH_UNLINKED], SQL_PARAMS_NAMED);
-        $oldrows = $DB->get_records_select(
-            'googlemeet_attendance',
-            "eventid = :eventid AND matchedby $msql",
-            ['eventid' => $eventid] + $mparams
-        );
-        $decidedat = [];
-        foreach ($oldrows as $old) {
-            $manual[self::person_key((array)$old)] = (int)$old->userid;
-            $decidedat[self::person_key((array)$old)] = (int)$old->timemodified;
+        $erased = [];
+        $olds = [];
+        foreach ($DB->get_records('googlemeet_attendance', ['eventid' => $eventid], 'id') as $old) {
+            if ($old->matchedby === self::MATCH_ERASED) {
+                $erased[$old->googleuserid] = true;
+            } else {
+                $olds[self::person_key((array)$old)][] = $old;
+            }
+        }
+        $namesakes = [];
+        foreach ($participants as $i => $p) {
+            $key = self::person_key($p);
+            if (isset($erased[privacy::erased_id($key)])) {
+                unset($participants[$i]);
+                continue;
+            }
+            $namesakes[$key] = ($namesakes[$key] ?? 0) + 1;
         }
 
         $rows = [];
         foreach ($participants as $p) {
             $key = self::person_key($p);
-            $modified = $now;
-            if (isset($manual[$key])) {
-                $p['userid'] = $manual[$key];
-                $p['matchedby'] = $manual[$key] ? self::MATCH_MANUAL : self::MATCH_UNLINKED;
-                $modified = $decidedat[$key];
-            }
-            $rowkey = !empty($p['userid']) ? 'u:' . $p['userid'] : 'p:' . $key;
-            if (isset($rows[$rowkey])) {
-                // Same student from two Google identities/devices: combine.
-                $row = $rows[$rowkey];
-                $row->timejoined = min($row->timejoined, (int)$p['timejoined']);
-                $row->timeleft = max($row->timeleft, (int)$p['timeleft']);
-                $row->durationseconds = min(
-                    $row->timeleft - $row->timejoined,
-                    $row->durationseconds + (int)$p['durationseconds']
-                );
-                $row->sessions += (int)$p['sessions'];
-                continue;
-            }
-            $rows[$rowkey] = (object)[
+            $old = self::take_stored($olds, $key, (int)$p['timejoined'], $namesakes[$key]);
+            $row = (object)[
                 'googlemeetid' => (int)$googlemeet->id,
                 'eventid' => $eventid,
                 'userid' => (int)($p['userid'] ?? 0),
@@ -587,16 +810,71 @@ class service {
                 'durationseconds' => (int)$p['durationseconds'],
                 'sessions' => (int)$p['sessions'],
                 'timecreated' => $now,
-                'timemodified' => $modified,
+                'timemodified' => $now,
             ];
+            $decided = false;
+            if ($old) {
+                $row->id = $old->id;
+                $row->timecreated = $old->timecreated;
+                $decided = in_array($old->matchedby, [self::MATCH_MANUAL, self::MATCH_UNLINKED], true);
+                if ($decided) {
+                    $row->userid = (int)$old->userid;
+                    $row->matchedby = $old->matchedby;
+                    $row->timemodified = $old->timemodified;
+                }
+            }
+            $rows[] = ['row' => $row, 'intervals' => $p['intervals'] ?? [], 'rank' => $decided ? 0 : 1];
         }
 
+        // The account a teacher linked comes first among a student's accounts, then the one that joined first.
+        usort(
+            $rows,
+            static fn(array $a, array $b): int => [$a['rank'], $a['row']->timejoined] <=> [$b['rank'], $b['row']->timejoined]
+        );
+        $counted = [];
         $transaction = $DB->start_delegated_transaction();
-        $DB->delete_records('googlemeet_attendance', ['eventid' => $eventid]);
-        if ($rows) {
-            $DB->insert_records('googlemeet_attendance', array_values($rows));
+        try {
+            foreach ($rows as ['row' => $row, 'intervals' => $intervals]) {
+                if ($row->userid && $intervals) {
+                    $before = $counted[$row->userid] ?? [];
+                    $counted[$row->userid] = array_merge($before, $intervals);
+                    $row->durationseconds = self::union_seconds($counted[$row->userid]) - self::union_seconds($before);
+                }
+                if (isset($row->id)) {
+                    $DB->update_record('googlemeet_attendance', $row);
+                } else {
+                    $DB->insert_record('googlemeet_attendance', $row);
+                }
+            }
+            $gone = array_map(static fn(\stdClass $old): int => (int)$old->id, array_merge([], ...array_values($olds)));
+            $DB->delete_records_list('googlemeet_attendance', 'id', $gone);
+            self::recount((int)$googlemeet->id, $eventid);
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            $transaction->rollback($e);
         }
-        $transaction->allow_commit();
+    }
+
+    /**
+     * Take the stored row of a participant out of the session's stored rows.
+     *
+     * People without a Google id can share a key: the first join, which a later read repeats, tells
+     * them apart. When it changed, the row is still theirs if nobody else could own it.
+     *
+     * @param array $olds Stored rows left, by {@see self::person_key()}.
+     * @param string $key Key of the participant.
+     * @param int $timejoined First join of the participant.
+     * @param int $namesakes Participants of this read with that key.
+     * @return \stdClass|null The row, null when this person had none.
+     */
+    private static function take_stored(array &$olds, string $key, int $timejoined, int $namesakes): ?\stdClass {
+        foreach ($olds[$key] ?? [] as $i => $old) {
+            if ((int)$old->timejoined === $timejoined || ($namesakes === 1 && count($olds[$key]) === 1)) {
+                unset($olds[$key][$i]);
+                return $old;
+            }
+        }
+        return null;
     }
 
     /**
@@ -605,7 +883,7 @@ class service {
      * @param array $p Participant or attendance row.
      * @return string
      */
-    protected static function person_key(array $p): string {
+    public static function person_key(array $p): string {
         $gid = (string)($p['googleuserid'] ?? '');
         if ($gid !== '') {
             return 'g:' . $gid;
@@ -626,13 +904,46 @@ class service {
      * @param \stdClass $googlemeet Activity record.
      * @param int $attendanceid Attendance row id.
      * @param int $userid User to link (0 to unlink).
-     * @param int|null $viewerid Teacher doing it: a refusal names the student the Google account is tied
-     *     to only when that student is inside the teacher's group fence ({@see report::link_candidates()}).
+     * @param int|null $viewerid Teacher doing it: {@see report::can_link()} is asked for them under the
+     *     activity's lock, and a refusal names the student the Google account is tied to only when that
+     *     student is inside the teacher's group fence ({@see report::link_candidates()}).
      * @return void
-     * @throws \moodle_exception invaliduser, attendance_link_duplicate, attendance_link_taken or
+     * @throws \moodle_exception attendance_busy, invaliduser, attendance_link_duplicate, attendance_link_taken or
      *     attendance_link_taken_other.
      */
     public static function link_manually(\stdClass $googlemeet, int $attendanceid, int $userid, ?int $viewerid = null): void {
+        [$row, $previous] = self::with_lock(
+            (int)$googlemeet->id,
+            static fn(): array => self::decide_link($googlemeet, $attendanceid, $userid, $viewerid)
+        );
+
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
+        $data = [
+            'context' => \context_module::instance($cm->id),
+            'objectid' => (int)$row->id,
+            'other' => ['sessionid' => (int)$row->eventid],
+        ];
+        $relateduserid = $userid ?: $previous;
+        if ($relateduserid) {
+            $data['relateduserid'] = $relateduserid;
+        }
+        $event = $userid
+            ? \mod_googlemeet\event\attendance_participant_linked::create($data)
+            : \mod_googlemeet\event\attendance_participant_unlinked::create($data);
+        $event->trigger();
+    }
+
+    /**
+     * Check and store a link or unlink, under the activity's lock ({@see self::link_manually()}).
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param int $attendanceid Attendance row id.
+     * @param int $userid User to link (0 to unlink).
+     * @param int|null $viewerid Teacher doing it, null for none to check.
+     * @return array The changed row and the user it held before (0 for none).
+     * @throws \moodle_exception As {@see self::link_manually()}.
+     */
+    private static function decide_link(\stdClass $googlemeet, int $attendanceid, int $userid, ?int $viewerid): array {
         global $DB;
 
         $row = $DB->get_record(
@@ -641,7 +952,10 @@ class service {
             '*',
             MUST_EXIST
         );
-        if ($userid && !isset(self::get_candidates($googlemeet)[$userid])) {
+        if ($row->matchedby === self::MATCH_ERASED || ($userid && !isset(self::get_candidates($googlemeet)[$userid]))) {
+            throw new \moodle_exception('invaliduser');
+        }
+        if ($viewerid !== null && !report::can_link($googlemeet, (int)$row->eventid, $attendanceid, $userid, $viewerid)) {
             throw new \moodle_exception('invaliduser');
         }
         if (
@@ -670,30 +984,23 @@ class service {
         $row->matchedby = $userid ? self::MATCH_MANUAL : self::MATCH_UNLINKED;
         $row->timemodified = time();
         $DB->update_record('googlemeet_attendance', $row);
-
-        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
-        $data = [
-            'context' => \context_module::instance($cm->id),
-            'objectid' => (int)$row->id,
-            'other' => ['sessionid' => (int)$row->eventid],
-        ];
-        $relateduserid = $userid ?: $previous;
-        if ($relateduserid) {
-            $data['relateduserid'] = $relateduserid;
+        self::recount((int)$googlemeet->id, (int)$row->eventid);
+        if ($previous && $previous !== $userid) {
+            if ($DB->record_exists('googlemeet_attendance', ['eventid' => $row->eventid, 'userid' => $previous])) {
+                // Another account of that student holds only the minutes this one did not: read them again.
+                self::requeue((int)$googlemeet->id, (int)$row->eventid);
+            }
         }
-        $event = $userid
-            ? \mod_googlemeet\event\attendance_participant_linked::create($data)
-            : \mod_googlemeet\event\attendance_participant_unlinked::create($data);
-        $event->trigger();
+        return [$row, $previous];
     }
 
     /**
      * The other student a Google id is tied to in this activity, by the same rule the matcher follows.
      *
-     * The latest decision on the Google id in this activity counts ({@see self::remembered_google_ids()}):
-     * a manual link or an e-mail match ties it to that student while they are still a candidate; a
-     * later "unlinked" decision frees it. The row being linked is left out, since its own decision is
-     * the one being replaced.
+     * The latest decision of a teacher on the Google id in this activity counts, else its e-mail match ({@see
+     * self::remembered_google_ids()}): a manual link or an e-mail match ties it to that student while they
+     * are still a candidate; a later "unlinked" decision frees it. The row being linked is left out, since
+     * its own decision is the one being replaced.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param string $googleuserid Meet signed-in user id.
@@ -719,7 +1026,7 @@ class service {
                FROM {googlemeet_attendance} a
               WHERE a.googlemeetid = :googlemeetid AND a.googleuserid = :googleuserid AND a.matchedby $msql
                     AND a.id <> :attendanceid
-           ORDER BY a.timemodified DESC, a.id DESC",
+           ORDER BY CASE WHEN a.matchedby = 'email' THEN 1 ELSE 0 END, a.timemodified DESC, a.id DESC",
             $mparams + [
                 'googlemeetid' => (int)$googlemeet->id,
                 'googleuserid' => $googleuserid,
@@ -776,9 +1083,9 @@ class service {
             "SELECT a.*, u.email AS useremail, $fields
                FROM {googlemeet_attendance} a
           LEFT JOIN {user} u ON u.id = a.userid
-              WHERE a.googlemeetid = :googlemeetid AND a.eventid = :eventid
+              WHERE a.googlemeetid = :googlemeetid AND a.eventid = :eventid AND a.matchedby <> :erased
            ORDER BY CASE WHEN a.userid = 0 THEN 1 ELSE 0 END, u.lastname, u.firstname, a.displayname",
-            ['googlemeetid' => $googlemeetid, 'eventid' => $eventid]
+            ['googlemeetid' => $googlemeetid, 'eventid' => $eventid, 'erased' => self::MATCH_ERASED]
         );
     }
 

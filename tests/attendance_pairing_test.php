@@ -250,6 +250,10 @@ final class attendance_pairing_test extends \advanced_testcase {
         $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
         $this->getDataGenerator()->create_group_member(['groupid' => $group->id, 'userid' => $bruno->id]);
         $this->getDataGenerator()->create_group_member(['groupid' => $group->id, 'userid' => $this->tutor->id]);
+        // Pairing is manageattendance, which the service asks nobody for but the row a fenced teacher is shown needs.
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        $coursecontext = \context_course::instance($this->course->id);
+        assign_capability('mod/googlemeet:manageattendance', CAP_ALLOW, $roleid, $coursecontext);
         // The precondition: Ana is outside the tutor's fence, Bruno inside it.
         $fence = report::link_candidates($this->googlemeet, (int)$this->tutor->id);
         $this->assertArrayHasKey($bruno->id, $fence);
@@ -475,7 +479,8 @@ final class attendance_pairing_test extends \advanced_testcase {
     public function test_link_action_refuses_rows_of_another_activity_or_session(): void {
         $this->setUser($this->teacher);
         $other = $this->create_activity();
-        $elsewhere = $this->session(2, $other);
+        // Another day: two classes planned for the same time in one room share no meeting.
+        $elsewhere = $this->session(3, $other);
         $this->fetch($elsewhere, $other);
         $s1 = $this->session(2);
         $s2 = $this->session(1);

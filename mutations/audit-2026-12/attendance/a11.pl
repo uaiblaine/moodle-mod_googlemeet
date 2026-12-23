@@ -1,0 +1,1 @@
+s/\$sessionitems \= \$this\-\>list_all\(\'participantsessions\'\, \[\'parent\' \=\> \$item\-\>name\]\, \'participantSessions\'\)\;/try { \$sessionitems = \$this->list_all('participantsessions', ['parent' => \$item->name], 'participantSessions'); } catch (\\Throwable \$e) { \$sessionitems = []; }/;
