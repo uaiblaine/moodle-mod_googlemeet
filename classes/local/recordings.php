@@ -286,8 +286,7 @@ class recordings {
             $update = self::lookup_fields_update($googlemeetrecording, $incoming);
             $update += self::placement_update($googlemeetrecording, $update, $sessions, $extraminutes);
             if (empty($googlemeetrecording->notestext) && !empty($incoming->notestext)) {
-                $update['notestext'] = $incoming->notestext;
-                $update['notesdocid'] = $incoming->notesdocid ?? null;
+                $update += recording_notes::new_content($incoming->notestext, $incoming->notesdocid ?? null);
             }
             if ($update) {
                 $DB->update_record('googlemeet_recordings', (object)($update + [
@@ -345,8 +344,10 @@ class recordings {
                     'timemodified' => time(),
                 ];
                 if (empty($existing->notestext) && !empty($restorerecording->notestext)) {
-                    $update->notestext = $restorerecording->notestext;
-                    $update->notesdocid = $restorerecording->notesdocid ?? null;
+                    $notes = recording_notes::new_content($restorerecording->notestext, $restorerecording->notesdocid ?? null);
+                    foreach ($notes as $field => $value) {
+                        $update->$field = $value;
+                    }
                 }
                 $lookup = self::lookup_fields_update($existing, $restorerecording);
                 $lookup += self::placement_update($existing, $lookup, $sessions, $extraminutes);

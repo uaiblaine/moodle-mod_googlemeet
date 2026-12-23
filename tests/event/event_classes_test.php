@@ -28,6 +28,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[CoversClass(recording_updated::class)]
+#[CoversClass(recording_notes_reviewed::class)]
 #[CoversClass(recording_trashed::class)]
 #[CoversClass(recordings_bulk_trashed::class)]
 #[CoversClass(recording_restored::class)]
@@ -45,6 +46,7 @@ final class event_classes_test extends \advanced_testcase {
     public static function event_provider(): array {
         return [
             'recording_updated' => ['recording_updated', 'recording', ['field' => 'name'], ['field' => 'notes']],
+            'recording_notes_reviewed' => ['recording_notes_reviewed', 'recording', ['released' => false], []],
             'recording_trashed' => ['recording_trashed', 'recording', ['bulk' => false], []],
             'recordings_bulk_trashed' => ['recordings_bulk_trashed', null, ['count' => 3], []],
             'recording_restored' => ['recording_restored', 'recording', [], null],

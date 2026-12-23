@@ -138,6 +138,9 @@
     "transcript": "<p>Good morning, today we look at the administrative act.</p>",
     "hasnotes": true,
     "notes": "<p>Summary written by Gemini in Meet.</p>",
+    "notesreview": true,
+    "notesreleased": false,
+    "notesseen": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
     "hasrecordingnav": true,
     "haspreviousrecording": true,
     "previousrecordingurl": "https://example.com/mod/googlemeet/view.php?id=5&recording=11",
@@ -299,6 +302,7 @@
     {{/caneditrecording}}
     {{#hasnotes}}
     <li class="nav-item" role="presentation">
+        {{#notesreview}}{{^notesreleased}}<span class="googlemeet-tab-count googlemeet-tab-count-warning">{{# str }} notes_chip, mod_googlemeet {{/ str }}</span>{{/notesreleased}}{{/notesreview}}
       <button class="nav-link" id="googlemeet-notes-tab" data-hub-tab="notes" data-bs-toggle="tab" data-bs-target="#googlemeet-notes-panel" type="button" role="tab" aria-controls="googlemeet-notes-panel" aria-selected="false">
         {{# str }} hub_tab_notes_meet, mod_googlemeet {{/ str }}
       </button>
@@ -557,6 +561,21 @@
       {{^hasanalysis}}<div class="alert alert-info">{{# str }} ai_transcript_loading, mod_googlemeet {{/ str }}</div>{{/hasanalysis}}
     </div>
     {{/caneditrecording}}
+      {{#notesreview}}
+      <div class="alert {{#notesreleased}}alert-success{{/notesreleased}}{{^notesreleased}}alert-warning{{/notesreleased}} googlemeet-ai-review-banner googlemeet-notes-review" role="status">
+        <div class="googlemeet-ai-review-banner-text">
+          {{#notesreleased}}
+          <strong>{{# str }} notes_released_title, mod_googlemeet {{/ str }}</strong>
+          {{/notesreleased}}
+          {{^notesreleased}}
+          <strong>{{# str }} notes_pending_title, mod_googlemeet {{/ str }}</strong>
+          <div class="small">{{# str }} notes_pending_hint, mod_googlemeet {{/ str }}</div>
+          {{/notesreleased}}
+        </div>
+        {{#notesreleased}}<button type="button" class="btn btn-outline-secondary btn-sm googlemeet-notes-release" data-release="0" data-seen="{{notesseen}}">{{# str }} notes_withdraw, mod_googlemeet {{/ str }}</button>{{/notesreleased}}
+        {{^notesreleased}}<button type="button" class="btn btn-primary btn-sm googlemeet-notes-release" data-release="1" data-seen="{{notesseen}}">{{# str }} notes_release, mod_googlemeet {{/ str }}</button>{{/notesreleased}}
+      </div>
+      {{/notesreview}}
     {{#hasnotes}}
     <div class="tab-pane fade" id="googlemeet-notes-panel" role="tabpanel" aria-labelledby="googlemeet-notes-tab">
       <p class="googlemeet-notes-origin">{{# str }} hub_notes_origin, mod_googlemeet {{/ str }}</p>

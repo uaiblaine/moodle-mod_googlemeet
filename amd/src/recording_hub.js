@@ -24,6 +24,7 @@
 import Ajax from 'core/ajax';
 import * as Notification from 'core/notification';
 import Modal from 'core/modal';
+import ModalEvents from 'core/modal_events';
 import {getStrings} from 'core/str';
 // Moodle 5.2 and 5.3 both map theme_boost/index to the Bootstrap 5 bundle (5.3 until 7.0).
 import {Modal as BootstrapModal, Tab} from 'theme_boost/index';
@@ -66,6 +67,8 @@ const stringRequests = [
     {key: 'transcript_search_match_aria', component: COMPONENT},
     {key: 'name', component: 'core'},
     {key: 'cancel', component: 'core'},
+    {key: 'hub_tab_notes_meet', component: COMPONENT},
+    {key: 'notes_changed', component: COMPONENT},
     {key: 'savechanges', component: 'core'},
 ];
 
@@ -1375,6 +1378,32 @@ const bindRecordingManagement = () => {
             return;
         }).catch(Notification.exception);
     }));
+    findAll('.googlemeet-notes-release').forEach(button => button.addEventListener('click', () => {
+        button.disabled = true;
+        Ajax.call([{
+            methodname: 'mod_googlemeet_review_recording_notes',
+            args: {
+                coursemoduleid: settings.cmid,
+                recordingid: settings.recordingid,
+                release: button.dataset.release === '1',
+                seen: button.dataset.seen,
+            },
+        }])[0].then(response => {
+            // The page shows the notes as students get them: load it again, also when the text is a newer one.
+            return response.changed ? Notification.alert(strings.hub_tab_notes_meet, strings.notes_changed) : null;
+        }).then(modal => {
+            if (modal) {
+                modal.getRoot().on(ModalEvents.hidden, reloadHub);
+            } else {
+                reloadHub();
+            }
+            return;
+        }).catch(error => {
+            button.disabled = false;
+            Notification.exception(error);
+        });
+    }));
+
 
     findAll('.recordingeditname').forEach(trigger => trigger.addEventListener('click', () => {
         const title = findOne('.recording-name-text');
