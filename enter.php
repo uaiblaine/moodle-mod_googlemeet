@@ -48,8 +48,10 @@ if ($roomurl === null) {
 
 // Only log requests coming from the activity's own button: a forged cross-site link must not
 // create entries in the user's log. Guests share one account, so their entries are not logged.
-// The redirect to the room happens either way.
-if (confirm_sesskey() && !isguestuser()) {
+// The redirect to the room happens either way, so the key is read optionally: confirm_sesskey() without one
+// would throw on the missing parameter.
+$sesskey = optional_param('sesskey', '', PARAM_RAW);
+if ($sesskey !== '' && confirm_sesskey($sesskey) && !isguestuser()) {
     room_entry::log($googlemeet, $cm, $context, 'web');
 }
 

@@ -138,14 +138,16 @@ class reminders {
                 try {
                     self::send($user, $event);
                 } catch (\Throwable $e) {
-                    mtrace('mod_googlemeet reminder failed for user ' . $user->id . ': ' . $e->getMessage());
+                    mtrace('mod_googlemeet reminder failed for user ' . $user->id . ': '
+                        . log_text::one_line($e->getMessage()));
                     continue;
                 }
                 try {
                     self::notify_done($user->id, $event->id, (int)$event->kind);
                 } catch (\dml_write_exception $e) {
                     // Already recorded by an overlapping run: keep going with the other users.
-                    mtrace('mod_googlemeet reminder already recorded for user ' . $user->id . ': ' . $e->getMessage());
+                    mtrace('mod_googlemeet reminder already recorded for user ' . $user->id . ': '
+                        . log_text::one_line($e->getMessage()));
                 }
                 $sent++;
             }
@@ -392,11 +394,10 @@ class reminders {
             '%cmid%' => (int) $event->cmid,
         ];
 
-        // Use str_replace (literal), not preg_replace: replacement values can legitimately contain
-        // regex backreference sequences such as $0 or \1 (e.g. in a user's name), which preg_replace
-        // would interpret and corrupt.
+        // The strtr() call reads the template once: a value that reads like a placeholder (a user called "%url%") is
+        // not filled in turn, as str_replace() would, nor read as a backreference, as preg_replace() would.
         $template = !empty($config->emailcontent) ? $config->emailcontent : get_string('emailcontent_default', 'googlemeet');
-        $emailcontent = str_replace(array_keys($templatevars), array_values($templatevars), $template);
+        $emailcontent = strtr($template, $templatevars);
 
         return $emailcontent;
     }
