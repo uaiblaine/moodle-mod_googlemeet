@@ -289,7 +289,7 @@ class report_builder {
     }
 
     /**
-     * Rows for \core\dataformat::download_data().
+     * Plain text rows for {@see table_export::download()}, which escapes them where the format needs it.
      *
      * @param array $data Result of build().
      * @param string[] $identityfields Extra identity fields (e.g. email) to export.
