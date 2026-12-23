@@ -434,12 +434,20 @@ final class recording_notes_test extends \advanced_testcase {
         global $DB;
         set_config('makerecordingspublic', 0, 'googlemeet');
         set_config('ai_autogenerate', 0, 'googlemeet');
-        $this->setAdminUser();
+        // The texts are read with the organiser's account, so the activity needs one who may sync.
+        $DB->set_field('user', 'email', 'organiser@example.com', ['id' => $this->teacher->id]);
+        $this->googlemeet->creatoremail = 'organiser@example.com';
+        $this->googlemeet->creatoruserid = $this->teacher->id;
+        $DB->update_record('googlemeet', $this->googlemeet);
+        $this->setUser($DB->get_record('user', ['id' => $this->teacher->id]));
         $erased = ['notestext' => null, 'notesdocid' => null, 'notesreviewed' => 1];
 
         // The deferred enrichment, from the document Meet named.
         $row = $this->recording(['notesdocid' => 'notes1', 'transcripttext' => 'x'] + $erased);
-        $drive = new recording_locator_fake_drive_service(['videos' => [], 'docs' => []], [], [
+        $video = ['id' => $row->recordingid, 'name' => $this->googlemeet->name . ' - Recording', 'permissionIds' => ['owner'],
+            'owners' => [['me' => true]], 'videoMediaMetadata' => ['durationMillis' => '2400000'],
+            'createdTime' => gmdate('Y-m-d\TH:i:s\Z', (int)$row->createdtime), 'webViewLink' => $row->webviewlink];
+        $drive = new recording_locator_fake_drive_service(['videos' => [], 'docs' => []], [$row->recordingid => $video], [
             'notes1|text/html' => '<html><body><h3>Summary</h3><p>New notes</p></body></html>',
         ]);
         recording_locator_testable_client::make($drive, new local\attendance\recording_locator_fake_meet_source([], []))

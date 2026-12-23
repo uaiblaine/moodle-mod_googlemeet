@@ -114,7 +114,7 @@ class process_recording_enrichment extends \core\task\adhoc_task {
             $processedids = $client->enrich_recordings($googlemeet, $recordingids);
         } catch (organiser_exception $e) {
             // Trying again changes nothing until somebody acts; auto-sync tells the teachers.
-            mtrace('mod_googlemeet enrichment: ' . $e->getMessage() . ' Not retrying.');
+            mtrace('mod_googlemeet enrichment: ' . \mod_googlemeet\local\log_text::one_line($e->getMessage()) . ' Not retrying.');
             return;
         } finally {
             if ($impersonation !== null) {

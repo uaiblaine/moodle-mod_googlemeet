@@ -702,8 +702,8 @@ class question_service {
      * Load the optional local_questions leak-check library (fugaslib) if it is installed.
      *
      * The leak check lives in local_questions; this plugin must keep working when that
-     * plugin is missing or its API changes. In that case the check is skipped and a
-     * debugging notice is emitted (once per request) instead of a fatal error.
+     * plugin is missing or its API changes. In both cases the check is skipped; a changed API
+     * is told with a debugging notice (once per request) instead of a fatal error.
      *
      * @param string[] $functions Functions that must exist after loading the library.
      * @return bool True if the library is loaded and all required functions exist.
@@ -713,9 +713,11 @@ class question_service {
         static $warned = false;
 
         $path = $CFG->dirroot . '/local/questions/fugaslib.php';
-        if (file_exists($path)) {
-            require_once($path);
+        if (!file_exists($path)) {
+            // A site without that plugin has nothing to be told about.
+            return false;
         }
+        require_once($path);
         $missing = array_filter($functions, static function (string $fn): bool {
             return !function_exists($fn);
         });
