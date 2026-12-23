@@ -29,6 +29,7 @@
     "id": 1,
     "visible": 1,
     "displayname": "Ley General Sanidad",
+    "actionslabel": "Actions for \"Ley General Sanidad\"",
     "originalname": "Clases - 2026/06/25 16:41 CEST - Recording",
     "webviewlink": "https://drive.google.com/file/d/xxx/view",
     "managematerialsurl": "https://example.com/mod/googlemeet/material.php?id=1&recording=1",
@@ -42,7 +43,7 @@
   <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle googlemeet-row-actions-toggle"
           id="googlemeet-row-actions-{{id}}" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
           data-bs-popper-config='{"strategy":"fixed"}'
-          aria-label="{{# str }} list_actions_aria, mod_googlemeet, {{displayname}} {{/ str }}">
+          aria-label="{{actionslabel}}">
     {{# str }} list_actions, mod_googlemeet {{/ str }}
   </button>
   <ul class="dropdown-menu dropdown-menu-end googlemeet-row-actions-menu" aria-labelledby="googlemeet-row-actions-{{id}}">
