@@ -34,7 +34,7 @@
     "duration": "1:02:00",
     "durationseconds": 3720,
     "hasrecordedspan": true,
-    "recordedspanlabel": "Recorded 08:57–10:02 (65 min)",
+    "recordedspanlabel": "Recorded 08:57–10:02",
     "runspastendlabel": "Recording continued 2 min after the scheduled end",
     "hasspanbar": true,
     "spanscheduledstyle": "left: 4.62%; width: 92.31%;",
@@ -61,6 +61,7 @@
     "progressunseen": false,
     "progresswatchedseconds": 1500,
     "progressthresholdseconds": 2976,
+    "progressstatusclass": "googlemeet-status--warning",
     "progressstatuslabel": "Started",
     "progressarialabel": "Viewing status: Started",
     "showprogressbar": true,
@@ -156,14 +157,14 @@
   </div>
 
   <header class="googlemeet-hub-heading googlemeet-hub-titlebar">
-    <h3 class="googlemeet-hub-title">
+    <h2 class="googlemeet-hub-title">
       <span class="recording-name-text" title="{{originalname}}" data-originalname="{{originalname}}">{{name}}</span>
       {{#caneditrecording}}
         <button type="button" class="recordingeditname googlemeet-edit-btn googlemeet-button-reset ms-1 d-print-none" data-id="{{recordingid}}" title="{{# str }} edit {{/ str }}" aria-label="{{# str }} edit {{/ str }}">
           {{# pix }} i/edit, core {{/ pix }}
         </button>
       {{/caneditrecording}}
-    </h3>
+    </h2>
     {{#hassubtitle}}<div class="googlemeet-hub-subtitle">{{subtitle}}</div>{{/hassubtitle}}
     <div class="googlemeet-hub-meta">
       {{#datelabel}}<time datetime="{{datetimeiso}}">{{datelabel}}</time>{{/datelabel}}
@@ -207,7 +208,7 @@
     {{#haschapters}}
     <aside class="googlemeet-chapters-panel mb-3" aria-labelledby="googlemeet-chapters-title">
       <div class="googlemeet-chapters-header">
-        <h4 id="googlemeet-chapters-title">{{# str }} hub_chapters_heading, mod_googlemeet {{/ str }} <span class="googlemeet-chapters-count">({{chaptercount}})</span></h4>
+        <h3 id="googlemeet-chapters-title" class="googlemeet-chapters-heading">{{# str }} hub_chapters_heading, mod_googlemeet {{/ str }} <span class="googlemeet-chapters-count">({{chaptercount}})</span></h3>
         <button type="button" class="btn btn-outline-secondary btn-sm googlemeet-chapters-toggle d-print-none" aria-expanded="true" aria-controls="googlemeet-chapters-body" data-label-show="{{# str }} chapters_show, mod_googlemeet {{/ str }}" data-label-hide="{{# str }} chapters_hide, mod_googlemeet {{/ str }}">{{# str }} chapters_hide, mod_googlemeet {{/ str }}</button>
       </div>
       <div id="googlemeet-chapters-body" class="googlemeet-chapters-body">
@@ -240,19 +241,11 @@
   </div>
 
   <div class="googlemeet-hub-header">
+    {{! Speaks when the state changes; the minutes left change too often to be read out. }}
+    <div class="visually-hidden" role="status" data-region="viewing-announcement"></div>
     <div class="googlemeet-hub-statusbar d-print-none">
       <div class="googlemeet-hub-progress" data-region="recording-progress" data-completed="{{#progresscompleted}}1{{/progresscompleted}}{{^progresscompleted}}0{{/progresscompleted}}" data-watchedseconds="{{progresswatchedseconds}}">
-        <span class="googlemeet-progress-badge {{#progresscompleted}}googlemeet-progress-badge-completed{{/progresscompleted}}{{#progresspartial}}googlemeet-progress-badge-partial{{/progresspartial}}{{#progressunseen}}googlemeet-progress-badge-unseen{{/progressunseen}}" aria-live="polite" aria-label="{{progressarialabel}}">
-          {{#progresscompleted}}<span aria-hidden="true">&#10003;</span>{{/progresscompleted}}
-          {{#progressunseen}}<span aria-hidden="true">&#9675;</span>{{/progressunseen}}
-          <span class="googlemeet-progress-status-text">{{progressstatuslabel}}</span>
-        </span>
-          <div class="googlemeet-progress-line {{^showprogressbar}}d-none{{/showprogressbar}}">
-            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
-              <div class="progress-bar" style="{{progressbarstyle}}"></div>
-            </div>
-            <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
-          </div>
+        {{> mod_googlemeet/local/viewing_progress }}
       </div>
       <button type="button" class="btn btn-sm googlemeet-mark-viewed {{#progresscompleted}}btn-outline-success{{/progresscompleted}}{{^progresscompleted}}btn-primary{{/progresscompleted}}" {{#progresscompleted}}disabled{{/progresscompleted}}>
         {{#progresscompleted}}{{# str }} recording_progress_completed, mod_googlemeet {{/ str }}{{/progresscompleted}}
@@ -280,7 +273,7 @@
       <button class="nav-link {{#questionsactive}}active{{/questionsactive}}" id="googlemeet-questions-tab" data-hub-tab="questions" data-bs-toggle="tab" data-bs-target="#googlemeet-questions-panel" type="button" role="tab" aria-controls="googlemeet-questions-panel" aria-selected="{{#questionsactive}}true{{/questionsactive}}{{^questionsactive}}false{{/questionsactive}}">
         {{# str }} hub_tab_questions, mod_googlemeet {{/ str }}
         {{#questioncount}}<span class="googlemeet-tab-count">{{questioncount}}</span>{{/questioncount}}
-        {{#canmanagequestions}}{{#hasdrafts}}<span class="googlemeet-tab-count googlemeet-tab-count-warning">{{# str }} hub_tab_drafts, mod_googlemeet, {{draftcount}} {{/ str }}</span>{{/hasdrafts}}{{/canmanagequestions}}
+        {{#canmanagequestions}}{{#hasdrafts}}<span class="googlemeet-status googlemeet-status--warning">{{# str }} hub_tab_drafts, mod_googlemeet, {{draftcount}} {{/ str }}</span>{{/hasdrafts}}{{/canmanagequestions}}
       </button>
     </li>
     {{/showquestionstab}}
@@ -303,7 +296,7 @@
     <li class="nav-item" role="presentation">
       <button class="nav-link" id="googlemeet-notes-tab" data-hub-tab="notes" data-bs-toggle="tab" data-bs-target="#googlemeet-notes-panel" type="button" role="tab" aria-controls="googlemeet-notes-panel" aria-selected="false">
         {{# str }} hub_tab_notes_meet, mod_googlemeet {{/ str }}
-        {{#notesreview}}{{^notesreleased}}<span class="googlemeet-tab-count googlemeet-tab-count-warning">{{# str }} notes_chip, mod_googlemeet {{/ str }}</span>{{/notesreleased}}{{/notesreview}}
+        {{#notesreview}}{{^notesreleased}}<span class="googlemeet-status googlemeet-status--warning">{{# str }} notes_chip, mod_googlemeet {{/ str }}</span>{{/notesreleased}}{{/notesreview}}
       </button>
     </li>
     {{/hasnotes}}
@@ -321,14 +314,14 @@
         <div class="googlemeet-study-layout">
           <div class="googlemeet-study-main">
         <section class="googlemeet-ai-section googlemeet-ai-summary" aria-labelledby="googlemeet-hub-summary-title">
-          <h4 id="googlemeet-hub-summary-title" class="googlemeet-hub-section-title">{{# str }} ai_summary, mod_googlemeet {{/ str }}</h4>
+          <h3 id="googlemeet-hub-summary-title" class="googlemeet-hub-section-title">{{# str }} ai_summary, mod_googlemeet {{/ str }}</h3>
           <div class="googlemeet-ai-summary-body" id="googlemeet-ai-summary-body">{{{summary}}}</div>
           <button type="button" class="btn btn-link btn-sm px-0 googlemeet-readmore d-none d-print-none" aria-expanded="false" aria-controls="googlemeet-ai-summary-body" data-label-more="{{# str }} hub_read_more, mod_googlemeet {{/ str }}" data-label-less="{{# str }} hub_read_less, mod_googlemeet {{/ str }}">{{# str }} hub_read_more, mod_googlemeet {{/ str }}</button>
         </section>
         {{#keypoints.0}}
         <section class="googlemeet-ai-section googlemeet-ai-keypoints" data-kp-hash="{{keypointshash}}" data-kp-state="{{keypointsstate}}" aria-labelledby="googlemeet-hub-keypoints-title">
           <div class="googlemeet-hub-section-head">
-            <h4 id="googlemeet-hub-keypoints-title" class="googlemeet-hub-section-title">{{# str }} ai_keypoints, mod_googlemeet {{/ str }} <span class="googlemeet-hub-section-count">{{keypointcount}}</span></h4>
+            <h3 id="googlemeet-hub-keypoints-title" class="googlemeet-hub-section-title">{{# str }} ai_keypoints, mod_googlemeet {{/ str }} <span class="googlemeet-hub-section-count">{{keypointcount}}</span></h3>
             <span class="googlemeet-keypoints-progress d-none d-print-none" aria-live="polite" data-template="{{# str }} hub_keypoints_reviewed, mod_googlemeet {{/ str }}"></span>
           </div>
           <p class="googlemeet-keypoints-hint d-none d-print-none">{{# str }} hub_keypoints_hint, mod_googlemeet {{/ str }}</p>
@@ -347,7 +340,7 @@
         <aside class="googlemeet-study-aside" aria-label="{{# str }} hub_study_aside_aria, mod_googlemeet {{/ str }}">
         {{#topics.0}}
         <section class="googlemeet-ai-section googlemeet-ai-topics" aria-labelledby="googlemeet-hub-topics-title">
-          <h4 id="googlemeet-hub-topics-title" class="googlemeet-hub-section-title">{{# str }} ai_topics, mod_googlemeet {{/ str }}</h4>
+          <h3 id="googlemeet-hub-topics-title" class="googlemeet-hub-section-title">{{# str }} ai_topics, mod_googlemeet {{/ str }}</h3>
           <p class="googlemeet-topics-hint d-print-none">{{# str }} hub_topics_hint, mod_googlemeet {{/ str }}</p>
           <ul class="googlemeet-hub-topics" role="list">
             {{#topics}}<li><a class="googlemeet-hub-topic" href="{{url}}" title="{{# str }} hub_topic_link_aria, mod_googlemeet, {{text}} {{/ str }}">{{text}}</a></li>{{/topics}}
@@ -356,14 +349,14 @@
         {{/topics.0}}
           {{^canmanagequestions}}{{#hasquestions}}
           <section class="googlemeet-ai-section googlemeet-study-cta d-print-none">
-            <h4 class="googlemeet-hub-section-title">{{# str }} hub_cta_practice_title, mod_googlemeet {{/ str }}</h4>
+            <h3 class="googlemeet-hub-section-title">{{# str }} hub_cta_practice_title, mod_googlemeet {{/ str }}</h3>
             <p>{{# str }} hub_cta_practice_text, mod_googlemeet, {{questioncount}} {{/ str }}</p>
             <button type="button" class="btn btn-primary btn-sm" data-hub-goto="questions">{{# str }} hub_cta_practice_button, mod_googlemeet {{/ str }}</button>
           </section>
           {{/hasquestions}}{{/canmanagequestions}}
           {{#hasmaterials}}
           <section class="googlemeet-ai-section googlemeet-study-cta googlemeet-study-cta-materials d-print-none">
-            <h4 class="googlemeet-hub-section-title">{{# str }} hub_tab_materials, mod_googlemeet {{/ str }} <span class="googlemeet-hub-section-count">{{materialcount}}</span></h4>
+            <h3 class="googlemeet-hub-section-title">{{# str }} hub_tab_materials, mod_googlemeet {{/ str }} <span class="googlemeet-hub-section-count">{{materialcount}}</span></h3>
             <button type="button" class="btn btn-outline-primary btn-sm" data-hub-goto="materials">{{# str }} hub_cta_materials_button, mod_googlemeet {{/ str }}</button>
           </section>
           {{/hasmaterials}}
@@ -375,8 +368,8 @@
         {{#aistatusispending}}<div class="alert alert-info">{{# str }} ai_status_chip_pending, mod_googlemeet {{/ str }}</div>{{/aistatusispending}}
         {{#aistatusisfailed}}<div class="alert alert-warning" role="alert">{{# str }} ai_status_chip_failed_student, mod_googlemeet {{/ str }}{{#aierror}}<div class="small text-muted mt-1">{{aierror}}</div>{{/aierror}}</div>{{/aistatusisfailed}}
         {{^aistatusisprocessing}}{{^aistatusispending}}{{^aistatusisfailed}}
-          {{#aienabled}}<div class="alert alert-info">{{# str }} ai_noanalysis, mod_googlemeet {{/ str }}</div>{{/aienabled}}
-          {{^aienabled}}<div class="alert alert-secondary">{{# str }} ai_notconfigured, mod_googlemeet {{/ str }}</div>{{/aienabled}}
+          {{#aienabled}}<div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} ai_noanalysis, mod_googlemeet {{/ str }}</p></div>{{/aienabled}}
+          {{^aienabled}}<div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} ai_notconfigured, mod_googlemeet {{/ str }}</p></div>{{/aienabled}}
         {{/aistatusisfailed}}{{/aistatusispending}}{{/aistatusisprocessing}}
       {{/hasanalysis}}
     </div>
@@ -387,8 +380,8 @@
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
           <div>
             <strong>{{questioncount}}</strong> {{# str }} hub_tab_questions, mod_googlemeet {{/ str }}
-            {{#draftcount}}<span class="badge bg-warning text-dark ms-1">{{draftcount}} {{# str }} question_status_draft, mod_googlemeet {{/ str }}</span>{{/draftcount}}
-            {{#publishedcount}}<span class="badge bg-success text-white ms-1">{{publishedcount}} {{# str }} question_status_published, mod_googlemeet {{/ str }}</span>{{/publishedcount}}
+            {{#draftcount}}<span class="googlemeet-status googlemeet-status--warning ms-1">{{draftcount}} {{# str }} question_status_draft, mod_googlemeet {{/ str }}</span>{{/draftcount}}
+            {{#publishedcount}}<span class="googlemeet-status googlemeet-status--success ms-1">{{publishedcount}} {{# str }} question_status_published, mod_googlemeet {{/ str }}</span>{{/publishedcount}}
           </div>
           <div class="d-flex gap-2 flex-wrap">
           {{#activitydraftcount}}
@@ -405,14 +398,17 @@
           {{/cangeneratequestions}}
           </div>
         </div>
+        {{! The panel's one status region: a generation of questions, and what publishing answered. }}
+        <div class="googlemeet-question-status" role="status" data-region="question-status" data-generating="{{#generationqueued}}1{{/generationqueued}}{{^generationqueued}}0{{/generationqueued}}">
         {{#generationqueued}}
-          <div class="alert alert-info googlemeet-question-generating">{{# str }} question_generating, mod_googlemeet {{/ str }}</div>
+          <div class="alert alert-info googlemeet-question-generating"><span class="googlemeet-wait"><span class="spinner-border spinner-border-sm googlemeet-wait-spinner" aria-hidden="true"></span><span>{{# str }} question_generating, mod_googlemeet {{/ str }}</span></span></div>
         {{/generationqueued}}
         {{#generationerror}}
           <div class="alert alert-warning googlemeet-question-generation-error">{{# str }} question_generate_failed, mod_googlemeet {{/ str }}<div class="small mt-1">{{generationerror}}</div></div>
         {{/generationerror}}
+        </div>
         {{^hasquestions}}
-          <div class="alert alert-secondary">{{# str }} question_empty_teacher, mod_googlemeet {{/ str }}</div>
+          <div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} question_empty_teacher, mod_googlemeet {{/ str }}</p></div>
         {{/hasquestions}}
         {{#hasquestions}}
           <div class="googlemeet-question-bulkbar mb-3" role="group" aria-label="{{# str }} question_bulk_actions, mod_googlemeet {{/ str }}">
@@ -424,7 +420,6 @@
             <button type="button" class="btn btn-outline-danger btn-sm googlemeet-question-bulk-discard" disabled>{{# str }} question_bulk_discard, mod_googlemeet {{/ str }}</button>
             {{#hasdrafts}}<button type="button" class="btn btn-outline-primary btn-sm googlemeet-question-publish-recording">{{# str }} question_publish_recording_count, mod_googlemeet, {{draftcount}} {{/ str }}</button>{{/hasdrafts}}
           </div>
-          <div class="googlemeet-question-bulk-status" role="status" aria-live="polite"></div>
           <div class="googlemeet-question-list">
             {{#questions}}
               <div class="card mb-3 googlemeet-question-card" data-questionid="{{id}}">
@@ -434,11 +429,11 @@
                       <input class="form-check-input mt-1 flex-shrink-0 googlemeet-question-select" type="checkbox" value="{{id}}" id="googlemeet-question-select-{{id}}" data-isdraft="{{#isdraft}}1{{/isdraft}}{{^isdraft}}0{{/isdraft}}">
                       <label class="fw-bold mb-0 text-break" for="googlemeet-question-select-{{id}}">{{{stem}}}</label>
                     </div>
-                    <span class="badge flex-shrink-0 {{#isready}}bg-success text-white{{/isready}}{{#isdraft}}bg-warning text-dark{{/isdraft}}">{{statuslabel}}</span>
+                    <span class="googlemeet-status flex-shrink-0{{#isready}} googlemeet-status--success{{/isready}}{{#isdraft}} googlemeet-status--warning{{/isdraft}}">{{statuslabel}}</span>
                   </div>
                   <ol class="mt-2">
                     {{#answers}}
-                      <li class="googlemeet-question-answer{{#correct}} googlemeet-question-answer-correct{{/correct}}">{{{text}}}{{#correct}} <span class="googlemeet-question-correct-tag"><span aria-hidden="true">&#10003;</span> {{# str }} question_answer_correct, mod_googlemeet {{/ str }}</span>{{/correct}}</li>
+                      <li class="googlemeet-question-answer{{#correct}} googlemeet-question-answer-correct{{/correct}}">{{{text}}}{{#correct}} <span class="googlemeet-status googlemeet-status--success googlemeet-question-correct-tag"><span aria-hidden="true">&#10003;</span> {{# str }} question_answer_correct, mod_googlemeet {{/ str }}</span>{{/correct}}</li>
                     {{/answers}}
                   </ol>
                   {{#haspracticestats}}<p class="googlemeet-question-practicestats small mb-2{{#practicestatslow}} googlemeet-question-practicestats-low{{/practicestatslow}}">{{practicestatslabel}}</p>{{/haspracticestats}}
@@ -468,9 +463,9 @@
         {{#hasquestions}}
           <div class="googlemeet-practice-player" data-loaded="0" data-progress-tpl="{{# str }} practice_progress, mod_googlemeet {{/ str }}">
             <div class="googlemeet-practice-head">
-              <h4 class="googlemeet-hub-section-title mb-0">{{# str }} practice_title, mod_googlemeet {{/ str }}</h4>
+              <h3 class="googlemeet-hub-section-title mb-0">{{# str }} practice_title, mod_googlemeet {{/ str }}</h3>
               <span class="googlemeet-practice-progress" aria-live="polite"></span>
-              <span class="googlemeet-practice-livescore d-none" data-template="{{# str }} practice_live_score, mod_googlemeet, __a__ {{/ str }}"></span>
+              <span class="googlemeet-status googlemeet-status--success googlemeet-practice-livescore d-none" data-template="{{# str }} practice_live_score, mod_googlemeet, __a__ {{/ str }}"></span>
             </div>
             <div class="progress googlemeet-practice-meter d-none" role="progressbar" aria-label="{{# str }} practice_title, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div class="progress-bar"></div>
@@ -506,7 +501,7 @@
           </div>
         {{/hasquestions}}
         {{^hasquestions}}
-          <div class="alert alert-secondary">{{# str }} question_empty_student, mod_googlemeet {{/ str }}</div>
+          <div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} question_empty_student, mod_googlemeet {{/ str }}</p></div>
         {{/hasquestions}}
       {{/canmanagequestions}}
     </div>
@@ -537,11 +532,11 @@
       {{/hasmaterials}}
       {{^hasmaterials}}
         {{#caneditrecording}}
-          <div class="alert alert-secondary">{{# str }} materials_empty_teacher, mod_googlemeet {{/ str }}</div>
+          <div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} materials_empty_teacher, mod_googlemeet {{/ str }}</p></div>
           <a href="{{managematerialsurl}}" class="btn btn-primary btn-sm">{{# str }} materials_manage, mod_googlemeet {{/ str }}</a>
         {{/caneditrecording}}
         {{^caneditrecording}}
-          <div class="alert alert-secondary">{{# str }} materials_none, mod_googlemeet {{/ str }}</div>
+          <div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} materials_none, mod_googlemeet {{/ str }}</p></div>
         {{/caneditrecording}}
       {{/hasmaterials}}
     </div>
@@ -607,11 +602,11 @@
     </nav>
   {{/hasrecordingnav}}
 
-  <div class="modal fade" id="googlemeet-question-edit-modal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal fade" id="googlemeet-question-edit-modal" tabindex="-1" role="dialog" aria-labelledby="googlemeet-question-edit-title" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
       <div class="modal-content">
         <div class="modal-header">
-          <h5 class="modal-title">{{# str }} question_edit, mod_googlemeet {{/ str }}</h5>
+          <h5 class="modal-title" id="googlemeet-question-edit-title">{{# str }} question_edit, mod_googlemeet {{/ str }}</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{# str }} closebuttontitle {{/ str }}"></button>
         </div>
         <div class="modal-body">
@@ -621,10 +616,10 @@
             <textarea class="form-control" id="googlemeet-question-edit-stem" rows="3"></textarea>
           </div>
           <div class="row">
-            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text">A</span><input class="form-control googlemeet-question-edit-answer" data-index="0" aria-label="A"></div></div>
-            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text">B</span><input class="form-control googlemeet-question-edit-answer" data-index="1" aria-label="B"></div></div>
-            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text">C</span><input class="form-control googlemeet-question-edit-answer" data-index="2" aria-label="C"></div></div>
-            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text">D</span><input class="form-control googlemeet-question-edit-answer" data-index="3" aria-label="D"></div></div>
+            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text" aria-hidden="true">A</span><input class="form-control googlemeet-question-edit-answer" data-index="0" aria-label="{{# str }} question_answer_option, mod_googlemeet, A {{/ str }}"></div></div>
+            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text" aria-hidden="true">B</span><input class="form-control googlemeet-question-edit-answer" data-index="1" aria-label="{{# str }} question_answer_option, mod_googlemeet, B {{/ str }}"></div></div>
+            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text" aria-hidden="true">C</span><input class="form-control googlemeet-question-edit-answer" data-index="2" aria-label="{{# str }} question_answer_option, mod_googlemeet, C {{/ str }}"></div></div>
+            <div class="col-md-6 mb-2"><div class="input-group"><span class="input-group-text" aria-hidden="true">D</span><input class="form-control googlemeet-question-edit-answer" data-index="3" aria-label="{{# str }} question_answer_option, mod_googlemeet, D {{/ str }}"></div></div>
           </div>
           <div class="mb-2">
             <label class="form-label" for="googlemeet-question-edit-correct">{{# str }} question_correct_answer, mod_googlemeet {{/ str }}</label>

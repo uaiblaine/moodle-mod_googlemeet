@@ -28,10 +28,12 @@ import ModalEvents from 'core/modal_events';
 import {getStrings} from 'core/str';
 // Moodle 5.2 and 5.3 both map theme_boost/index to the Bootstrap 5 bundle (5.3 until 7.0).
 import {Modal as BootstrapModal, Tab} from 'theme_boost/index';
+import {announce, focusOn, prefersReducedMotion, reloadWithFocus, restoreFocus} from 'mod_googlemeet/ui';
 
 const COMPONENT = 'mod_googlemeet';
 
 const stringRequests = [
+    {key: 'question_generated', component: COMPONENT},
     {key: 'question_generating', component: COMPONENT},
     {key: 'question_unpublish', component: COMPONENT},
     {key: 'question_unpublish_confirm', component: COMPONENT},
@@ -220,11 +222,15 @@ const rememberHubState = () => {
 /**
  * Reload the hub after preserving tab/scroll state.
  *
+ * @param {string} [selector] CSS selector of the control that continues the work; the open tab when it is gone.
  * @returns {void}
  */
-export const reloadHub = () => {
+export const reloadHub = selector => {
     rememberHubState();
-    window.location.reload();
+    const tab = document.querySelector('#googlemeet-recording-hub [data-hub-tab].active');
+    // Bound to events too, whose object is no selector.
+    reloadWithFocus([typeof selector === 'string' ? selector : '', tab ? '#' + tab.id : '', '#googlemeet-summary-tab']
+        .filter(candidate => candidate !== ''), false);
 };
 
 /**
@@ -305,11 +311,12 @@ const updateVisibilityButton = (button, visible) => {
  *
  * @param {string} methodname Web service method name.
  * @param {Object} args Web service arguments.
+ * @param {string} [selector] CSS selector of what takes the focus after the reload; the open tab without one.
  * @returns {Promise}
  */
-const call = (methodname, args) => Ajax.call([{methodname: methodname, args: args}])[0]
+const call = (methodname, args, selector) => Ajax.call([{methodname: methodname, args: args}])[0]
     .then(() => {
-        reloadHub();
+        reloadHub(selector);
         return;
     })
     .catch(Notification.exception);
@@ -362,28 +369,32 @@ const currentProgressState = () => {
  */
 const refreshProgressUi = () => {
     const state = currentProgressState();
-    const badges = findAll('.googlemeet-hub-progress .googlemeet-progress-badge');
+    const labels = findAll('.googlemeet-hub-progress [data-region="viewing-status"]');
     const meters = findAll('.googlemeet-hub-progress .googlemeet-progress-meter');
     const buttons = findAll('.googlemeet-mark-viewed');
     const aria = (strings.recording_progress_aria || '{$a}').replace('{$a}', state.label);
 
-    let badgeclass = 'googlemeet-progress-badge-unseen';
+    let mark = '\u25cb ';
+    let tone = 'quiet';
     if (isViewed()) {
-        badgeclass = 'googlemeet-progress-badge-completed';
+        mark = '\u2713 ';
+        tone = 'success';
     } else if (progress.watchedseconds > 0) {
-        badgeclass = 'googlemeet-progress-badge-partial';
+        mark = '';
+        tone = 'warning';
     }
 
-    badges.forEach(badge => {
-        badge.classList.remove(
-            'googlemeet-progress-badge-completed',
-            'googlemeet-progress-badge-partial',
-            'googlemeet-progress-badge-unseen'
-        );
-        badge.classList.add(badgeclass);
-        badge.setAttribute('aria-label', aria);
-        setText(findAll('[aria-hidden="true"]', badge), isViewed() ? '\u2713' : '\u25cb');
-        setText(findAll('.googlemeet-progress-status-text', badge), state.label);
+    labels.forEach(label => {
+        ['success', 'warning', 'quiet'].forEach(name => {
+            label.classList.toggle('googlemeet-status--' + name, name === tone);
+        });
+        const read = findOne('.visually-hidden', label);
+        if (read && read.textContent !== aria) {
+            // The state changed, not only the minutes left: that is what is worth saying.
+            announce(findOne('[data-region="viewing-announcement"]'), aria);
+        }
+        setText(findAll('.visually-hidden', label), aria);
+        setText(findAll('[aria-hidden="true"]', label), mark + state.label);
     });
     meters.forEach(meter => {
         meter.setAttribute('aria-valuenow', state.percent);
@@ -394,11 +405,18 @@ const refreshProgressUi = () => {
     });
     setText(findAll('.googlemeet-hub-progress .googlemeet-progress-left'), state.left);
     findAll('.googlemeet-hub-progress .googlemeet-progress-line').forEach(line => {
-        line.classList.toggle('d-none', state.left === '');
+        line.hidden = state.left === '';
     });
 
     buttons.forEach(button => {
         if (isViewed()) {
+            if (document.activeElement === button) {
+                // A disabled button holds no focus; what follows it on the page are the tabs.
+                const tab = findOne('[data-hub-tab].active');
+                if (tab) {
+                    focusOn(tab, false);
+                }
+            }
             button.disabled = true;
             button.textContent = strings.recording_progress_completed;
             button.classList.remove('btn-primary');
@@ -590,7 +608,7 @@ const highlightTranscriptTimestamp = timestamp => {
         .find(element => element.getAttribute('data-chapter-timestamp') === timestamp);
     if (existing) {
         existing.classList.add('googlemeet-transcript-highlight');
-        existing.scrollIntoView({block: 'center', behavior: 'smooth'});
+        existing.scrollIntoView({block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth'});
         return true;
     }
 
@@ -613,7 +631,7 @@ const highlightTranscriptTimestamp = timestamp => {
             }
             parent.insertBefore(highlight, node);
             node.nodeValue = after;
-            highlight.scrollIntoView({block: 'center', behavior: 'smooth'});
+            highlight.scrollIntoView({block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth'});
             return true;
         }
         node = walker.nextNode();
@@ -643,13 +661,6 @@ const copyTimestamp = timestamp => {
         setText(feedback, reference);
     });
 };
-
-/**
- * Whether the user asked the browser to reduce motion.
- *
- * @returns {boolean}
- */
-const prefersReducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /**
  * Format seconds as m:ss or h:mm:ss.
@@ -1288,6 +1299,68 @@ const cardQuestionId = button => {
 };
 
 /**
+ * The "Edit" button of a question, the one every card keeps whatever its state.
+ *
+ * @param {number|string} questionid Question ID.
+ * @returns {string} CSS selector.
+ */
+const editButtonOf = questionid => '.googlemeet-question-card[data-questionid="' + questionid + '"] .googlemeet-question-edit';
+
+/**
+ * Remember, for the next load of the page, that a generation of questions was requested or is running.
+ *
+ * @returns {void}
+ */
+const rememberGeneration = () => {
+    try {
+        sessionStorage.setItem(settings.generationKey, '1');
+    } catch {
+        // Storage may be blocked: the page still shows the state, only its end is not announced.
+    }
+};
+
+/**
+ * Forget the generation remembered.
+ *
+ * @returns {boolean} Whether there was one.
+ */
+const forgetGeneration = () => {
+    try {
+        const remembered = sessionStorage.getItem(settings.generationKey) === '1';
+        sessionStorage.removeItem(settings.generationKey);
+        return remembered;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Say, once, how the generation of questions this teacher followed is going.
+ *
+ * It runs in the background and the page is loaded again to see it, and a status region says nothing of what it
+ * already holds on load: its content is put back once the page is ready. A page opened later stays silent.
+ *
+ * @returns {void}
+ */
+const announceGeneration = () => {
+    const region = findOne('[data-region="question-status"]');
+    if (!region || !forgetGeneration()) {
+        return;
+    }
+    let nodes = Array.from(region.childNodes);
+    if (region.dataset.generating === '1') {
+        rememberGeneration();
+    } else if (!region.textContent.trim()) {
+        const done = document.createElement('div');
+        done.className = 'alert alert-success';
+        done.textContent = strings.question_generated;
+        nodes = [done];
+    }
+    region.replaceChildren();
+    setTimeout(() => region.replaceChildren(...nodes), 500);
+};
+
+/**
  * Bind teacher question-management actions.
  *
  * @returns {void}
@@ -1295,8 +1368,10 @@ const cardQuestionId = button => {
 const bindQuestionManagement = () => {
     findAll('.googlemeet-question-generate').forEach(button => button.addEventListener('click', () => {
         const label = button.textContent;
+        const region = findOne('[data-region="question-status"]');
         button.disabled = true;
         button.textContent = strings.question_generating;
+        rememberGeneration();
         Ajax.call([{
             methodname: 'mod_googlemeet_queue_generate_questions',
             args: {
@@ -1309,9 +1384,14 @@ const bindQuestionManagement = () => {
             return;
         }).catch(error => {
             // Refused, so nothing is being generated: say why and let the teacher try again.
+            forgetGeneration();
             button.disabled = false;
             button.textContent = label;
-            Notification.exception(error);
+            focusOn(button, false);
+            const refusal = document.createElement('div');
+            refusal.className = 'alert alert-danger';
+            refusal.textContent = error.message || strings.ai_error_unknown;
+            region.replaceChildren(refusal);
         });
     }));
 
@@ -1326,7 +1406,7 @@ const bindQuestionManagement = () => {
             recordingid: settings.recordingid,
             coursemoduleid: settings.cmid,
             questionids: [questionid],
-        })).catch(() => {
+        }, editButtonOf(questionid))).catch(() => {
             // Cancelled, or the request failed and call() already reported it.
             return;
         });
@@ -1379,7 +1459,7 @@ const bindQuestionManagement = () => {
                 correctindex: parseInt(valueOf('googlemeet-question-edit-correct'), 10),
                 explanation: valueOf('googlemeet-question-edit-feedback'),
                 citation: '',
-            });
+            }, editButtonOf(valueOf('googlemeet-question-edit-id')));
         });
     }
 };
@@ -1405,9 +1485,9 @@ const bindRecordingManagement = () => {
             return response.changed ? Notification.alert(strings.hub_tab_notes_meet, strings.notes_changed) : null;
         }).then(modal => {
             if (modal) {
-                modal.getRoot().on(ModalEvents.hidden, reloadHub);
+                modal.getRoot().on(ModalEvents.hidden, () => reloadHub('.googlemeet-notes-release'));
             } else {
-                reloadHub();
+                reloadHub('.googlemeet-notes-release');
             }
             return;
         }).catch(error => {
@@ -1476,7 +1556,7 @@ const bindRecordingManagement = () => {
                     recordingid: settings.recordingid,
                     name: name,
                     coursemoduleid: settings.cmid,
-                });
+                }, '.googlemeet-hub-title .recordingeditname');
             });
             root.addEventListener('keydown', event => {
                 if (!event.target.closest('#googlemeet-recording-rename-input')) {
@@ -2190,13 +2270,16 @@ export const init = config => {
         progressthresholdseconds: parseInt(config.progressthresholdseconds, 10) || 480,
     };
     settings.hubStateKey = 'mod_googlemeet_hub_state_' + settings.cmid + '_' + settings.recordingid;
+    settings.generationKey = 'mod_googlemeet_generation_' + settings.cmid + '_' + settings.recordingid;
 
     loadStrings().then(() => {
         whenDomReady(() => {
             restoreHubState();
+            restoreFocus();
             bindTabHash();
             bindTabsOverflow();
             bindQuestionManagement();
+            announceGeneration();
             if (settings.caneditrecording) {
                 bindRecordingManagement();
             }

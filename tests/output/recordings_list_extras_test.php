@@ -226,7 +226,7 @@ final class recordings_list_extras_test extends \advanced_testcase {
      */
     public function test_rows_show_the_recorded_span(): void {
         $xpath = $this->render_as($this->teacher);
-        $rowspan = '//*[@id="googlemeet-recording-%d"]//div[contains(@class, "googlemeet-span-bar")][@role="img"]';
+        $rowspan = '//*[@id="googlemeet-recording-%d"]//div[contains(@class, "googlemeet-span-bar")][@aria-hidden="true"]';
         foreach ($this->ids as $name => $id) {
             $this->assertSame(1, $xpath->query(sprintf($rowspan, $id))->length, $name);
         }

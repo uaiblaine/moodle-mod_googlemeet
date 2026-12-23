@@ -132,8 +132,8 @@ final class recording_placement_test extends \advanced_testcase {
         $row = (object)['sessionid' => 3, 'recordingstart' => self::T - 5 * MINSECS, 'recordingend' => self::T + 75 * MINSECS];
         $context = recording_span::context($row, $sessions);
         $this->assertTrue($context['hasrecordedspan']);
-        $this->assertSame(get_string('recordedspan', 'googlemeet', (object)[
-            'start' => '09:55', 'end' => '11:15', 'duration' => get_string('event_time_minutes', 'googlemeet', 80),
+        $this->assertSame(get_string('recordedspan_times', 'googlemeet', (object)[
+            'start' => '09:55', 'end' => '11:15',
         ]), $context['recordedspanlabel']);
         $this->assertSame(get_string('recordingrunspastend', 'googlemeet', 15), $context['runspastendlabel']);
         $this->assertTrue($context['hasspanbar']);
@@ -158,13 +158,5 @@ final class recording_placement_test extends \advanced_testcase {
         $this->assertFalse($context['hasrecordedspan']);
         $this->assertFalse($context['hasspanbar']);
         $this->assertSame('', $context['recordedspanlabel']);
-    }
-
-    /**
-     * A recording under a minute shows its seconds, not "0 min".
-     */
-    public function test_duration_label_under_a_minute(): void {
-        $this->assertSame(format_time(40), recording_span::duration_label(40));
-        $this->assertSame(get_string('event_time_minutes', 'googlemeet', 11), recording_span::duration_label(11 * MINSECS + 10));
     }
 }

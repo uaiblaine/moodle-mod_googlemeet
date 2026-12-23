@@ -91,10 +91,7 @@ class recordings {
             $recording->originalname = $recording->name;
             $recording->displayname = self::display_name((string)$recording->name);
             $recording->createdtimeformatted = userdate($recording->createdtime);
-            // Card date chip only; full timestamps (createdtimeformatted) stay as userdate() returns them.
-            $recording->createddateshort = recording_format::format_date_chip(
-                recording_format::short_date((int)$recording->createdtime, 'strftimedm')
-            );
+            $recording->createddateshort = recording_format::short_date((int)$recording->createdtime, 'strftimedmy');
             $recording->isnew = recording_format::recording_is_new((int)$recording->createdtime, time(), 7);
             $recording->dategroup = recording_format::recording_date_group((int)$recording->createdtime);
 

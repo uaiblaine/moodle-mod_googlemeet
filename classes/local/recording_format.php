@@ -236,7 +236,7 @@ class recording_format {
      * result would read "qua.. 21 out..".
      *
      * @param int $time Timestamp.
-     * @param string $stringid A googlemeet date format string id (strftimedm, strftimedmy, ...).
+     * @param string $stringid A googlemeet date format string id (strftimedmy, strftimedmyhm).
      * @param float|int|string $timezone As userdate() takes it.
      * @return string
      */
@@ -252,23 +252,6 @@ class recording_format {
      */
     public static function collapse_dots(string $text): string {
         return preg_replace('/\.{2,}/u', '.', $text);
-    }
-
-    /**
-     * Normalize a compact card date chip: lowercase and strip trailing dots.
-     *
-     * Abbreviated month names often end in a dot ("27 May." becomes "27 may"); dots inside the
-     * string, such as after an abbreviated weekday, are kept. For chips only, never full timestamps.
-     *
-     * @param string $date Formatted short date string.
-     * @return string Lowercased, trailing-dot-trimmed date string.
-     */
-    public static function format_date_chip(string $date): string {
-        $date = core_text::strtolower($date);
-        // Trim surrounding whitespace, then any trailing dot.
-        $date = trim($date);
-        $date = rtrim($date, '.');
-        return $date;
     }
 
     /**

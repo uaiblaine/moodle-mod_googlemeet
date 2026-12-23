@@ -105,7 +105,7 @@ final class page_markup_test extends \advanced_testcase {
 
         $this->assertStringStartsWith('<div class="googlemeet-attachments mt-4">', $html);
         $this->assertStringContainsString(
-            '<h4>' . get_string('attachmentsheader', 'googlemeet') . '</h4>',
+            '<h2 class="googlemeet-section-title">' . get_string('attachmentsheader', 'googlemeet') . '</h2>',
             $html
         );
         $this->assertStringContainsString('<ul class="list-unstyled mb-0">', $html);

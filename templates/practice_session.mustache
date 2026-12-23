@@ -31,13 +31,13 @@
     <div class="googlemeet-practice-head">
       <h3 class="googlemeet-hub-section-title mb-0">{{title}}</h3>
       <span class="googlemeet-practice-progress" aria-live="polite"></span>
-      <span class="googlemeet-practice-livescore d-none" data-template="{{# str }} practice_live_score, mod_googlemeet, __a__ {{/ str }}"></span>
+      <span class="googlemeet-status googlemeet-status--success googlemeet-practice-livescore d-none" data-template="{{# str }} practice_live_score, mod_googlemeet, __a__ {{/ str }}"></span>
     </div>
     <div class="progress googlemeet-practice-meter d-none" role="progressbar" aria-label="{{title}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <div class="progress-bar"></div>
     </div>
     <div class="googlemeet-practice-loading alert alert-info">{{# str }} practice_loading, mod_googlemeet {{/ str }}</div>
-    <div class="googlemeet-practice-empty alert alert-secondary d-none">{{# str }} practice_session_empty, mod_googlemeet {{/ str }}</div>
+    <div class="googlemeet-practice-empty googlemeet-empty d-none"><p class="googlemeet-empty-title">{{# str }} practice_session_empty, mod_googlemeet {{/ str }}</p></div>
     <div class="googlemeet-practice-error alert alert-danger d-none" role="alert"></div>
     <div class="googlemeet-practice-question d-none">
       <a class="googlemeet-practice-source" href="#"></a>

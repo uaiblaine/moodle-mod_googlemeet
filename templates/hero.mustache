@@ -35,7 +35,7 @@
     "nexteventstatus": "soon",
     "nexteventstatuslabel": "Starting soon",
     "nexteventtoday": true,
-    "nexteventdate": "Tuesday, 17 November",
+    "nexteventdate": "Tue. 17 Nov. 2026",
     "nexteventstarttime": "09:00",
     "nexteventendtime": "10:00",
     "nexteventtimeinfo": "Starts in 25 minutes",
@@ -46,14 +46,16 @@
     "countdownexpired": "Started",
     "hasnextclassevents": true,
     "nextclassevents": [
-      {"date": "Thu. 19 Nov.", "starttime": "09:00", "endtime": "10:00", "duration": "1 hour"},
-      {"date": "Tue. 24 Nov.", "starttime": "09:00", "endtime": "10:30", "duration": "1 hour 30 mins"}
+      {"date": "Thu. 19 Nov. 2026", "starttime": "09:00", "endtime": "10:00", "duration": "1 hour"},
+      {"date": "Tue. 24 Nov. 2026", "starttime": "09:00", "endtime": "10:30", "duration": "1 hour 30 mins"}
     ],
     "hasscheduleevents": true,
     "scheduleevents": [
-      {"isnext": true, "iscancelled": false, "cancelledreason": "", "date": "Tuesday, 17 November",
+      {"islive": false, "isnext": true, "timestamp": 1795424400, "iscancelled": false, "cancelledreason": "",
+       "date": "Tue. 17 Nov. 2026",
        "starttime": "09:00", "endtime": "10:00", "duration": "1 hour"},
-      {"isnext": false, "iscancelled": true, "cancelledreason": "Public holiday", "date": "Thursday, 19 November",
+      {"islive": false, "isnext": false, "timestamp": 1795597200, "iscancelled": true, "cancelledreason": "Public holiday",
+       "date": "Thu. 19 Nov. 2026",
        "starttime": "09:00", "endtime": "10:00", "duration": "1 hour"}
     ],
     "hascalendarlinks": true,
@@ -94,33 +96,35 @@
     "continuesummary": "Elements, effects and validity of the administrative act.",
     "continuelabel": "Continue watching",
     "continuectalabel": "Resume",
-    "continueprogresslabel": "Started",
-    "continueprogressarialabel": "Viewing status: Started",
-    "continueprogresspct": 40,
-    "continueprogressleftlabel": "5 min left to count as viewed",
-    "continueprogressbarstyle": "width: 40%;",
-    "continueshowprogressbar": true,
-    "continueprogresscompleted": false,
-    "continueprogresspartial": true,
-    "continueprogressunseen": false,
-    "continueprogressbadgeclass": "googlemeet-progress-badge-partial"
+    "continueprogress": {
+      "progressstatusclass": "googlemeet-status--warning",
+      "progressstatuslabel": "Started",
+      "progressarialabel": "Viewing status: Started",
+      "progresscompleted": false,
+      "progressunseen": false,
+      "showprogressbar": true,
+      "progresspct": 40,
+      "progressleftlabel": "5 min left to count as viewed",
+      "progressbarstyle": "width: 40%;"
+    }
   }
 }}
 <section class="googlemeet-classroom-hero{{#herocompact}} googlemeet-classroom-hero-compact{{/herocompact}}" aria-labelledby="googlemeet-classroom-hero-title">
   <div class="googlemeet-hero-main">
     {{! The activity name is already the page heading (Moodle activity header): the hero only names its role. }}
-    <h3 id="googlemeet-classroom-hero-title" class="googlemeet-hero-kicker googlemeet-hero-heading">{{# str }} classroom_kicker, mod_googlemeet {{/ str }}</h3>
+    <h2 id="googlemeet-classroom-hero-title" class="googlemeet-hero-kicker googlemeet-hero-heading">{{# str }} classroom_kicker, mod_googlemeet {{/ str }}</h2>
 
     {{#hasnextevent}}
       <div class="googlemeet-hero-event googlemeet-hero-event-{{nexteventstatus}}">
-        <span class="googlemeet-badge googlemeet-hero-status">
+        {{! Going live turns this label and the one of the schedule into the live one: mod_googlemeet/sync. }}
+        <span class="googlemeet-status googlemeet-hero-status{{#nexteventissoon}} googlemeet-status--warning{{/nexteventissoon}}{{#nexteventislive}} googlemeet-status--danger{{/nexteventislive}}"{{#nexteventhascountdown}} data-live-at="{{nexteventtimestamp}}" data-live-label="{{# str }} event_status_live, mod_googlemeet {{/ str }}"{{/nexteventhascountdown}}>
           {{#nexteventislive}}<span class="googlemeet-pulse" aria-hidden="true"></span>{{/nexteventislive}}
           {{nexteventstatuslabel}}
         </span>
         <div class="googlemeet-hero-event-time">
           {{#nexteventtoday}}<strong>{{# str }} today, mod_googlemeet {{/ str }}</strong>{{/nexteventtoday}}
           {{^nexteventtoday}}{{nexteventdate}}{{/nexteventtoday}}
-          <span>{{nexteventstarttime}} - {{nexteventendtime}}</span>
+          <span>{{nexteventstarttime}}&ndash;{{nexteventendtime}}</span>
           <span>{{nexteventduration}}</span>
         </div>
         <div class="googlemeet-hero-countdown">
@@ -128,15 +132,19 @@
             <span>{{nexteventtimeinfo}}</span>
           {{/nexteventislive}}
           {{#nexteventhascountdown}}
-            <span data-googlemeet-countdown="1" data-target-ts="{{nexteventtimestamp}}" data-countdown-prefix="{{countdownprefix}}" data-countdown-expired="{{countdownexpired}}" aria-live="polite">{{nexteventtimeinfo}}</span>
+            <span data-googlemeet-countdown="1" data-target-ts="{{nexteventtimestamp}}" data-countdown-prefix="{{countdownprefix}}" data-countdown-expired="{{countdownexpired}}">{{nexteventtimeinfo}}</span>
           {{/nexteventhascountdown}}
         </div>
       </div>
+      {{#nexteventhascountdown}}
+        {{! The countdowns are silent: this region speaks once, when the class goes live. }}
+        <div class="visually-hidden" role="status" data-region="live-announcement" data-message="{{# str }} event_live_announcement, mod_googlemeet {{/ str }}"></div>
+      {{/nexteventhascountdown}}
     {{/hasnextevent}}
 
     {{#hasnextclassevents}}
       <div class="googlemeet-hero-nextclasses">
-        <div class="googlemeet-hero-nextclasses-title">{{# str }} hero_next_classes, mod_googlemeet {{/ str }}</div>
+        <h3 class="googlemeet-hero-nextclasses-title">{{# str }} hero_next_classes, mod_googlemeet {{/ str }}</h3>
         <div class="googlemeet-hero-nextclasses-list">
           {{#nextclassevents}}
             <div class="googlemeet-hero-nextclass-row">
@@ -186,7 +194,7 @@
             {{#nexteventislive}}<span class="googlemeet-pulse" aria-hidden="true"></span>{{/nexteventislive}}
             <span class="googlemeet-room-cta-label">{{roomlabel}}</span>
             {{#roomhascountdown}}
-              <span class="googlemeet-room-cta-countdown" data-googlemeet-countdown="1" data-target-ts="{{roomtargetts}}" data-countdown-prefix="{{roomcountdownprefix}}" data-countdown-expired="{{roomcountdownexpired}}" aria-live="polite"></span>
+              <span class="googlemeet-room-cta-countdown" data-googlemeet-countdown="1" data-target-ts="{{roomtargetts}}" data-countdown-prefix="{{roomcountdownprefix}}" data-countdown-expired="{{roomcountdownexpired}}" aria-hidden="true"></span>
             {{/roomhascountdown}}
           </a>
         {{/roomactive}}
@@ -203,34 +211,20 @@
   <aside class="googlemeet-hero-continue" aria-labelledby="googlemeet-continue-title">
     {{#hascontinue}}
       <div class="googlemeet-continue-label">{{continuelabel}}</div>
-      <h4 id="googlemeet-continue-title" class="googlemeet-continue-title">
+      <h2 id="googlemeet-continue-title" class="googlemeet-continue-title">
         <a href="{{continueurl}}" title="{{continueoriginaltitle}}">{{continuetitle}}</a>
-      </h4>
+      </h2>
       <div class="googlemeet-continue-meta">
         <span>{{continuedate}}</span>
         <span>{{continueduration}}</span>
       </div>
       {{#continuesummary}}<p class="googlemeet-continue-summary">{{continuesummary}}</p>{{/continuesummary}}
-      <div class="googlemeet-continue-progress" aria-label="{{continueprogressarialabel}}">
-        <span class="googlemeet-progress-badge {{continueprogressbadgeclass}}">
-          {{#continueprogresscompleted}}<span aria-hidden="true">&#10003;</span>{{/continueprogresscompleted}}
-          {{#continueprogressunseen}}<span aria-hidden="true">&#9675;</span>{{/continueprogressunseen}}
-          <span class="googlemeet-progress-status-text">{{continueprogresslabel}}</span>
-        </span>
-        {{#continueshowprogressbar}}
-          <div class="googlemeet-progress-line">
-            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{continueprogresspct}}" aria-valuetext="{{continueprogressleftlabel}}">
-              <div class="progress-bar" style="{{continueprogressbarstyle}}"></div>
-            </div>
-            <span class="googlemeet-progress-left">{{continueprogressleftlabel}}</span>
-          </div>
-        {{/continueshowprogressbar}}
-      </div>
+      {{#continueprogress}}<div class="googlemeet-continue-progress">{{> mod_googlemeet/local/viewing_progress }}</div>{{/continueprogress}}
       <a href="{{continueurl}}" class="btn btn-primary btn-sm googlemeet-continue-cta">{{continuectalabel}}</a>
     {{/hascontinue}}
     {{^hascontinue}}
       <div class="googlemeet-continue-label">{{# str }} continue_watching_label, mod_googlemeet {{/ str }}</div>
-      <h4 id="googlemeet-continue-title" class="googlemeet-continue-title">{{# str }} continue_watching_empty_title, mod_googlemeet {{/ str }}</h4>
+      <h2 id="googlemeet-continue-title" class="googlemeet-continue-title">{{# str }} continue_watching_empty_title, mod_googlemeet {{/ str }}</h2>
       <p class="googlemeet-continue-summary">{{# str }} continue_watching_empty, mod_googlemeet {{/ str }}</p>
     {{/hascontinue}}
   </aside>
@@ -244,8 +238,9 @@
         <div class="googlemeet-schedule-row{{#iscancelled}} googlemeet-schedule-row-cancelled{{/iscancelled}}">
           <span class="googlemeet-schedule-date">
             {{date}}
-            {{#isnext}}<span class="googlemeet-schedule-next">{{# str }} schedule_next_badge, mod_googlemeet {{/ str }}</span>{{/isnext}}
-            {{#iscancelled}}<span class="googlemeet-schedule-cancelled">{{# str }} event_status_cancelled, mod_googlemeet {{/ str }}</span>{{/iscancelled}}
+            {{#islive}}<span class="googlemeet-status googlemeet-status--danger"><span class="googlemeet-pulse" aria-hidden="true"></span>{{# str }} event_status_live, mod_googlemeet {{/ str }}</span>{{/islive}}
+            {{#isnext}}<span class="googlemeet-status googlemeet-status--brand" data-live-at="{{timestamp}}" data-live-label="{{# str }} event_status_live, mod_googlemeet {{/ str }}">{{# str }} schedule_next_badge, mod_googlemeet {{/ str }}</span>{{/isnext}}
+            {{#iscancelled}}<span class="googlemeet-status">{{# str }} event_status_cancelled, mod_googlemeet {{/ str }}</span>{{/iscancelled}}
           </span>
           <span class="googlemeet-schedule-time">{{starttime}}&ndash;{{endtime}}</span>
           <span class="googlemeet-schedule-duration">
