@@ -17,10 +17,11 @@
 namespace mod_googlemeet;
 
 /**
- * The Gemini API returned a transient error (rate limit, overload, HTTP 429/500/503).
+ * An AI step failed for a reason that may pass: a rate limit, an overload, a server or network failure.
  *
  * The caller should back off and retry later. Extends \moodle_exception so catch blocks for
- * moodle_exception or \Exception still handle it. Thrown by {@see gemini_client::handle_http_response()}.
+ * moodle_exception or \Exception still handle it. Thrown by {@see gemini_client}
+ * and by the Drive download of {@see task\process_video_analysis}.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones

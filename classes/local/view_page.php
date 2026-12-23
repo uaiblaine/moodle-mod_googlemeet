@@ -117,16 +117,39 @@ class view_page {
 
         if ($subscribe) {
             if (!$DB->record_exists('googlemeet_recording_subs', ['googlemeetid' => $googlemeet->id, 'userid' => $USER->id])) {
-                $record = new stdClass();
-                $record->googlemeetid = $googlemeet->id;
-                $record->userid = $USER->id;
-                $record->timecreated = time();
-                $DB->insert_record('googlemeet_recording_subs', $record);
+                self::add_subscription((int)$googlemeet->id, (int)$USER->id);
             }
         } else {
             $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $googlemeet->id, 'userid' => $USER->id]);
         }
 
         redirect(new moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id]));
+    }
+
+    /**
+     * Subscribe a user to the new-recording notifications of an activity.
+     *
+     * Two clicks sent at once both find no row and both come here; the unique index refuses the second insert, which
+     * is then nothing to report.
+     *
+     * @param int $googlemeetid Activity instance id.
+     * @param int $userid User id.
+     * @return void
+     * @throws \dml_exception When the row could not be written for another reason.
+     */
+    public static function add_subscription(int $googlemeetid, int $userid): void {
+        global $DB;
+
+        $record = new stdClass();
+        $record->googlemeetid = $googlemeetid;
+        $record->userid = $userid;
+        $record->timecreated = time();
+        try {
+            $DB->insert_record('googlemeet_recording_subs', $record);
+        } catch (\dml_write_exception $e) {
+            if (!$DB->record_exists('googlemeet_recording_subs', ['googlemeetid' => $googlemeetid, 'userid' => $userid])) {
+                throw $e;
+            }
+        }
     }
 }

@@ -18,16 +18,25 @@ namespace mod_googlemeet\task;
 
 use core\task\adhoc_task;
 use mod_googlemeet\ai_service;
+use mod_googlemeet\gemini_safety_exception;
 use mod_googlemeet\gemini_transient_exception;
+use mod_googlemeet\local\log_text;
+use mod_googlemeet\question_service;
 
 /**
  * Adhoc task to generate draft question-bank questions for a recording.
+ *
+ * A failure that may pass is thrown, so core runs the task again, MAX_ATTEMPTS times in all. Any other failure, and the
+ * last of those, ends the task and is recorded for the teacher: while the task exists the hub shows "generating".
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class generate_questions extends adhoc_task {
+    /** @var int Runs of one request, the first included; core waits 1, 2 and 4 minutes between them. */
+    public const MAX_ATTEMPTS = 4;
+
     /**
      * Get the task name.
      *
@@ -43,25 +52,66 @@ class generate_questions extends adhoc_task {
      * @return void
      */
     public function execute(): void {
+        global $DB;
+
         $data = $this->get_custom_data();
         $recordingid = (int)($data->recordingid ?? 0);
         $count = (int)($data->count ?? 10);
 
+        $recording = $DB->get_record('googlemeet_recordings', ['id' => $recordingid, 'deleted' => 0], 'id, googlemeetid');
+        if (!$recording || !$this->requester_may_generate((int)$recording->googlemeetid)) {
+            mtrace("Recording {$recordingid} is gone, or its requester may no longer generate questions; nothing to do.");
+            return;
+        }
+
         mtrace("Generating Google Meet questions for recording {$recordingid}...");
 
         try {
-            $service = new ai_service();
-            $created = $service->generate_questions_for_recording($recordingid, $count);
+            $created = (new ai_service())->generate_questions_for_recording($recordingid, $count);
             mtrace("Created {$created} draft questions.");
+            $error = '';
         } catch (gemini_transient_exception $e) {
-            mtrace('Transient Gemini error while generating questions: ' . $e->getMessage());
-            throw $e;
-        } catch (\mod_googlemeet\gemini_safety_exception $e) {
-            // The same content would be blocked again; retrying only repeats paid calls.
-            mtrace('Question generation blocked by Gemini safety filters: ' . ($e->debuginfo ?? ''));
+            mtrace('Transient error while generating questions: ' . log_text::one_line($e->getMessage()));
+            if ($this->get_attempts_available() > 1) {
+                throw $e;
+            }
+            $error = self::reason($e);
         } catch (\Throwable $e) {
-            mtrace('Question generation failed: ' . $e->getMessage());
-            throw $e;
+            mtrace('Question generation failed: ' . log_text::one_line($e->getMessage()));
+            $error = self::reason($e);
         }
+        (new question_service())->record_generation((int)$recording->googlemeetid, $recordingid, $error);
+    }
+
+    /**
+     * Whether the user who asked for the questions could still ask for them now.
+     *
+     * @param int $googlemeetid Activity instance id.
+     * @return bool
+     */
+    private function requester_may_generate(int $googlemeetid): bool {
+        $userid = (int)($this->get_custom_data()->userid ?? 0);
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeetid, 0, false, IGNORE_MISSING);
+        $context = $cm ? \context_module::instance($cm->id, IGNORE_MISSING) : false;
+        return $context
+            && has_all_capabilities(['mod/googlemeet:managequestions', 'mod/googlemeet:generateai'], $context, $userid);
+    }
+
+    /**
+     * What the teacher reads about a failure.
+     *
+     * @param \Throwable $e Failure.
+     * @return string Plain text.
+     */
+    private static function reason(\Throwable $e): string {
+        if ($e instanceof gemini_safety_exception) {
+            return $e->get_user_message();
+        }
+        if ($e instanceof \moodle_exception && $e->module === 'googlemeet') {
+            // The 'ai_error' string talks about an analysis: keep only the provider's own text.
+            return $e->errorcode === 'ai_error' && is_string($e->a) ? $e->a : get_string($e->errorcode, 'googlemeet', $e->a);
+        }
+        // An internal error (database, PHP) says nothing to a teacher; the task log has it.
+        return get_string('ai_error_unknown', 'googlemeet');
     }
 }

@@ -297,6 +297,9 @@ class recordings {
                     'timemodified' => time(),
                 ]));
                 $updatednotes++;
+                if (($update['placement'] ?? '') === recording_locator::PLACEMENT_MAIN) {
+                    \mod_googlemeet\ai_service::queue_automatically([(int)$googlemeetrecording->id]);
+                }
             }
         }
         $stats['updated'] = $updatednotes;
@@ -413,14 +416,8 @@ class recordings {
             }
             $stats['inserted'] = count($insertrecordings);
 
-            $aiautogenerate = !$deferenrichment && !empty(get_config('googlemeet', 'ai_autogenerate'));
-            if ($aiautogenerate) {
-                $aiservice = new \mod_googlemeet\ai_service();
-                if ($aiservice->is_available()) {
-                    foreach ($newrecordingids as $recordingid) {
-                        $aiservice->queue_for_analysis($recordingid);
-                    }
-                }
+            if (!$deferenrichment) {
+                \mod_googlemeet\ai_service::queue_automatically($newrecordingids);
             }
 
             if (!$deferenrichment && $DB->record_exists('googlemeet_recording_subs', ['googlemeetid' => $googlemeetid])) {

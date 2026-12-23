@@ -196,6 +196,8 @@ class mod_googlemeet_external extends external_api {
             'objectid' => $recording->id,
             'other' => ['field' => 'visible'],
         ])->trigger();
+        // A class students now see is analysed like one the sync brought in visible.
+        \mod_googlemeet\ai_service::queue_automatically([(int)$recording->id]);
 
         return (object)[
             'visible' => !empty($recording->visible),
@@ -561,13 +563,14 @@ class mod_googlemeet_external extends external_api {
         self::validate_context($context);
         require_capability('mod/googlemeet:generateai', $context);
 
-        // Verify the recording belongs to this googlemeet instance before delegating (prevent IDOR).
-        if (
-            !$DB->record_exists(
-                'googlemeet_recordings',
-                ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance, 'deleted' => 0]
-            )
-        ) {
+        // Verify the recording belongs to this googlemeet instance before delegating (prevent IDOR). A hidden one is
+        // missing for who cannot open it, as in get_ai_analysis().
+        $visible = $DB->get_field(
+            'googlemeet_recordings',
+            'visible',
+            ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance, 'deleted' => 0]
+        );
+        if ($visible === false || (empty($visible) && !has_capability('mod/googlemeet:editrecording', $context))) {
             throw new \moodle_exception('recordingnotfound', 'googlemeet');
         }
 
@@ -600,16 +603,11 @@ class mod_googlemeet_external extends external_api {
             ])->trigger();
         }
 
-        return [
+        return \mod_googlemeet\local\ai_review::readable_content($analysis, $context) + [
             'id' => $analysis->id,
             'recordingid' => $analysis->recordingid,
-            'summary' => $analysis->summary ?? '',
-            'keypoints' => is_array($analysis->keypoints) ? $analysis->keypoints : [],
-            'topics' => is_array($analysis->topics) ? $analysis->topics : [],
-            'transcript' => $analysis->transcript ?? '',
             'language' => (string)($analysis->language ?? ''),
             'status' => $analysis->status,
-            'error' => $analysis->error ?? '',
             'aimodel' => $analysis->aimodel ?? '',
             // A regenerated row comes back without timecreated: read it from the stored row.
             'timecreated' => (int)($analysis->timecreated ?? ($after ? $after->timecreated : 0)),
@@ -702,11 +700,6 @@ class mod_googlemeet_external extends external_api {
         self::validate_context($context);
         require_capability('mod/googlemeet:view', $context);
 
-        // The full transcript is only shown in the UI to users who can edit recordings. Mirror
-        // that here so web service / mobile clients cannot read the transcript with mere view
-        // capability (it can contain participant names/speech).
-        $cantranscript = has_capability('mod/googlemeet:editrecording', $context);
-
         // Verify the recording belongs to this googlemeet instance before delegating (prevent IDOR).
         // Its own transcript is the fallback when the analysis row stores none, as happens for an
         // analysis built from the recording's existing transcript.
@@ -725,21 +718,11 @@ class mod_googlemeet_external extends external_api {
         $analysis = $aiservice->get_analysis($params['recordingid']);
 
         // Unreviewed content is not served to students (it looks as if there was no analysis yet).
-        $canreview = has_capability(\mod_googlemeet\local\ai_review::CAPABILITY, $context);
         if (
             $analysis && $analysis->status === 'completed'
                 && !\mod_googlemeet\local\ai_review::is_visible_to_user($analysis, $context)
         ) {
             $analysis = null;
-        }
-        // A row that is processing, pending or failed (regeneration, safety block, stale cleanup) still
-        // holds the text of its previous run, which may never have been reviewed: students only get the
-        // status, never that content.
-        if ($analysis && $analysis->status !== 'completed' && !$canreview) {
-            $analysis->summary = '';
-            $analysis->keypoints = [];
-            $analysis->topics = [];
-            $analysis->transcript = '';
         }
 
         if (!$analysis) {
@@ -763,30 +746,17 @@ class mod_googlemeet_external extends external_api {
             ];
         }
 
-        // The stored error can be the provider's raw message (API details, quota, key problems): only users
-        // who act on a failure read it, the others get the generic text.
-        $error = (string)($analysis->error ?? '');
-        if (trim($error) !== '' && !$canreview) {
-            $error = get_string('ai_error_generic', 'googlemeet');
-        }
-
-        // Prefer the analysis transcript; fall back to the recording's own transcript when empty.
-        $transcript = $analysis->transcript ?? '';
-        if (trim((string)$transcript) === '') {
-            $transcript = $recording->transcripttext ?? '';
-        }
-
-        return [
+        $content = \mod_googlemeet\local\ai_review::readable_content(
+            $analysis,
+            $context,
+            (string)$recording->transcripttext
+        );
+        return $content + [
             'found' => true,
             'id' => $analysis->id,
             'recordingid' => $analysis->recordingid,
-            'summary' => $analysis->summary ?? '',
-            'keypoints' => is_array($analysis->keypoints) ? $analysis->keypoints : [],
-            'topics' => is_array($analysis->topics) ? $analysis->topics : [],
-            'transcript' => $cantranscript ? $transcript : '',
             'language' => (string)($analysis->language ?? ''),
             'status' => $analysis->status,
-            'error' => $error,
             'aimodel' => $analysis->aimodel ?? '',
             'timecreated' => $analysis->timecreated,
             'timemodified' => $analysis->timemodified,
@@ -850,6 +820,12 @@ class mod_googlemeet_external extends external_api {
                 'keypoints' => new external_value(PARAM_RAW, 'Key points (one per line)', VALUE_DEFAULT, ''),
                 'topics' => new external_value(PARAM_RAW, 'Topics (comma separated)', VALUE_DEFAULT, ''),
                 'transcript' => new external_value(PARAM_RAW, 'Transcript text', VALUE_DEFAULT, ''),
+                'seen' => new external_value(
+                    PARAM_INT,
+                    'timemodified of the analysis the caller loaded, 0 when there was none; -1 = do not check',
+                    VALUE_DEFAULT,
+                    -1
+                ),
             ]
         );
     }
@@ -863,6 +839,7 @@ class mod_googlemeet_external extends external_api {
      * @param string $keypoints Key points (one per line)
      * @param string $topics Topics (comma separated)
      * @param string $transcript Transcript text
+     * @param int $seen timemodified of the analysis the caller loaded: a newer one is not overwritten (-1 = no check)
      * @return array The saved analysis data
      */
     public static function save_ai_analysis(
@@ -871,7 +848,8 @@ class mod_googlemeet_external extends external_api {
         $summary = '',
         $keypoints = '',
         $topics = '',
-        $transcript = ''
+        $transcript = '',
+        $seen = -1
     ) {
         global $DB, $USER;
 
@@ -885,6 +863,7 @@ class mod_googlemeet_external extends external_api {
                 'keypoints' => $keypoints,
                 'topics' => $topics,
                 'transcript' => $transcript,
+                'seen' => $seen,
             ]
         );
 
@@ -939,48 +918,20 @@ class mod_googlemeet_external extends external_api {
             }
         }
 
-        // Check if analysis exists.
-        $analysis = $DB->get_record('googlemeet_ai_analysis', ['recordingid' => $recordingid]);
-
-        $now = time();
-
-        if ($analysis) {
-            // Update existing.
-            $analysis->summary = $summary;
-            $analysis->keypoints = json_encode($keypointsarray);
-            $analysis->topics = json_encode($topicsarray);
-            $analysis->transcript = $transcript;
-            $analysis->status = 'completed';
-            $analysis->error = null;
-            $analysis->aimodel = 'manual';
-            $analysis->timemodified = $now;
-            // Content written by the teacher counts as reviewed.
-            foreach (\mod_googlemeet\local\ai_review::reviewed_fields((int)$USER->id) as $key => $value) {
-                $analysis->$key = $value;
-            }
-
-            $DB->update_record('googlemeet_ai_analysis', $analysis);
-        } else {
-            // Insert new.
-            $analysis = new \stdClass();
-            $analysis->recordingid = $recordingid;
-            $analysis->summary = $summary;
-            $analysis->keypoints = json_encode($keypointsarray);
-            $analysis->topics = json_encode($topicsarray);
-            $analysis->transcript = $transcript;
-            // A pasted analysis has no detected language; readers fall back to current_language().
-            $analysis->language = null;
-            $analysis->status = 'completed';
-            $analysis->error = null;
-            $analysis->aimodel = 'manual';
-            $analysis->timecreated = $now;
-            $analysis->timemodified = $now;
-            foreach (\mod_googlemeet\local\ai_review::reviewed_fields((int)$USER->id) as $key => $value) {
-                $analysis->$key = $value;
-            }
-
-            $analysis->id = $DB->insert_record('googlemeet_ai_analysis', $analysis);
+        // A form that never loaded its content posts nothing: that is not a wish to erase the analysis.
+        if (trim($summary) === '' && !$keypointsarray && !$topicsarray && trim($transcript) === '') {
+            throw new \moodle_exception('ai_save_empty', 'googlemeet');
         }
+
+        // Content written by the teacher counts as reviewed. The language of an existing row is kept; a new one
+        // has none, and readers fall back to current_language().
+        $analysis = (new \mod_googlemeet\ai_service())->store_completed($recordingid, [
+            'summary' => $summary,
+            'keypoints' => json_encode($keypointsarray),
+            'topics' => json_encode($topicsarray),
+            'transcript' => $transcript,
+            'aimodel' => 'manual',
+        ] + \mod_googlemeet\local\ai_review::reviewed_fields((int)$USER->id), $params['seen'] < 0 ? null : $params['seen']);
         \mod_googlemeet\event\ai_analysis_updated::create([
             'context' => $context,
             'objectid' => $analysis->id,
@@ -996,7 +947,7 @@ class mod_googlemeet_external extends external_api {
             'topics' => $topicsarray,
             'transcript' => $transcript,
             'aimodel' => 'manual',
-            'timemodified' => $now,
+            'timemodified' => $analysis->timemodified,
         ];
     }
 
@@ -1087,37 +1038,24 @@ class mod_googlemeet_external extends external_api {
             throw new \moodle_exception('ai_not_configured', 'googlemeet');
         }
 
+        // Gemini takes a while: what somebody saves meanwhile must not be replaced by its answer.
+        $seen = (int)$DB->get_field('googlemeet_ai_analysis', 'timemodified', ['recordingid' => $params['recordingid']]);
         try {
             $result = $client->analyze_transcript($params['transcript'], $recording->name);
 
-            // Save to database.
-            $now = time();
-            $existing = $DB->get_record('googlemeet_ai_analysis', ['recordingid' => $params['recordingid']]);
-
-            $analysis = new \stdClass();
-            $analysis->recordingid = $params['recordingid'];
-            $analysis->summary = $result->summary ?? '';
-            $analysis->keypoints = json_encode($result->keypoints ?? []);
-            $analysis->topics = json_encode($result->topics ?? []);
-            $analysis->transcript = $params['transcript'];
-            $analysis->language = ($result->language ?? '') !== '' ? $result->language : null;
-            $analysis->status = 'completed';
-            $analysis->error = null;
-            $analysis->aimodel = $client->get_last_used_model() ?? $client->get_model();
-            $analysis->timemodified = $now;
             // New AI text waits for a teacher review before students see it.
-            foreach (\mod_googlemeet\local\ai_review::unreviewed_fields() as $key => $value) {
-                $analysis->$key = $value;
-            }
-
-            if ($existing) {
-                $analysis->id = $existing->id;
-                $DB->update_record('googlemeet_ai_analysis', $analysis);
-            } else {
-                $analysis->timecreated = $now;
-                $analysis->id = $DB->insert_record('googlemeet_ai_analysis', $analysis);
-            }
+            $analysis = (new \mod_googlemeet\ai_service())->store_completed((int)$recording->id, [
+                'summary' => $result->summary ?? '',
+                'keypoints' => json_encode($result->keypoints ?? []),
+                'topics' => json_encode($result->topics ?? []),
+                'transcript' => $params['transcript'],
+                'language' => ($result->language ?? '') !== '' ? $result->language : null,
+                'aimodel' => $client->get_last_used_model() ?? $client->get_model(),
+            ] + \mod_googlemeet\local\ai_review::unreviewed_fields(), $seen);
         } catch (\Exception $e) {
+            if ($e instanceof \moodle_exception && in_array($e->errorcode, ['ai_analysis_changed', 'ai_busy'], true)) {
+                throw $e;
+            }
             // Log the real error server-side; return a generic message so internal API
             // details are never leaked to the client. A safety block has its own non-technical message.
             debugging('mod_googlemeet analyze_transcript failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
@@ -1142,6 +1080,7 @@ class mod_googlemeet_external extends external_api {
             'summary' => $result->summary ?? '',
             'keypoints' => $result->keypoints ?? [],
             'topics' => $result->topics ?? [],
+            'timemodified' => $analysis->timemodified,
         ];
     }
 
@@ -1164,6 +1103,7 @@ class mod_googlemeet_external extends external_api {
                     'List of topics'
                 ),
                 'error' => new external_value(PARAM_RAW, 'Error message if failed', VALUE_OPTIONAL),
+                'timemodified' => new external_value(PARAM_INT, 'Time modified of the stored analysis', VALUE_OPTIONAL),
             ]
         );
     }
@@ -1518,14 +1458,16 @@ class mod_googlemeet_external extends external_api {
         if (!$service->is_available()) {
             throw new \moodle_exception('ai_not_configured', 'googlemeet');
         }
-        $service->queue_question_generation($params['recordingid'], $cm->id, $params['count'], $USER->id);
-        // The count the task was queued with.
-        \mod_googlemeet\event\questions_changed::trigger_for(
-            $context,
-            (int)$params['recordingid'],
-            'queued',
-            \mod_googlemeet\ai_service::clamp_question_count((int)$params['count'])
-        );
+        // A request that joined a generation already waiting changed nothing, so it logs nothing.
+        if ($service->queue_question_generation($params['recordingid'], $cm->id, $params['count'], $USER->id)) {
+            // The count the task was queued with.
+            \mod_googlemeet\event\questions_changed::trigger_for(
+                $context,
+                (int)$params['recordingid'],
+                'queued',
+                \mod_googlemeet\ai_service::clamp_question_count((int)$params['count'])
+            );
+        }
 
         return ['success' => true, 'count' => 0];
     }

@@ -716,7 +716,7 @@ class calendar_sync {
      */
     private static function trace(int $googlemeetid, string $op, string $result, string $detail = ''): void {
         mtrace("mod_googlemeet calsync: op={$op} activity={$googlemeetid} result={$result}"
-            . ($detail !== '' ? ' detail="' . str_replace('"', "'", $detail) . '"' : ''));
+            . ($detail !== '' ? ' detail="' . str_replace('"', "'", log_text::one_line($detail)) . '"' : ''));
     }
 
     /**
@@ -761,7 +761,7 @@ class calendar_sync {
         try {
             message_send($message);
         } catch (\Throwable $e) {
-            mtrace('mod_googlemeet calsync: could not notify user ' . $editorid . ': ' . $e->getMessage());
+            mtrace('mod_googlemeet calsync: could not notify user ' . $editorid . ': ' . log_text::one_line($e->getMessage()));
         }
     }
 }

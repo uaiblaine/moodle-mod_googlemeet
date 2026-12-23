@@ -28,6 +28,7 @@ defined('MOODLE_INTERNAL') || die();
 
 use mod_googlemeet\client;
 use mod_googlemeet\helper;
+use mod_googlemeet\local\log_text;
 use mod_googlemeet\local\schedule;
 use mod_googlemeet\local\sync_log;
 
@@ -233,7 +234,7 @@ class process_autosync extends \core\task\scheduled_task {
         }
 
         try {
-            mtrace("mod_googlemeet autosync: activity #{$googlemeetid} ({$googlemeet->name}) "
+            mtrace("mod_googlemeet autosync: activity #{$googlemeetid} (" . log_text::one_line($googlemeet->name) . ") "
                 . count($events) . " event(s) due.");
 
             // Inputs for classify_outcome(); the defaults still record an attempt when the sync cannot run.
@@ -286,7 +287,7 @@ class process_autosync extends \core\task\scheduled_task {
                                 }
                             } catch (\Throwable $e) {
                                 $exception = $e;
-                                mtrace("  sync threw: " . $e->getMessage());
+                                mtrace("  sync threw: " . log_text::one_line($e->getMessage()));
                                 if ($e instanceof \moodle_exception && $e->errorcode === 'servicenotenabled') {
                                     self::notify_auth_failure($creatoremail, 'drive_api_disabled');
                                 }
@@ -363,7 +364,7 @@ class process_autosync extends \core\task\scheduled_task {
                         mtrace("  event #{$ev->eventid}: no-recording alert sent to {$alerted} user(s).");
                     } catch (\Throwable $e) {
                         // A failed alert must not stop the run or the sync log of this activity.
-                        mtrace("  event #{$ev->eventid}: no-recording alert failed: " . $e->getMessage());
+                        mtrace("  event #{$ev->eventid}: no-recording alert failed: " . log_text::one_line($e->getMessage()));
                     }
                     continue;
                 }
@@ -572,7 +573,7 @@ class process_autosync extends \core\task\scheduled_task {
                     $sent++;
                 }
             } catch (\Throwable $e) {
-                mtrace('  no-recording alert failed for user ' . $user->id . ': ' . $e->getMessage());
+                mtrace('  no-recording alert failed for user ' . $user->id . ': ' . log_text::one_line($e->getMessage()));
             } finally {
                 if ($previouslang !== null) {
                     force_current_language($previouslang);
@@ -639,7 +640,7 @@ class process_autosync extends \core\task\scheduled_task {
             $line .= " found=" . (int)($stats['found'] ?? 0) . " inserted=" . (int)($stats['inserted'] ?? 0);
         }
         if ($reason !== '') {
-            $line .= ' detail="' . str_replace('"', "'", $reason) . '"';
+            $line .= ' detail="' . str_replace('"', "'", log_text::one_line($reason)) . '"';
         }
         mtrace($line);
 
@@ -648,7 +649,7 @@ class process_autosync extends \core\task\scheduled_task {
             sync_log::finish($logid, $status, ($stats ?? []) + ['events' => $counts], $reason);
         } catch (\Throwable $e) {
             // Logging must never break the autosync itself.
-            mtrace("mod_googlemeet autosync: could not write the sync log: " . $e->getMessage());
+            mtrace("mod_googlemeet autosync: could not write the sync log: " . log_text::one_line($e->getMessage()));
         }
     }
 

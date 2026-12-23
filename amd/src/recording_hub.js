@@ -1294,12 +1294,24 @@ const cardQuestionId = button => {
  */
 const bindQuestionManagement = () => {
     findAll('.googlemeet-question-generate').forEach(button => button.addEventListener('click', () => {
+        const label = button.textContent;
         button.disabled = true;
         button.textContent = strings.question_generating;
-        call('mod_googlemeet_queue_generate_questions', {
-            recordingid: settings.recordingid,
-            coursemoduleid: settings.cmid,
-            count: parseInt(button.getAttribute('data-count'), 10) || 10,
+        Ajax.call([{
+            methodname: 'mod_googlemeet_queue_generate_questions',
+            args: {
+                recordingid: settings.recordingid,
+                coursemoduleid: settings.cmid,
+                count: parseInt(button.getAttribute('data-count'), 10) || 10,
+            },
+        }])[0].then(() => {
+            reloadHub();
+            return;
+        }).catch(error => {
+            // Refused, so nothing is being generated: say why and let the teacher try again.
+            button.disabled = false;
+            button.textContent = label;
+            Notification.exception(error);
         });
     }));
 

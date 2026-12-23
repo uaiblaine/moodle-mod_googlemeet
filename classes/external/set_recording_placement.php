@@ -113,6 +113,8 @@ class set_recording_placement extends external_api {
             'objectid' => $recording->id,
             'other' => ['field' => 'placement'],
         ])->trigger();
+        // A recording that became a class students see is analysed like one the sync brought in as a class.
+        \mod_googlemeet\ai_service::queue_automatically([(int)$recording->id]);
         if ($visiblechanged) {
             recording_updated::create([
                 'context' => $context,

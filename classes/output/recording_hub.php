@@ -56,6 +56,9 @@ class recording_hub {
         $aienabled = !empty($aiconfig->enableai) && !empty($aiconfig->geminiapikey);
         $questionservice = new question_service();
         $questions = $questionservice->get_questions($googlemeet, $cm, $context, $recording->id, !$canmanagequestions);
+        // Generating questions is a paid Gemini call: the button follows the web service's gate.
+        $cangeneratequestions = $aienabled && $canmanagequestions && has_capability('mod/googlemeet:generateai', $context);
+        $generationqueued = $canmanagequestions && $questionservice->is_generation_queued((int)$recording->id);
         $draftcount = 0;
         $publishedcount = 0;
         foreach ($questions as $question) {
@@ -243,7 +246,8 @@ class recording_hub {
             'aistatusisprocessing' => $statusflags['aistatusisprocessing'],
             'aistatusispending' => $statusflags['aistatusispending'],
             'aistatusisfailed' => $statusflags['aistatusisfailed'],
-            'aierror' => ($caneditrecording && $analysis && !empty($analysis->error)) ? s($analysis->error) : '',
+            // Plain text: the template escapes it.
+            'aierror' => $caneditrecording && $analysis ? (string)$analysis->error : '',
             'summary' => $analysiscompleted ? implode('', array_map(static function (string $paragraph) use ($context) {
                 return '<p>' . format_text($paragraph, FORMAT_PLAIN, ['context' => $context, 'para' => false]) . '</p>';
             }, recording_format::summary_paragraphs((string)$analysis->summary))) : '',
@@ -280,10 +284,10 @@ class recording_hub {
             'hasdrafts' => $draftcount > 0,
             'activitydraftcount' => $canmanagequestions
                 ? $questionservice->count_activity_drafts($googlemeet, $cm, $context) : 0,
-            'generationqueued' => $questionservice->is_generation_queued($recording->id),
-            // Generating questions is a paid Gemini call: the button follows the web service's gate.
-            'cangeneratequestions' => $aienabled && $canmanagequestions
-                && has_capability('mod/googlemeet:generateai', $context),
+            'generationqueued' => $generationqueued,
+            'generationerror' => $cangeneratequestions && !$generationqueued
+                ? $questionservice->last_generation_error((int)$googlemeet->id, (int)$recording->id) : '',
+            'cangeneratequestions' => $cangeneratequestions,
             'summaryactive' => $summaryactive,
             // The Questions tab is never initially active (Summary is, or Materials with tab=materials).
             'questionsactive' => false,

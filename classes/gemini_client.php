@@ -19,13 +19,8 @@ namespace mod_googlemeet;
 use stdClass;
 use moodle_exception;
 use mod_googlemeet\gemini_transient_exception;
-
-defined('MOODLE_INTERNAL') || die();
-
-// The \curl class is defined in lib/filelib.php, which is not autoloaded and not loaded by every
-// task or CLI entry point.
-global $CFG;
-require_once($CFG->libdir . '/filelib.php');
+use mod_googlemeet\local\http;
+use mod_googlemeet\local\log_text;
 
 /**
  * Client for the Gemini generateContent and File APIs.
@@ -335,7 +330,7 @@ PROMPT;
         $message = "Gemini: model '{$failedmodel}' failed ({$e->getMessage()}); "
             . "falling back to '" . $this->modelpolicy->get_fallback() . "'";
         if (defined('CLI_SCRIPT') && CLI_SCRIPT) {
-            mtrace($message);
+            mtrace(log_text::one_line($message));
         }
         debugging($message, DEBUG_DEVELOPER);
     }
@@ -372,33 +367,8 @@ PROMPT;
             'safetySettings' => self::build_safety_settings(),
         ];
 
-        $curl = new \curl();
-        $curl->setHeader([
-            'Content-Type: application/json',
-            'x-goog-api-key: ' . $this->apikey,
-        ]);
-
-        // Set timeout options for potentially long AI processing.
-        $options = [
-            'CURLOPT_TIMEOUT' => 120, // 2 minutes max total time.
-            'CURLOPT_CONNECTTIMEOUT' => 30, // 30 seconds to connect.
-        ];
-
-        $response = $curl->post($url, json_encode($data), $options);
-
-        $info = $curl->get_info();
-        $httpcode = $info['http_code'] ?? 0;
-        $curlerror = $curl->get_errno();
-
-        // Check for curl errors first.
-        if ($curlerror) {
-            $errormsg = $curl->error;
-            debugging("Gemini API curl error: {$errormsg}", DEBUG_DEVELOPER);
-            throw new moodle_exception('ai_error', 'googlemeet', '', "Connection error: {$errormsg}");
-        }
-
-        // Validate HTTP status and classify transient vs permanent errors.
-        $this->handle_http_response($httpcode, $response, $model);
+        // Two minutes: a long transcript takes the model a while.
+        $response = $this->post_json($url, $data, 120, $model);
 
         // Record the model that actually produced this successful response.
         $this->lastusedmodel = $model;
@@ -407,9 +377,70 @@ PROMPT;
     }
 
     /**
+     * Send one generateContent request and return its answer.
+     *
+     * @param string $url The model's endpoint.
+     * @param array $data Request body.
+     * @param int $timeout Seconds the request may take.
+     * @param string $model The model, for the log.
+     * @return string The HTTP 200 answer.
+     * @throws gemini_transient_exception If another attempt may work.
+     * @throws moodle_exception If the failure is permanent.
+     */
+    private function post_json(string $url, array $data, int $timeout, string $model): string {
+        $curl = $this->create_curl($timeout);
+        $curl->setHeader([
+            'Content-Type: application/json',
+            'x-goog-api-key: ' . $this->apikey,
+        ]);
+        // No redirect is followed: core would replay the request, the key included, to the new location.
+        $response = $curl->post($url, json_encode($data), ['CURLOPT_FOLLOWLOCATION' => 0]);
+
+        $this->require_transfer($curl, 'Connection error');
+        $this->handle_http_response((int)($curl->get_info()['http_code'] ?? 0), (string)$response, $model);
+        return (string)$response;
+    }
+
+    /**
+     * Throw when a request never got an answer: a network failure, a refused address, an answer too large.
+     *
+     * @param \curl $curl Client after its request.
+     * @param string $what What failed, for the message.
+     * @return void
+     * @throws gemini_transient_exception If another attempt may work.
+     * @throws moodle_exception If the failure is permanent.
+     */
+    private function require_transfer(\curl $curl, string $what): void {
+        $errno = (int)$curl->get_errno();
+        if (!$errno && !http::was_blocked($curl)) {
+            return;
+        }
+        $message = $what . ': ' . ($errno ? $curl->error : get_string('curlsecurityurlblocked', 'admin'));
+        debugging("Gemini API: {$message}", DEBUG_DEVELOPER);
+        if (http::is_transient($errno, 0)) {
+            throw new gemini_transient_exception($message);
+        }
+        throw new moodle_exception('ai_error', 'googlemeet', '', $message);
+    }
+
+    /**
+     * The exception for a File API call answered with an error status.
+     *
+     * @param int $httpcode HTTP status.
+     * @param string $message What failed.
+     * @return moodle_exception A {@see gemini_transient_exception} when another attempt may work.
+     */
+    private function status_exception(int $httpcode, string $message): moodle_exception {
+        debugging("Gemini File API: {$message}, HTTP {$httpcode}", DEBUG_DEVELOPER);
+        return http::is_transient(0, $httpcode)
+            ? new gemini_transient_exception($message)
+            : new moodle_exception('ai_error', 'googlemeet', '', $message);
+    }
+
+    /**
      * Validate an HTTP response and translate error statuses into exceptions.
      *
-     * Shared by the text-generation and video-analysis paths. On a non-200
+     * Used by {@see self::post_json()}. On a non-200
      * status it throws either a {@see gemini_transient_exception} (for
      * retryable errors such as rate limits / overload) or a moodle_exception.
      * Returns cleanly on HTTP 200.
@@ -422,12 +453,6 @@ PROMPT;
      * @throws moodle_exception If the error is permanent.
      */
     private function handle_http_response(int $httpcode, string $response, string $model): void {
-        // No response at all (network failure not flagged as a curl errno).
-        if ($httpcode === 0) {
-            debugging("Gemini API: No response received", DEBUG_DEVELOPER);
-            throw new moodle_exception('ai_error', 'googlemeet', '', 'No response from API - check network connectivity');
-        }
-
         if ($httpcode === 200) {
             return;
         }
@@ -437,7 +462,7 @@ PROMPT;
         debugging("Gemini API error ({$model}): {$errormsg}", DEBUG_DEVELOPER);
 
         $transientpatterns = ['high demand', 'overloaded', 'RESOURCE_EXHAUSTED', 'quota', 'rate limit', 'try again'];
-        $istransient = in_array($httpcode, [429, 500, 503], true);
+        $istransient = http::is_transient(0, $httpcode);
         if (!$istransient) {
             foreach ($transientpatterns as $p) {
                 if (stripos($errormsg, $p) !== false) {
@@ -777,7 +802,7 @@ PROMPT;
         // Start a resumable upload; key sent via header, never in the URL/query string.
         $url = self::UPLOAD_URL;
 
-        $curl = $this->create_curl();
+        $curl = $this->create_curl(60);
         $curl->setHeader([
             'x-goog-api-key: ' . $this->apikey,
             'X-Goog-Upload-Protocol: resumable',
@@ -790,12 +815,11 @@ PROMPT;
         $metadata = json_encode(['file' => ['display_name' => $displayname]]);
         // No redirects: core's emulated redirect would replay x-goog-api-key to the new location.
         $response = $curl->post($url, $metadata, ['CURLOPT_FOLLOWLOCATION' => 0]);
-        $info = $curl->get_info();
+        $this->require_transfer($curl, 'Failed to start file upload');
 
-        $starthttpcode = (int) ($info['http_code'] ?? 0);
+        $starthttpcode = (int) ($curl->get_info()['http_code'] ?? 0);
         if ($starthttpcode !== 200) {
-            debugging("Gemini File API: Failed to start upload, HTTP " . $starthttpcode, DEBUG_DEVELOPER);
-            throw new moodle_exception('ai_error', 'googlemeet', '', 'Failed to start file upload');
+            throw $this->status_exception($starthttpcode, 'Failed to start file upload');
         }
 
         // Get the upload URL from response headers.
@@ -831,7 +855,8 @@ PROMPT;
         // PUT into the POST the resumable-upload protocol requires. No redirect is followed: core would
         // replay the request, the key included, to the Location host. Core limits the protocols to HTTP
         // and HTTPS; is_trusted_upload_url() has already required HTTPS.
-        $curl = $this->create_curl();
+        // Ten minutes, for a file of up to 2 GB.
+        $curl = $this->create_curl(600);
         $curl->setHeader([
             'x-goog-api-key: ' . $this->apikey,
             'X-Goog-Upload-Offset: 0',
@@ -842,25 +867,15 @@ PROMPT;
             // Otherwise put() sends an anonymous basic-auth login to Google.
             'CURLOPT_USERPWD' => false,
             'CURLOPT_FOLLOWLOCATION' => 0,
-            'CURLOPT_TIMEOUT' => 600, // 10 minutes for large files.
-            'CURLOPT_CONNECTTIMEOUT' => 60,
         ]);
         if ($response === null) {
             throw new moodle_exception('ai_error', 'googlemeet', '', 'Could not open video file for upload');
         }
 
+        $this->require_transfer($curl, 'Failed to upload file content');
         $httpcode = (int) ($curl->get_info()['http_code'] ?? 0);
-        // A URL refused by the cURL security rules returns the refusal text with no transfer and no errno.
-        $curlerror = $curl->get_errno() ? (string) $curl->error : '';
-
-        if ($curlerror !== '') {
-            debugging("Gemini File API: Upload transport error: {$curlerror}", DEBUG_DEVELOPER);
-            throw new moodle_exception('ai_error', 'googlemeet', '', 'Failed to upload file content');
-        }
-
         if ($httpcode !== 200) {
-            debugging("Gemini File API: Upload failed, HTTP " . $httpcode, DEBUG_DEVELOPER);
-            throw new moodle_exception('ai_error', 'googlemeet', '', 'Failed to upload file content');
+            throw $this->status_exception($httpcode, 'Failed to upload file content');
         }
 
         $filedata = json_decode($response);
@@ -907,14 +922,15 @@ PROMPT;
     }
 
     /**
-     * Create the HTTP client used by the File API upload and status polls.
+     * Create the HTTP client of one request to Gemini.
      *
      * A seam for tests, which replace it with a double that answers without network access.
      *
+     * @param int $timeout Seconds the request may take.
      * @return \curl
      */
-    protected function create_curl(): \curl {
-        return new \curl();
+    protected function create_curl(int $timeout): \curl {
+        return http::create($timeout);
     }
 
     /**
@@ -993,7 +1009,8 @@ PROMPT;
      * Wait for a file to be processed and ready.
      *
      * Polls with {@see self::poll_delay()} pauses within $maxwait seconds in total. A 429 or 503 is
-     * polled again after its Retry-After (or the schedule); any other error status fails at once.
+     * polled again after its Retry-After (or the schedule), a network failure after the schedule; any
+     * other error status ends the wait at once.
      *
      * @param string $filename The file name (e.g., "files/abc123")
      * @param int $maxwait Maximum seconds to wait
@@ -1009,18 +1026,21 @@ PROMPT;
         debugging("Gemini File API: Waiting for file {$filename} to be processed...", DEBUG_DEVELOPER);
 
         while (true) {
-            $curl = $this->create_curl();
+            $curl = $this->create_curl(30);
             $curl->setHeader(['x-goog-api-key: ' . $this->apikey]);
-            $response = $curl->get($url);
+            $response = $curl->get($url, [], ['CURLOPT_FOLLOWLOCATION' => 0]);
             $httpcode = (int)($curl->get_info()['http_code'] ?? 0);
             $attempt++;
 
             $retryafter = null;
-            if ($httpcode === 429 || $httpcode === 503) {
+            if (http::is_transient((int)$curl->get_errno(), 0)) {
+                debugging("Gemini File API: {$curl->error} while polling, waiting to poll again", DEBUG_DEVELOPER);
+            } else if ($httpcode === 429 || $httpcode === 503) {
                 $retryafter = self::retry_after_seconds((array)$curl->getResponse(), $this->now());
                 debugging("Gemini File API: HTTP {$httpcode} while polling, waiting to poll again", DEBUG_DEVELOPER);
             } else if ($httpcode !== 200) {
-                throw new moodle_exception('ai_error', 'googlemeet', '', 'Failed to check file status');
+                $this->require_transfer($curl, 'Failed to check file status');
+                throw $this->status_exception($httpcode, 'Failed to check file status');
             } else {
                 $filedata = json_decode($response);
                 if (!$filedata) {
@@ -1232,23 +1252,8 @@ PROMPT;
             'safetySettings' => self::build_safety_settings(),
         ];
 
-        $curl = new \curl();
-        $curl->setHeader([
-            'Content-Type: application/json',
-            'x-goog-api-key: ' . $this->apikey,
-        ]);
-
-        $options = [
-            'CURLOPT_TIMEOUT' => 300, // 5 minutes for video analysis.
-            'CURLOPT_CONNECTTIMEOUT' => 60,
-        ];
-
-        $response = $curl->post($url, json_encode($data), $options);
-        $info = $curl->get_info();
-        $httpcode = $info['http_code'] ?? 0;
-
-        // Validate HTTP status and classify transient vs permanent errors.
-        $this->handle_http_response($httpcode, $response, $model);
+        // Five minutes: the model watches the whole video.
+        $response = $this->post_json($url, $data, 300, $model);
 
         debugging("Gemini API: Video analysis completed successfully with model {$model}", DEBUG_DEVELOPER);
 
@@ -1268,11 +1273,10 @@ PROMPT;
         // Key sent via header, never in the URL/query string.
         $url = self::FILE_API_URL . '/' . $filename;
 
-        $curl = new \curl();
+        $curl = $this->create_curl(30);
         $curl->setHeader(['x-goog-api-key: ' . $this->apikey]);
-        $curl->delete($url);
-        $info = $curl->get_info();
+        $curl->delete($url, [], ['CURLOPT_FOLLOWLOCATION' => 0]);
 
-        return $info['http_code'] === 200 || $info['http_code'] === 204;
+        return in_array((int)($curl->get_info()['http_code'] ?? 0), [200, 204], true);
     }
 }

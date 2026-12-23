@@ -33,6 +33,9 @@ class subtitle_extractor {
     /** @var int Seconds a yt-dlp run may take before it is killed (a subtitle-only run takes a few seconds). */
     protected const YTDLP_TIMEOUT = 120;
 
+    /** @var int Largest subtitle track downloaded (one of a four-hour class is about 1 MB). */
+    protected const MAX_SUBTITLE_BYTES = 10485760;
+
     /** @var string|null Path to the yt-dlp binary */
     private ?string $ytdlppath = null;
 
@@ -310,19 +313,15 @@ class subtitle_extractor {
      * @return string The subtitle XML content, or empty string on failure
      */
     public function download_subtitle(string $url): string {
-        global $CFG;
-        require_once($CFG->libdir . '/filelib.php');
-
-        $curl = new \curl();
+        $curl = local\http::create(30, static::MAX_SUBTITLE_BYTES);
         $curl->setHeader(['Referer: https://youtube.googleapis.com/']);
+        $content = $curl->get($url);
 
-        $options = [
-            'CURLOPT_TIMEOUT' => 30,
-            'CURLOPT_CONNECTTIMEOUT' => 10,
-            'CURLOPT_FOLLOWLOCATION' => true,
-        ];
-
-        return $curl->get($url, [], $options) ?: '';
+        // On a failed transfer core returns the error text in place of the body.
+        if ((int)($curl->get_info()['http_code'] ?? 0) !== 200 || $curl->get_errno() || !is_string($content)) {
+            return '';
+        }
+        return $content;
     }
 
     /**

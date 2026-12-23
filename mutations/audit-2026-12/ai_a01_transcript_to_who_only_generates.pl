@@ -1,0 +1,1 @@
+s/'transcript' => !\$canreview \? '' : /'transcript' => /;
