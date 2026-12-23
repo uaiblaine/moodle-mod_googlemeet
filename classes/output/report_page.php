@@ -17,6 +17,7 @@
 namespace mod_googlemeet\output;
 
 use mod_googlemeet\local\practice_attempts;
+use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recordings;
 use moodle_url;
 use renderer_base;
@@ -124,14 +125,22 @@ class report_page implements \renderable, \templatable {
             foreach ($recordings as $recording) {
                 $cell = $row['cells'][$recording->id] ?? $row['hiddencells'][$recording->id];
                 $state = $cell['completed'] ? 'completed' : ($cell['opened'] ? 'partial' : 'unseen');
+                $status = [match ($state) {
+                    'completed' => get_string('recording_progress_completed', 'googlemeet'),
+                    'partial' => get_string('recording_progress_partial', 'googlemeet'),
+                    default => get_string('recording_progress_unseen', 'googlemeet'),
+                }];
+                if ($state === 'partial') {
+                    $status[] = recording_progress::left_label($cell['leftseconds']);
+                }
                 $cells[] = [
-                    'pct' => $cell['pct'],
+                    'minutesleft' => (int)ceil($cell['leftseconds'] / MINSECS),
                     'state' => $state,
                     'iscompleted' => $state === 'completed',
                     'ispartial' => $state === 'partial',
                     'isunseen' => $state === 'unseen',
-                    'title' => get_string('report_cell_title', 'googlemeet', [
-                        'pct' => $cell['pct'],
+                    'title' => get_string('report_cell_status', 'googlemeet', [
+                        'status' => implode(', ', $status),
                         'date' => $cell['timemodified'] ? userdate(
                             $cell['timemodified'],
                             get_string('strftimedatetimeshort', 'langconfig')

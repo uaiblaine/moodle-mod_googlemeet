@@ -94,10 +94,10 @@
     "continuesummary": "Elements, effects and validity of the administrative act.",
     "continuelabel": "Continue watching",
     "continuectalabel": "Resume",
-    "continueprogresslabel": "In progress",
-    "continueprogressarialabel": "Viewing progress: 40%",
+    "continueprogresslabel": "Started",
+    "continueprogressarialabel": "Viewing status: Started",
     "continueprogresspct": 40,
-    "continueprogresspcttext": "40%",
+    "continueprogressleftlabel": "5 min left to count as viewed",
     "continueprogressbarstyle": "width: 40%;",
     "continueshowprogressbar": true,
     "continueprogresscompleted": false,
@@ -219,10 +219,10 @@
         </span>
         {{#continueshowprogressbar}}
           <div class="googlemeet-progress-line">
-            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{continueprogresspct}}">
+            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{continueprogresspct}}" aria-valuetext="{{continueprogressleftlabel}}">
               <div class="progress-bar" style="{{continueprogressbarstyle}}"></div>
             </div>
-            <span class="googlemeet-progress-percent">{{continueprogresspcttext}}</span>
+            <span class="googlemeet-progress-left">{{continueprogressleftlabel}}</span>
           </div>
         {{/continueshowprogressbar}}
       </div>

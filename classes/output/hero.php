@@ -351,7 +351,7 @@ class hero {
             'continueprogresslabel' => $progressstate['progressstatuslabel'],
             'continueprogressarialabel' => $progressstate['progressarialabel'],
             'continueprogresspct' => $progressstate['progresspct'],
-            'continueprogresspcttext' => $progressstate['progresspcttext'],
+            'continueprogressleftlabel' => $progressstate['progressleftlabel'],
             'continueprogressbarstyle' => $progressstate['progressbarstyle'],
             'continueshowprogressbar' => $progressstate['showprogressbar'],
             'continueprogresscompleted' => $progressstate['progresscompleted'],

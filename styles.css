@@ -2132,6 +2132,7 @@
 }
 .googlemeet-progress-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
     width: 100%;
@@ -2178,12 +2179,11 @@
     border-radius: 999px;
     transition: width .3s ease;
 }
-.googlemeet-progress-percent {
+.googlemeet-progress-left {
     color: var(--gm-muted, #5f6368);
-    flex: 0 0 auto;
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
-    line-height: 1;
+    line-height: 1.25;
 }
 .googlemeet-listitem-summary {
     margin: 0.15rem 0 0;

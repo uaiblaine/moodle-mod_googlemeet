@@ -61,11 +61,11 @@
     "progressunseen": false,
     "progresswatchedseconds": 1500,
     "progressthresholdseconds": 2976,
-    "progressstatuslabel": "In progress",
-    "progressarialabel": "Viewing progress: 40%",
+    "progressstatuslabel": "Started",
+    "progressarialabel": "Viewing status: Started",
     "showprogressbar": true,
     "progresspct": 40,
-    "progresspcttext": "40%",
+    "progressleftlabel": "5 min left to count as viewed",
     "progressbarstyle": "width: 40%;",
     "caneditrecording": true,
     "canmanagequestions": true,
@@ -246,14 +246,12 @@
           {{#progressunseen}}<span aria-hidden="true">&#9675;</span>{{/progressunseen}}
           <span class="googlemeet-progress-status-text">{{progressstatuslabel}}</span>
         </span>
-        {{#showprogressbar}}
-          <div class="googlemeet-progress-line">
-            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
+          <div class="googlemeet-progress-line {{^showprogressbar}}d-none{{/showprogressbar}}">
+            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
               <div class="progress-bar" style="{{progressbarstyle}}"></div>
             </div>
-            <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
+            <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
           </div>
-        {{/showprogressbar}}
       </div>
       <button type="button" class="btn btn-sm googlemeet-mark-viewed {{#progresscompleted}}btn-outline-success{{/progresscompleted}}{{^progresscompleted}}btn-primary{{/progresscompleted}}" {{#progresscompleted}}disabled{{/progresscompleted}}>
         {{#progresscompleted}}{{# str }} recording_progress_completed, mod_googlemeet {{/ str }}{{/progresscompleted}}
@@ -302,9 +300,9 @@
     {{/caneditrecording}}
     {{#hasnotes}}
     <li class="nav-item" role="presentation">
-        {{#notesreview}}{{^notesreleased}}<span class="googlemeet-tab-count googlemeet-tab-count-warning">{{# str }} notes_chip, mod_googlemeet {{/ str }}</span>{{/notesreleased}}{{/notesreview}}
       <button class="nav-link" id="googlemeet-notes-tab" data-hub-tab="notes" data-bs-toggle="tab" data-bs-target="#googlemeet-notes-panel" type="button" role="tab" aria-controls="googlemeet-notes-panel" aria-selected="false">
         {{# str }} hub_tab_notes_meet, mod_googlemeet {{/ str }}
+        {{#notesreview}}{{^notesreleased}}<span class="googlemeet-tab-count googlemeet-tab-count-warning">{{# str }} notes_chip, mod_googlemeet {{/ str }}</span>{{/notesreleased}}{{/notesreview}}
       </button>
     </li>
     {{/hasnotes}}
@@ -561,6 +559,8 @@
       {{^hasanalysis}}<div class="alert alert-info">{{# str }} ai_transcript_loading, mod_googlemeet {{/ str }}</div>{{/hasanalysis}}
     </div>
     {{/caneditrecording}}
+    {{#hasnotes}}
+    <div class="tab-pane fade" id="googlemeet-notes-panel" role="tabpanel" aria-labelledby="googlemeet-notes-tab">
       {{#notesreview}}
       <div class="alert {{#notesreleased}}alert-success{{/notesreleased}}{{^notesreleased}}alert-warning{{/notesreleased}} googlemeet-ai-review-banner googlemeet-notes-review" role="status">
         <div class="googlemeet-ai-review-banner-text">
@@ -576,8 +576,6 @@
         {{^notesreleased}}<button type="button" class="btn btn-primary btn-sm googlemeet-notes-release" data-release="1" data-seen="{{notesseen}}">{{# str }} notes_release, mod_googlemeet {{/ str }}</button>{{/notesreleased}}
       </div>
       {{/notesreview}}
-    {{#hasnotes}}
-    <div class="tab-pane fade" id="googlemeet-notes-panel" role="tabpanel" aria-labelledby="googlemeet-notes-tab">
       <p class="googlemeet-notes-origin">{{# str }} hub_notes_origin, mod_googlemeet {{/ str }}</p>
       <div class="googlemeet-ai-notes-document">
         <div class="googlemeet-ai-notes-text">{{{notes}}}</div>

@@ -289,10 +289,10 @@
               </span>
               {{#showprogressbar}}
                 <div class="googlemeet-progress-line">
-                  <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
+                  <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
                     <div class="progress-bar" style="{{progressbarstyle}}"></div>
                   </div>
-                  <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
+                  <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
                 </div>
               {{/showprogressbar}}
             </div>
@@ -456,10 +456,10 @@
             </span>
             {{#showprogressbar}}
               <div class="googlemeet-progress-line">
-                <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
+                <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
                   <div class="progress-bar" style="{{progressbarstyle}}"></div>
                 </div>
-                <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
+                <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
               </div>
             {{/showprogressbar}}
           </div>
