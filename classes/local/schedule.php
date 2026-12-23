@@ -89,7 +89,7 @@ class schedule {
         try {
             $after = $DB->get_record('googlemeet', ['id' => $id], '*', MUST_EXIST);
             if (calendar_sync::needs_patch($bodybefore, calendar_sync::current_body($after))) {
-                calendar_sync::queue_update($before, (int)$USER->id);
+                calendar_sync::queue_update($after, (int)$USER->id);
             }
         } catch (\Throwable $e) {
             debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);
