@@ -582,6 +582,10 @@ class mod_googlemeet_external extends external_api {
         } catch (\Exception $e) {
             // Log the full error server-side, but return a generic message to avoid leaking
             // internal details such as API keys or endpoint URLs to the client.
+            if ($e instanceof \moodle_exception && $e->errorcode === 'ai_texts_erased') {
+                // Written for the teacher: trying again would never work.
+                throw $e;
+            }
             debugging('mod_googlemeet generate_ai_analysis failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
             throw new \moodle_exception('ai_error_generic', 'googlemeet');
         }

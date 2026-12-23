@@ -699,8 +699,6 @@ class provider implements
         );
         $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $cm->instance]);
         $DB->delete_records('googlemeet_practice_attempts', ['googlemeetid' => $cm->instance]);
-        // Every attendance row, the unmatched participants (userid 0) included.
-        \mod_googlemeet\local\attendance\privacy::delete((int)$cm->instance);
         $DB->delete_records(\mod_googlemeet\local\sync_log::TABLE, ['googlemeetid' => $cm->instance]);
 
         $recordingids = $DB->get_fieldset_select('googlemeet_recordings', 'id', 'googlemeetid = ?', [$cm->instance]);
@@ -720,6 +718,33 @@ class provider implements
             ['transcripterased' => self::TEXT_ERASED, 'noteserased' => self::TEXT_ERASED, 'googlemeetid' => $cm->instance,
                 'purged' => self::TRASH_PURGED]
         );
+        // Every attendance row, the unmatched participants (userid 0) included.
+        self::delete_attendance([(int)$cm->instance]);
+    }
+
+    /**
+     * Delete the attendance of some activities, as the last step of a deletion.
+     *
+     * It alone waits for a lock, which can stay taken: everything else is deleted before, and every activity
+     * is tried before the failure is thrown, which is how the privacy manager learns that the request is not done.
+     *
+     * @param int[] $googlemeetids Activity ids.
+     * @param int[]|null $userids Users, or null for everyone.
+     * @return void
+     * @throws \moodle_exception attendance_busy when some attendance is still there.
+     */
+    private static function delete_attendance(array $googlemeetids, ?array $userids = null): void {
+        $failure = null;
+        foreach ($googlemeetids as $googlemeetid) {
+            try {
+                \mod_googlemeet\local\attendance\privacy::delete($googlemeetid, $userids);
+            } catch (\moodle_exception $e) {
+                $failure = $failure ?? $e;
+            }
+        }
+        if ($failure) {
+            throw $failure;
+        }
     }
 
     /**
@@ -735,6 +760,7 @@ class provider implements
         }
 
         $userid = $contextlist->get_user()->id;
+        $instanceids = [];
         foreach ($contextlist->get_contexts() as $context) {
             if (!$context instanceof \context_module) {
                 continue;
@@ -743,6 +769,7 @@ class provider implements
             if (!$instanceid) {
                 continue;
             }
+            $instanceids[] = (int)$instanceid;
 
             $DB->delete_records_select(
                 'googlemeet_notify_done',
@@ -754,7 +781,6 @@ class provider implements
             );
             $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $instanceid, 'userid' => $userid]);
             $DB->delete_records('googlemeet_practice_attempts', ['googlemeetid' => $instanceid, 'userid' => $userid]);
-            \mod_googlemeet\local\attendance\privacy::delete((int)$instanceid, [(int)$userid]);
             $DB->delete_records_select(
                 'googlemeet_recording_progress',
                 "userid = :userid AND recordingid IN (SELECT id FROM {googlemeet_recordings} WHERE googlemeetid = :googlemeetid)",
@@ -766,6 +792,7 @@ class provider implements
             self::delete_recording_preferences($instanceid, [$userid]);
             self::anonymise_reviewer($instanceid, [$userid]);
         }
+        self::delete_attendance($instanceids, [(int)$userid]);
     }
 
     /**
@@ -847,7 +874,6 @@ class provider implements
         $select = "googlemeetid = :googlemeetid AND userid $usersql";
         $DB->delete_records_select('googlemeet_recording_subs', $select, $params);
         $DB->delete_records_select('googlemeet_practice_attempts', $select, $params);
-        \mod_googlemeet\local\attendance\privacy::delete((int)$cm->instance, $userlist->get_userids());
 
         $select = "recordingid IN (SELECT id FROM {googlemeet_recordings} WHERE googlemeetid = :googlemeetid)
                    AND userid $usersql";
@@ -855,6 +881,7 @@ class provider implements
 
         self::delete_recording_preferences((int)$cm->instance, $userlist->get_userids());
         self::anonymise_reviewer((int)$cm->instance, $userlist->get_userids());
+        self::delete_attendance([(int)$cm->instance], $userlist->get_userids());
     }
 
     /**

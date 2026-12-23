@@ -1,1 +1,1 @@
-s/\&\& \$existing\-\>notesdocid \!\=\= \\mod_googlemeet\\privacy\\provider\:\:TEXT_ERASED//;
+s/\(object\)erased_texts\:\:drop\(\(int\)\$existing\-\>id\, \(array\)\$update\)/\$update/;

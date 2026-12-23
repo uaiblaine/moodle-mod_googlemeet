@@ -655,7 +655,8 @@ class schedule {
     /**
      * Give sessions that are to come again a fresh auto-sync and attendance state.
      *
-     * A fetch state that still has attendance is kept, or a new fetch would replace that attendance.
+     * A fetch state that still has attendance is kept, or a new fetch would replace that attendance. The
+     * empty row of an erased person is none: it is about the class that was, and goes with its state.
      *
      * @param int[] $sessionids Session ids.
      * @return void
@@ -668,11 +669,17 @@ class schedule {
             $DB->execute("UPDATE {googlemeet_events}
                              SET autosynced = 0, syncattempts = 0, nextsyncattempt = 0, noticesent = 0
                            WHERE id $insql", $params);
-            $read = $DB->get_fieldset_select('googlemeet_attendance', 'DISTINCT eventid', "eventid $insql", $params);
+            $read = $DB->get_fieldset_select(
+                'googlemeet_attendance',
+                'DISTINCT eventid',
+                "eventid $insql AND matchedby <> :erased",
+                $params + ['erased' => attendance_service::MATCH_ERASED]
+            );
             $unread = array_diff($chunk, array_map('intval', $read));
             if ($unread) {
                 [$insql, $params] = $DB->get_in_or_equal($unread, SQL_PARAMS_NAMED, 'un');
                 $DB->delete_records_select('googlemeet_attendance_sync', "eventid $insql", $params);
+                $DB->delete_records_select('googlemeet_attendance', "eventid $insql", $params);
             }
         }
     }

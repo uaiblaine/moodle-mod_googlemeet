@@ -22,6 +22,7 @@ use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\organiser_exception;
 use mod_googlemeet\local\recording_cleanup;
+use mod_googlemeet\local\erased_texts;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_sharing;
 use mod_googlemeet\local\recordings;
@@ -1473,7 +1474,7 @@ class client {
             ];
             $haschanges = false;
 
-            if (empty($recording->transcripttext) && $recording->transcriptfileid !== privacy\provider::TEXT_ERASED) {
+            if (empty($recording->transcripttext) && !erased_texts::is_erased($recording)) {
                 // A Meet row stored the id of the transcript document without its text (deferred sync).
                 $transcriptdata = null;
                 if (($recording->source ?? '') === recording_locator::SOURCE_MEETAPI && !empty($recording->transcriptfileid)) {
@@ -1506,7 +1507,7 @@ class client {
                 }
             }
 
-            if (empty($recording->notestext) && $recording->notesdocid !== privacy\provider::TEXT_ERASED) {
+            if (empty($recording->notestext) && !erased_texts::is_erased($recording)) {
                 // A notes document id without text was named by Meet (deferred sync): read that one.
                 $notesdata = !empty($recording->notesdocid)
                     ? $this->notes_from_doc($service, (string)$recording->notesdocid)
@@ -1524,9 +1525,9 @@ class client {
                 }
             }
 
-            // Google took its time: a recording trashed or deleted for good meanwhile takes no text.
+            // Google took its time: a recording trashed, deleted for good or erased meanwhile takes no text.
             if ($haschanges && $DB->record_exists('googlemeet_recordings', ['id' => $recordingid, 'deleted' => 0])) {
-                $DB->update_record('googlemeet_recordings', $update);
+                $DB->update_record('googlemeet_recordings', (object)erased_texts::drop($recordingid, (array)$update));
             }
 
             $processedids[] = $recordingid;

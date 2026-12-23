@@ -642,11 +642,11 @@ function googlemeet_reset_userdata($data) {
     $componentstr = get_string('modulenameplural', 'googlemeet');
     $ids = $DB->get_fieldset_select('googlemeet', 'id', 'course = ?', [$data->courseid]);
     if (!empty($data->reset_googlemeet_userdata)) {
-        \mod_googlemeet\local\recording_cleanup::delete_user_data($ids);
+        $stats = \mod_googlemeet\local\recording_cleanup::delete_user_data($ids);
         $status[] = [
             'component' => $componentstr,
             'item' => get_string('reset_userdata', 'googlemeet'),
-            'error' => false,
+            'error' => $stats['attendancebusy'] ? get_string('attendance_busy', 'googlemeet') : false,
         ];
     }
 

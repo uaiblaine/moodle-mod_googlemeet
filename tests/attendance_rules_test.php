@@ -250,6 +250,35 @@ final class attendance_rules_test extends \advanced_testcase {
     }
 
     /**
+     * "Not this student" about an anonymous participant holds in later sessions for that name joining that
+     * way: an account with the same name still matches, and pairing the name by hand again lifts it.
+     */
+    public function test_an_unlinked_anonymous_name_is_not_matched_again(): void {
+        $sessions = [];
+        foreach ([0, 1, 2, 3] as $day) {
+            $sessions[] = [$this->session($this->base - $day * DAYSECS), $this->base - $day * DAYSECS];
+        }
+        $read = function (int $i, string $name = 'Ana Costa', string $gid = '') use ($sessions): array {
+            global $DB;
+            [$sid, $t] = $sessions[$i];
+            $this->read($sid, $this->source([[$t, $t + 3600, [$this->person($name, $gid, [[$t, $t + 60]])]]]));
+            return array_map('intval', $DB->get_records_menu('googlemeet_attendance', ['eventid' => $sid], '', 'id, userid'));
+        };
+        $anaid = (int)$this->ana->id;
+        $first = $read(0);
+        $this->assertSame([$anaid], array_values($first), 'The name must match, or nothing is undone.');
+        service::link_manually($this->googlemeet, array_key_first($first), 0);
+
+        // Written another way, it is the same name.
+        $second = $read(1, 'ana  COSTA');
+        $this->assertSame([0], array_values($second));
+        $this->assertSame([$anaid], array_values($read(2, 'Ana Costa', 'users/1')), 'An account was taken for the anonymous name.');
+
+        service::link_manually($this->googlemeet, array_key_first($second), $anaid);
+        $this->assertSame([$anaid], array_values($read(3)));
+    }
+
+    /**
      * Two classes back to back, each with its meeting: every meeting counts for its own class only.
      */
     public function test_back_to_back_sessions_share_no_meeting(): void {
@@ -637,6 +666,53 @@ final class attendance_rules_test extends \advanced_testcase {
         $task->client->email = 'Organiser@Example.com';
         $run();
         $this->assertSame(service::STATUS_DONE, $this->due($sid)->status);
+        $this->assertSame(['Ana Costa' => 60], $this->seconds($sid));
+    }
+
+    /**
+     * Nothing is asked of Google for an organiser who left the course; back in it, the read goes on.
+     */
+    public function test_the_task_reads_nothing_for_an_organiser_who_left(): void {
+        global $DB;
+        $sid = $this->session($this->base);
+        $task = new class extends fetch_attendance {
+            /** @var attendance_source_double Source. */
+            public $source;
+            /** @var int Times the source was asked for. */
+            public int $asked = 0;
+            /**
+             * The planned source.
+             *
+             * @param \stdClass $googlemeet Activity record.
+             * @return source|null
+             */
+            protected function get_source(\stdClass $googlemeet): ?source {
+                $this->asked++;
+                return $this->source;
+            }
+        };
+        $task->source = $this->source([[$this->base, $this->base + 60, [
+            $this->person('Ana Costa', 'users/1', [[$this->base, $this->base + 60]])]]]);
+        $run = function () use ($task, $DB): void {
+            $DB->set_field('googlemeet_attendance_sync', 'nextattempt', 0);
+            ob_start();
+            $task->run(time());
+            ob_end_clean();
+        };
+        // A suspended enrolment keeps the role, and with it every capability.
+        $enrolment = ['userid' => $this->teacher->id];
+        $DB->set_field('user_enrolments', 'status', ENROL_USER_SUSPENDED, $enrolment);
+        $context = \context_module::instance(get_coursemodule_from_instance('googlemeet', $this->googlemeet->id)->id);
+        $this->assertTrue(has_capability('mod/googlemeet:syncgoogledrive', $context, $this->teacher));
+        $run();
+        $this->assertSame(0, $task->asked);
+        $sync = $this->due($sid);
+        $this->assertSame([service::STATUS_ERROR, '1'], [$sync->status, (string)$sync->attempts]);
+        $this->assertSame(get_string('syncproblem_left', 'googlemeet'), $sync->message);
+
+        $DB->set_field('user_enrolments', 'status', ENROL_USER_ACTIVE, $enrolment);
+        $run();
+        $this->assertSame(1, $task->asked);
         $this->assertSame(['Ana Costa' => 60], $this->seconds($sid));
     }
 

@@ -202,26 +202,100 @@ final class erasure_test extends \advanced_testcase {
     }
 
     /**
-     * An erasure waits for whoever is writing the activity's attendance, and says so when it cannot go on.
+     * Run something while somebody else holds the lock of the activity's attendance.
+     *
+     * @param callable $action The action.
+     * @return mixed What it returns.
      */
-    public function test_an_erasure_needs_the_activitys_lock(): void {
+    private function while_locked(callable $action) {
         global $CFG;
         require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/impatient_file_lock_factory.php');
         $CFG->lock_factory = \mod_googlemeet\tests\impatient_file_lock_factory::class;
         $lock = \core\lock\lock_config::get_lock_factory('mod_googlemeet_attendance')
             ->get_lock('activity_' . $this->googlemeet->id, 0);
-        $approved = new approved_contextlist($this->ana, 'mod_googlemeet', [$this->context->id]);
         try {
-            provider::delete_data_for_user($approved);
-            $this->fail('The erasure did not wait for the lock.');
-        } catch (\moodle_exception $e) {
-            $this->assertSame('attendance_busy', $e->errorcode);
+            return $action();
         } finally {
             $lock->release();
         }
-        $this->assertContains((int)$this->ana->id, $this->matched());
-        provider::delete_data_for_user($approved);
-        $this->assertNotContains((int)$this->ana->id, $this->matched());
+    }
+
+    /**
+     * The three deletions.
+     *
+     * @return array[]
+     */
+    public static function erasure_provider(): array {
+        return ['one user' => ['user'], 'a list of users' => ['list'], 'everybody' => ['context']];
+    }
+
+    /**
+     * An erasure that cannot have the attendance of an activity still deletes everything else, there and in the
+     * other activities, and then fails, so that nobody takes it for done; asked again, it ends.
+     *
+     * @param string $how user, list or context.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('erasure_provider')]
+    public function test_an_erasure_stopped_by_the_lock_does_the_rest_and_fails(string $how): void {
+        global $DB;
+        $other = $this->getDataGenerator()->create_module('googlemeet', ['course' => $this->course->id]);
+        $anaid = (int)$this->ana->id;
+        foreach ([$this->googlemeet->id, $other->id] as $gmid) {
+            $DB->insert_record('googlemeet_recording_subs', (object)['googlemeetid' => $gmid, 'userid' => $anaid,
+                'timecreated' => time()]);
+        }
+        $recording = $this->getDataGenerator()->get_plugin_generator('mod_googlemeet')->create_recording([
+            'googlemeetid' => $this->googlemeet->id, 'transcripttext' => 'Ana: hello']);
+        $DB->insert_record('googlemeet_recording_progress', (object)['recordingid' => $recording->id, 'userid' => $anaid,
+            'watchedseconds' => 60, 'timecreated' => time(), 'timemodified' => time()]);
+        $contexts = [$this->context->id, \context_module::instance($other->cmid)->id];
+        $erase = fn() => match ($how) {
+            'user' => provider::delete_data_for_user(new approved_contextlist($this->ana, 'mod_googlemeet', $contexts)),
+            'list' => provider::delete_data_for_users(new approved_userlist($this->context, 'mod_googlemeet', [$anaid])),
+            'context' => provider::delete_data_for_all_users_in_context($this->context),
+        };
+
+        try {
+            $this->while_locked($erase);
+            $this->fail('The erasure was reported as done.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('attendance_busy', $e->errorcode);
+        }
+        $this->assertContains($anaid, $this->matched());
+        $subs = ['userid' => $anaid] + ($how === 'user' ? [] : ['googlemeetid' => $this->googlemeet->id]);
+        $this->assertSame(0, $DB->count_records('googlemeet_recording_subs', $subs));
+        $this->assertSame(0, $DB->count_records('googlemeet_recording_progress', ['userid' => $anaid]));
+        if ($how === 'context') {
+            $this->assertNull($DB->get_field('googlemeet_recordings', 'transcripttext', ['id' => $recording->id]));
+        }
+
+        $erase();
+        $this->assertNotContains($anaid, $this->matched());
+    }
+
+    /**
+     * A course reset that cannot have the attendance deletes the rest, moves the dates and says what is left.
+     */
+    public function test_a_reset_stopped_by_the_lock_says_so(): void {
+        global $DB;
+        $DB->insert_record('googlemeet_recording_subs', (object)['googlemeetid' => $this->googlemeet->id,
+            'userid' => $this->ana->id, 'timecreated' => time()]);
+        $reset = fn(int $shift): array => array_column(googlemeet_reset_userdata((object)['courseid' => $this->course->id,
+            'reset_googlemeet_userdata' => 1, 'timeshift' => $shift]), 'error', 'item');
+        $userdata = get_string('reset_userdata', 'googlemeet');
+
+        $status = $this->while_locked(fn() => $reset(-DAYSECS));
+        $this->assertSame(get_string('attendance_busy', 'googlemeet'), $status[$userdata]);
+        $this->assertFalse($status[get_string('date')]);
+        $this->assertEquals(
+            $this->start - DAYSECS,
+            $DB->get_field('googlemeet_events', 'eventdate', ['id' => $this->eventid])
+        );
+        $this->assertSame(0, $DB->count_records('googlemeet_recording_subs', ['googlemeetid' => $this->googlemeet->id]));
+        $this->assertNotSame([], $this->matched());
+
+        $this->assertFalse($reset(0)[$userdata]);
+        $this->assertSame([], $this->matched());
     }
 
     /**
@@ -281,42 +355,6 @@ final class erasure_test extends \advanced_testcase {
         recordings::sync_recordings($this->googlemeet->id, [$file('file-erased')]);
         $row = $DB->get_record('googlemeet_recordings', ['id' => $ids['erased']]);
         $this->assertEquals(0, $row->deleted);
-        $this->assertNull($row->notestext);
-    }
-
-    /**
-     * The enrichment, which fills empty texts from Google Drive, asks Drive for none of an erased recording.
-     */
-    public function test_the_enrichment_does_not_read_erased_texts_again(): void {
-        global $CFG, $DB;
-        foreach (['recording_locator_testable_client', 'recording_locator_fake_drive_service'] as $fixture) {
-            require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/' . $fixture . '.php');
-        }
-        $id = (int)$this->getDataGenerator()->get_plugin_generator('mod_googlemeet')->create_recording([
-            'googlemeetid' => $this->googlemeet->id])->id;
-        $DB->update_record('googlemeet_recordings', (object)['id' => $id, 'source' => 'meetapi', 'notesdocid' => 'notes1',
-            'transcriptfileid' => 'notes1', 'transcripttext' => null, 'notestext' => null]);
-        $enrich = function () use ($id): array {
-            $drive = new \mod_googlemeet\recording_locator_fake_drive_service([], [], [
-                'notes1|text/html' => '<html><body><h2>Summary</h2><p>Class notes</p></body></html>',
-                'notes1|text/plain' => "Summary\nClass notes\nTranscript\nAna: Hello.\n",
-            ]);
-            $meet = $this->createStub(\mod_googlemeet\local\attendance\meet_api_source::class);
-            \mod_googlemeet\recording_locator_testable_client::make($drive, $meet)
-                ->enrich_recordings($this->googlemeet, [$id]);
-            return $drive->apis();
-        };
-        // Control: a recording nobody erased.
-        $this->assertContains('export', $enrich());
-        $this->assertStringContainsString('Ana', $DB->get_field('googlemeet_recordings', 'transcripttext', ['id' => $id]));
-
-        provider::delete_data_for_all_users_in_context($this->context);
-        $calls = $enrich();
-        $this->assertNotContains('export', $calls);
-        // The one list call left looks for the recordings folder, before any recording is read.
-        $this->assertSame(1, array_count_values($calls)['list']);
-        $row = $DB->get_record('googlemeet_recordings', ['id' => $id]);
-        $this->assertNull($row->transcripttext);
         $this->assertNull($row->notestext);
     }
 

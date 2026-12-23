@@ -16,6 +16,7 @@
 
 namespace mod_googlemeet;
 
+use mod_googlemeet\local\erased_texts;
 use mod_googlemeet\local\recording_locator;
 use stdClass;
 use moodle_exception;
@@ -255,7 +256,7 @@ class ai_service {
      *                             skipped and the adhoc task is only (re)queued for the claimed row.
      * @return stdClass The completed analysis when one exists and $regenerate is false; otherwise the
      *                  row in 'processing' (keypoints and topics empty)
-     * @throws moodle_exception If the recording is missing or deleted, or queueing fails
+     * @throws moodle_exception If the recording is missing or deleted, its texts were erased, or queueing fails
      */
     public function generate_analysis(
         int $recordingid,
@@ -270,6 +271,7 @@ class ai_service {
         if (!$recording) {
             throw new \moodle_exception('recordingnotfound', 'googlemeet');
         }
+        erased_texts::require_not_erased($recordingid);
 
         return self::with_analysis_lock($recordingid, static function () use (
             $recordingid,
@@ -773,7 +775,8 @@ class ai_service {
     /**
      * Queue the classes among some recordings for analysis, when the site generates analyses automatically.
      *
-     * Hidden recordings and extras are never sent to the AI by themselves; a teacher may ask for them. Every place where
+     * Hidden recordings and extras are never sent to the AI by themselves; a teacher may ask for them. One whose texts
+     * were erased is never sent. Every place where
      * a recording appears or becomes a class students see calls this.
      *
      * @param int[] $recordingids Local recording ids.
@@ -794,7 +797,7 @@ class ai_service {
             $classes = $DB->get_fieldset_select(
                 'googlemeet_recordings',
                 'id',
-                "id {$insql} AND deleted = 0 AND visible = 1 AND placement = :main",
+                erased_texts::not_erased_sql() . " AND id {$insql} AND deleted = 0 AND visible = 1 AND placement = :main",
                 $params + ['main' => recording_locator::PLACEMENT_MAIN]
             );
             foreach ($classes as $recordingid) {
@@ -813,7 +816,7 @@ class ai_service {
      *
      * @param int $recordingid The recording ID
      * @return stdClass The existing analysis record, or the new one in 'pending'
-     * @throws moodle_exception If the recording is missing or deleted
+     * @throws moodle_exception If the recording is missing or deleted, or its texts were erased
      */
     public function queue_for_analysis(int $recordingid): stdClass {
         global $DB;
@@ -821,6 +824,7 @@ class ai_service {
         if (!$DB->record_exists('googlemeet_recordings', ['id' => $recordingid, 'deleted' => 0])) {
             throw new \moodle_exception('recordingnotfound', 'googlemeet');
         }
+        erased_texts::require_not_erased($recordingid);
 
         return self::with_analysis_lock($recordingid, static function () use ($recordingid): stdClass {
             global $DB;

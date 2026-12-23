@@ -19,6 +19,8 @@ namespace mod_googlemeet\task;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\attendance\service;
 use mod_googlemeet\local\attendance\source;
+use mod_googlemeet\local\creator;
+use mod_googlemeet\local\organiser_exception;
 use mod_googlemeet\local\sync_manager;
 
 /**
@@ -96,18 +98,13 @@ class fetch_attendance extends \core\task\scheduled_task {
      * @return void
      */
     protected function process_activity(\stdClass $googlemeet, array $rows, int $now): void {
-        global $DB;
-
         $organiser = $this->get_organiser($googlemeet);
-        if (!$organiser) {
+        // As auto-sync does: nothing is asked of Google for an organiser who has no place in the course any more.
+        $problem = creator::problem($googlemeet, $organiser);
+        if ($problem !== '') {
+            $message = (new organiser_exception($problem))->getMessage();
             foreach ($rows as $row) {
-                $this->conclude(
-                    $googlemeet,
-                    $row,
-                    service::STATUS_ERROR,
-                    'No active organiser: the recorded creator is gone, or no single active user has the e-mail.',
-                    $now
-                );
+                $this->conclude($googlemeet, $row, service::STATUS_ERROR, $message, $now);
             }
             return;
         }

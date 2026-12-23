@@ -105,6 +105,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'placement',
             'placementmanual',
             'timelinked',
+            // Names nobody: without it the copy would read the erased texts from Google Drive again.
+            'textserased',
         ];
         if ($userinfo) {
             $recordingfields[] = 'transcripttext';
@@ -243,10 +245,10 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
         $event->set_source_table('googlemeet_events', ['googlemeetid' => backup::VAR_PARENTID]);
 
         $recording->set_source_sql(
-            'SELECT *
-               FROM {googlemeet_recordings}
-              WHERE googlemeetid = ?
-                AND deleted = 0',
+            'SELECT r.*, CASE WHEN ' . \mod_googlemeet\local\erased_texts::not_erased_sql('r.') . ' THEN 0 ELSE 1 END AS textserased
+               FROM {googlemeet_recordings} r
+              WHERE r.googlemeetid = ?
+                AND r.deleted = 0',
             [backup::VAR_PARENTID]
         );
 
