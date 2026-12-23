@@ -69,6 +69,7 @@ final class recording_lookup_sync_test extends \advanced_testcase {
             'course' => $course->id,
             'name' => 'Bate-papo Moodle',
             'url' => 'https://meet.google.com/abc-defg-hij',
+            'creatoremail' => 'organiser@example.com',
         ]);
         $DB->delete_records('googlemeet_events', ['googlemeetid' => $gm->id]);
         $this->t0 = intdiv(time() - 2 * DAYSECS, HOURSECS) * HOURSECS;

@@ -276,12 +276,7 @@ class recordings_list {
         $canpurge = has_capability('mod/googlemeet:removerecording', $context);
         $deletedrecordings = [];
         if ($hascapability) {
-            $deletedrecords = $DB->get_records(
-                'googlemeet_recordings',
-                ['googlemeetid' => $googlemeet->id, 'deleted' => 1],
-                'timedeleted DESC, createdtime DESC',
-                'id,name,createdtime,timedeleted,trashreason'
-            );
+            $deletedrecords = \mod_googlemeet\local\recording_cleanup::trashed_recordings((int)$googlemeet->id);
             $retentiondays = \mod_googlemeet\local\recording_cleanup::get_retention_days();
             foreach ($deletedrecords as $deletedrecording) {
                 $deletedrecordings[] = [

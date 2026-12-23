@@ -263,7 +263,7 @@ final class write_events_test extends \advanced_testcase {
         $this->setUser($this->teacher);
         $sink = $this->redirectEvents();
         $this->ws_ok('mod_googlemeet_purge_recording', $args);
-        $this->assertFalse($DB->record_exists('googlemeet_recordings', ['id' => $recording->id]));
+        $this->assertSame('purged', $DB->get_field('googlemeet_recordings', 'trashreason', ['id' => $recording->id]));
         $event = $this->assert_one($sink, recording_deleted::class, (int)$recording->id, 'd', []);
         $this->assertEquals($recording->name, $event->get_record_snapshot('googlemeet_recordings', $recording->id)->name);
         $sink->close();

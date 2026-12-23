@@ -196,6 +196,7 @@ class mod_googlemeet_external extends external_api {
             'objectid' => $recording->id,
             'other' => ['field' => 'visible'],
         ])->trigger();
+        \mod_googlemeet\local\recording_sharing::queue_for_rows([(int)$recording->id]);
 
         return (object)[
             'visible' => !empty($recording->visible),
@@ -257,9 +258,8 @@ class mod_googlemeet_external extends external_api {
         $googlemeetid = $cm->instance;
 
         // Move every active recording to the teacher trash (manual): nothing is lost right away, the
-        // teacher can restore them, a later sync restores in place those still in Drive (keeping
-        // their AI analysis and questions), and the retention task purges the rest. Practice
-        // questions are never deleted here.
+        // teacher can restore them (with their AI analysis and questions) until the retention task
+        // purges them, and no sync brings them back. Practice questions are never deleted here.
         // The ids are read first so the event can report how many recordings were trashed.
         $now = time();
         $ids = array_map('intval', $DB->get_fieldset_select(
@@ -280,6 +280,7 @@ class mod_googlemeet_external extends external_api {
         }
 
         $DB->set_field('googlemeet', 'lastsync', time(), ['id' => $googlemeetid]);
+        \mod_googlemeet\local\recording_sharing::queue_for_rows($ids);
         // One summary event: a per-recording event would write thousands of log rows in one request.
         if ($ids) {
             \mod_googlemeet\event\recordings_bulk_trashed::create([
@@ -341,7 +342,7 @@ class mod_googlemeet_external extends external_api {
             'googlemeet_recordings',
             ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance]
         );
-        if (!$recording || empty($recording->deleted)) {
+        if (!\mod_googlemeet\local\recording_cleanup::is_in_trash($recording)) {
             throw new \moodle_exception('recordingnotfound', 'googlemeet');
         }
 
@@ -356,6 +357,7 @@ class mod_googlemeet_external extends external_api {
             'context' => $context,
             'objectid' => $recording->id,
         ])->trigger();
+        \mod_googlemeet\local\recording_sharing::queue_for_rows([(int)$recording->id]);
 
         return ['success' => true];
     }
@@ -429,6 +431,7 @@ class mod_googlemeet_external extends external_api {
             'objectid' => $recording->id,
             'other' => ['bulk' => false],
         ])->trigger();
+        \mod_googlemeet\local\recording_sharing::queue_for_rows([(int)$recording->id]);
 
         return ['success' => true];
     }
@@ -485,7 +488,7 @@ class mod_googlemeet_external extends external_api {
             'googlemeet_recordings',
             ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance]
         );
-        if (!$recording || empty($recording->deleted)) {
+        if (!\mod_googlemeet\local\recording_cleanup::is_in_trash($recording)) {
             throw new \moodle_exception('recordingnotfound', 'googlemeet');
         }
 

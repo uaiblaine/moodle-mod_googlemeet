@@ -337,7 +337,12 @@ class recording_probe {
                     'created' => $created,
                     'processed' => isset($file->videoMediaMetadata),
                     // The session the sync gives this file ({@see \mod_googlemeet\client::merge_recording_sources()}).
-                    'sessionid' => recording_locator::assign_session($sessions, $created, $this->before, $this->after),
+                    'sessionid' => recording_locator::assign_session(
+                        $sessions,
+                        \mod_googlemeet\client::recorded_time($file),
+                        $this->before,
+                        $this->after
+                    ),
                 ];
             }
         } catch (\Throwable $e) {

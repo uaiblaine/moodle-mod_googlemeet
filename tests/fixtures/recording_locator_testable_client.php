@@ -32,6 +32,12 @@ class recording_locator_testable_client extends client {
     /** @var meet_api_source Meet source double. */
     public $fakemeet;
 
+    /** @var string The Google account the double is linked to ('' = Google did not say). */
+    public string $email = 'organiser@example.com';
+
+    /** @var bool Whether the double is logged in to Google. */
+    public bool $loggedin = true;
+
     /**
      * A client without the OAuth constructor.
      *
@@ -43,16 +49,26 @@ class recording_locator_testable_client extends client {
         $client = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
         $client->fakeservice = $service;
         $client->fakemeet = $meet;
+        $client->enabled = true;
         return $client;
     }
 
     /**
-     * Always logged in.
+     * The planned login state.
      *
      * @return bool
      */
     public function check_login() {
-        return true;
+        return $this->loggedin;
+    }
+
+    /**
+     * The planned Google account.
+     *
+     * @return string
+     */
+    public function get_email() {
+        return $this->email;
     }
 
     /**

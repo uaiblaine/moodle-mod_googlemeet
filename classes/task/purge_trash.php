@@ -41,6 +41,12 @@ class purge_trash extends \core\task\scheduled_task {
      * Purge expired trash with the central cascade delete.
      */
     public function execute() {
+        // Rows written before a failed download was told from a document: looked for once, a new one cannot appear.
+        if (!get_config('googlemeet', 'errorbodiesdropped')) {
+            $dropped = recording_cleanup::drop_error_bodies();
+            set_config('errorbodiesdropped', time(), 'googlemeet');
+            mtrace("mod_googlemeet purge_trash: {$dropped} text(s) emptied that held a Google error instead of a document.");
+        }
         $days = recording_cleanup::get_retention_days();
         if ($days <= 0) {
             mtrace('mod_googlemeet purge_trash: retention disabled (0 days), nothing purged.');

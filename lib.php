@@ -26,6 +26,7 @@ use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\file_serving;
 use mod_googlemeet\local\materials;
+use mod_googlemeet\local\recording_sharing;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
 
@@ -160,6 +161,8 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
 
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
     unset($googlemeet->creatoruserid);
+    // Whoever creates the activity names its organiser, themselves or as an administrator.
+    $googlemeet->searchname = $googlemeet->name;
 
     $client = new client();
 
@@ -257,8 +260,9 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     require_once($CFG->libdir . '/questionlib.php');
 
     $googlemeet->id = $googlemeet->instance;
-    // The stored creator stays unless the organiser e-mail changes (below); the data never names it.
-    unset($googlemeet->creatoruserid);
+    // The stored creator stays unless the organiser e-mail changes (below); the data never names it, nor the
+    // names the organiser's Drive is searched with.
+    unset($googlemeet->creatoruserid, $googlemeet->searchname, $googlemeet->originalname);
 
     if (isset($googlemeet->addmultiply)) {
         if (isset($googlemeet->days)) {
@@ -300,7 +304,30 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
         );
     }
 
+    // The rule of the form, asked again for a caller that skips it.
+    if ($calendarbefore && creator::denied_source_changes($calendarbefore, (array)$googlemeet)) {
+        throw new \moodle_exception('drivesource_changedenied', 'googlemeet');
+    }
+    // The name is a search term too: one saved by somebody else finds files, but does not vouch for them.
+    $namevouched = $calendarbefore && creator::may_change_source((object)[
+        'id' => $googlemeet->id,
+        'creatoremail' => $googlemeet->creatoremail ?? $calendarbefore->creatoremail,
+        'creatoruserid' => $googlemeet->creatoruserid ?? $calendarbefore->creatoruserid,
+    ]);
+    if ($namevouched) {
+        $googlemeet->searchname = $googlemeet->name ?? $calendarbefore->name;
+    }
+
     $googlemeetupdated = $DB->update_record('googlemeet', $googlemeet);
+
+    // Names now vouched for can make recordings students already see shareable.
+    $filterbefore = (string)($calendarbefore->recordingfilter ?? '');
+    if (
+        $namevouched && ($googlemeet->searchname !== $calendarbefore->searchname
+            || (string)($googlemeet->recordingfilter ?? $filterbefore) !== $filterbefore)
+    ) {
+        recording_sharing::queue_for_activity((int)$googlemeet->id);
+    }
 
     // Push name/date/time/recurrence changes to Google Calendar in the background.
     // Never let Google (or the queue) block saving the form.
@@ -361,7 +388,9 @@ function googlemeet_delete_instance($id) {
     // module question bank right after this callback, so questions are left to it.
     $cm = get_coursemodule_from_instance('googlemeet', $id, 0, false, IGNORE_MISSING);
     $context = $cm ? context_module::instance($cm->id, IGNORE_MISSING) : false;
-    \mod_googlemeet\local\recording_cleanup::purge_instance_recordings((int)$id, $context ?: null, false);
+    $shared = recording_sharing::files_given((int)$id);
+    \mod_googlemeet\local\recording_cleanup::delete_instance_recordings((int)$id, $context ?: null, false);
+    recording_sharing::queue_for_deleted_activity($googlemeetrecord, $shared);
 
     $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $id]);
     $DB->delete_records('googlemeet_practice_attempts', ['googlemeetid' => $id]);

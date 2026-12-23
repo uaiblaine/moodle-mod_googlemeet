@@ -438,8 +438,11 @@ class calendar_sync {
                     ['calendarid' => self::CALENDAR_ID, 'eventid' => $eventid],
                     json_encode($body)
                 );
-                // Drive names future recordings after the event summary.
-                $DB->set_field('googlemeet', 'originalname', $googlemeet->name, ['id' => $googlemeet->id]);
+                // Drive names future recordings after the event summary. The sync trusts this name to find the
+                // organiser's files, so it only takes one the organiser or an administrator saved.
+                if ($googlemeet->name === $googlemeet->searchname) {
+                    $DB->set_field('googlemeet', 'originalname', $googlemeet->name, ['id' => $googlemeet->id]);
+                }
             }
         );
     }

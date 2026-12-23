@@ -270,6 +270,13 @@ $string['autosynchours'] = 'Auto-sync hours after session end';
 $string['autosynchours_default'] = 'Auto-sync default hours';
 $string['autosynchours_default_desc'] = 'Default value for "Auto-sync hours after session end" on newly-created Google Meet activities.';
 $string['autosynchours_help'] = 'Hours to wait after a scheduled session ends before automatically syncing recordings from Google Drive. Set to 0 to disable auto-sync (teachers still can sync manually). Retry policy is controlled site-wide via "Max sync attempts" and "Retry interval".';
+$string['autosyncproblem_body'] = 'Automatic sync could not look for the recording of the session of {$a->date} in "{$a->name}" ({$a->course}).
+
+{$a->problem}
+
+Once this is solved, sync the recordings from the activity:
+{$a->url}';
+$string['autosyncproblem_subject'] = 'Recordings of "{$a->name}" are not being synced';
 $string['cachedef_userinfo'] = 'Linked Google account information (per session)';
 $string['calendar_action_enterroom'] = 'Go to classroom';
 $string['calendar_ics_activity'] = 'Activity page: {$a}';
@@ -335,6 +342,7 @@ $string['creatoremail_error'] = 'Enter a valid email address';
 $string['creatoremail_help'] = 'Event organizer email';
 $string['creatoremail_notyours'] = 'The organiser email must be your own Google account or your Moodle email. Only a site administrator can name another user.';
 $string['date'] = 'Date';
+$string['drivesource_changedenied'] = 'Only the organiser or a site administrator can change this: it decides what is searched for in the organiser\'s Google Drive.';
 $string['duration'] = 'Duration';
 $string['earlierto'] = 'The event date cannot be earlier than the course start date ({$a}).';
 $string['emailcontent'] = 'Email content';
@@ -952,6 +960,13 @@ $string['sync_status_running'] = 'Syncing with Google Drive…';
 $string['sync_status_stale'] = 'The previous sync did not finish (the background task did not run). You can request it again.';
 $string['sync_trashed_recordings'] = '{$a} recording(s) moved to trash';
 $string['sync_updated_recordings'] = '{$a} recording(s) updated';
+$string['syncproblem_gone'] = 'The organiser\'s Moodle account does not exist, is suspended, or cannot be told apart from another one with the same email. An administrator, or a teacher who takes over with their own Google account, can change the organiser email in the activity settings.';
+$string['syncproblem_left'] = 'The organiser is no longer active in the course. Enrol them again, or change the organiser email in the activity settings.';
+$string['syncproblem_nocapability'] = 'The organiser is not allowed to sync recordings in this activity. Check their role in the course.';
+$string['syncproblem_noorganiser'] = 'The activity has no organiser. Enter the organiser email in the activity settings.';
+$string['syncproblem_notlinked'] = 'The organiser\'s Google account is not linked to Moodle, or the link has expired. The organiser needs to open the activity and log in to Google.';
+$string['syncproblem_otheraccount'] = 'The organiser linked a Google account that is not the one of this activity. They need to open the activity and log in to Google with the organiser email.';
+$string['syncproblem_outage'] = 'Google did not answer for many days.';
 $string['syncretryinterval'] = 'Retry interval (seconds)';
 $string['syncretryinterval_desc'] = 'Seconds to wait between two failed auto-sync attempts for the same event. Minimum 60.';
 $string['syncwithgoogledrive'] = 'Sync with Google Drive';
@@ -959,6 +974,7 @@ $string['task_calendar_delete_event'] = 'Delete the Google Calendar event of a d
 $string['task_calendar_update_event'] = 'Update the Google Calendar event of an edited Google Meet activity';
 $string['task_purge_trash'] = 'Purge expired recordings from the trash';
 $string['task_sync_recordings'] = 'Sync Google Meet recordings requested by a teacher';
+$string['task_update_recording_sharing'] = 'Share or unshare recordings on Google Drive';
 $string['thereisnorecordingtoshow'] = 'There are no recorded classes yet.';
 $string['timeahead'] = 'Is not possible to create multiple recurrences of the event date that exceed one year, adjust the start and end dates.';
 $string['timedate'] = '%d/%m/%Y %H:%M';

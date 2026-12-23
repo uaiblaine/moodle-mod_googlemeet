@@ -359,7 +359,7 @@ final class soft_delete_test extends \advanced_testcase {
         $result = \mod_googlemeet_external::purge_recording($recordingid, $cm->id);
 
         $this->assertTrue($result['success']);
-        $this->assertFalse($DB->record_exists('googlemeet_recordings', ['id' => $recordingid]));
+        $this->assertSame('purged', $DB->get_field('googlemeet_recordings', 'trashreason', ['id' => $recordingid]));
         $this->assertFalse($DB->record_exists('googlemeet_ai_analysis', ['id' => $analysisid]));
     }
 
