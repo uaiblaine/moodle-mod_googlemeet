@@ -198,7 +198,7 @@ class sync_manager {
         sync_log::finish($logid, $status, $stats, $message);
         $elapsed = round(microtime(true) - $start, 1);
         $counters = $stats ? ' ' . http_build_query($stats, '', ' ') : '';
-        $logdetail = $status !== sync_log::STATUS_SUCCESS ? ' detail="' . ($detail ?? $message) . '"' : '';
+        $logdetail = $status !== sync_log::STATUS_SUCCESS ? ' detail="' . log_text::one_line($detail ?? $message) . '"' : '';
         mtrace("mod_googlemeet sync: kind=manual activity={$googlemeetid} user={$userid} result={$status}"
             . "{$counters} seconds={$elapsed}" . $logdetail);
         return $status;

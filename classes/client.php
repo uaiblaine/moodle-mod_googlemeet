@@ -209,7 +209,7 @@ class client {
                     self::DRIVE_LIST_MAX_PAGES . ' pages for query: ' . ($params['q'] ?? '');
                 debugging($message, DEBUG_DEVELOPER);
                 if (defined('CLI_SCRIPT') && CLI_SCRIPT) {
-                    mtrace($message);
+                    mtrace(local\log_text::one_line($message));
                 }
                 break;
             }

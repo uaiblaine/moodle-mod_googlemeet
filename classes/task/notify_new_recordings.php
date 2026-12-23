@@ -106,7 +106,7 @@ class notify_new_recordings extends \core\task\adhoc_task {
                 message_send(self::build_message($user, $googlemeet, $cm, $newcount, $lessons));
             } catch (\Throwable $e) {
                 mtrace('mod_googlemeet recording notification failed for user ' . $subscriber->userid . ': ' .
-                    $e->getMessage());
+                    \mod_googlemeet\local\log_text::one_line($e->getMessage()));
             }
         }
     }

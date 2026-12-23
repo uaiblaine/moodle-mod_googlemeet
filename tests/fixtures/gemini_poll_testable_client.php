@@ -38,9 +38,10 @@ class gemini_poll_testable_client extends gemini_client {
     /**
      * A \curl double that answers with the next scripted answer.
      *
+     * @param int $timeout Seconds the request may take.
      * @return \curl
      */
-    protected function create_curl(): \curl {
+    protected function create_curl(int $timeout): \curl {
         $answer = count($this->answers) > 1 ? array_shift($this->answers) : reset($this->answers);
         return new class ($answer) extends \curl {
             /** @var array [HTTP code, body, headers]. */

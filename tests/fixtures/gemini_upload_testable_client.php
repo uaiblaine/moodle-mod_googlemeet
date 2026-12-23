@@ -36,10 +36,12 @@ class gemini_upload_testable_client extends gemini_client {
     /**
      * Create a fresh double per call, as production creates a fresh \curl.
      *
+     * @param int $timeout Seconds the request may take.
      * @return \curl
      */
-    protected function create_curl(): \curl {
+    protected function create_curl(int $timeout): \curl {
         $curl = new gemini_upload_fake_curl();
+        $curl->setopt(local\http::options($timeout));
         $curl->uploadurl = $this->uploadurl;
         $curl->answerupload = $this->answerupload;
         $this->curls[] = $curl;
