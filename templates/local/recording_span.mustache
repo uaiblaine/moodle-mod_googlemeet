@@ -24,7 +24,7 @@
   Example context (json):
   {
     "hasrecordedspan": true,
-    "recordedspanlabel": "Recorded 10:57–11:08 (11 min)",
+    "recordedspanlabel": "Recorded 10:57–11:08",
     "runspastendlabel": "Recording continued 8 min after the scheduled end",
     "hasspanbar": true,
     "spanscheduledstyle": "left: 0.00%; width: 88.24%;",
@@ -34,9 +34,10 @@
 {{#hasrecordedspan}}
 <div class="googlemeet-recorded-span">
   <span class="googlemeet-recorded-span-text">{{recordedspanlabel}}</span>
-  {{#runspastendlabel}}<span class="badge bg-warning text-dark googlemeet-recorded-span-late">{{runspastendlabel}}</span>{{/runspastendlabel}}
+  {{#runspastendlabel}}<span class="googlemeet-status googlemeet-status--warning">{{runspastendlabel}}</span>{{/runspastendlabel}}
   {{#hasspanbar}}
-  <div class="googlemeet-span-bar" role="img" aria-label="{{recordedspanlabel}}">
+  {{! A drawing of the line and the flag before it, which are read. }}
+  <div class="googlemeet-span-bar" aria-hidden="true">
     <span class="googlemeet-span-bar-scheduled" style="{{spanscheduledstyle}}"></span>
     <span class="googlemeet-span-bar-recorded" style="{{spanrecordedstyle}}"></span>
   </div>

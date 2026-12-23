@@ -225,6 +225,12 @@ class attendance_page implements \renderable, \templatable {
                 userdate($this->session->eventdate, get_string('strftimedatetime', 'langconfig'))
             ),
             'statuslabel' => report::status_label($sync->status ?? null),
+            'statusclass' => match ($sync->status ?? null) {
+                service::STATUS_DONE => 'googlemeet-status--success',
+                service::STATUS_ERROR => 'googlemeet-status--danger',
+                service::STATUS_SCOPE => 'googlemeet-status--warning',
+                default => '',
+            },
             'haserror' => $haserror,
             'errormessage' => $haserror ? shorten_text($sync->message, 200) : '',
             'hasrefetch' => $refetchhtml !== '',
@@ -375,6 +381,7 @@ class attendance_page implements \renderable, \templatable {
         $timeformat = get_string('strftimetime', 'langconfig');
         return [
             'name' => (string)$row['name'],
+            'unmatched' => $kind === report::ROW_UNMATCHED,
             'canlink' => $canlink,
             'canunlink' => (bool)$canunlink,
             'attendanceid' => $attendanceid,

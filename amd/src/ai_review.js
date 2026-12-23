@@ -24,8 +24,12 @@
 import Ajax from 'core/ajax';
 import * as Notification from 'core/notification';
 import {getString} from 'core/str';
+import {reloadWithFocus} from 'mod_googlemeet/ui';
 
 let initialised = false;
+
+/** @type {string[]} The banner is gone after the reload: the tab it was in, or the title of the list. */
+const AFTER_REVIEW = ['#googlemeet-summary-tab', '#googlemeet-recordings-title'];
 
 /**
  * Disable a button while its request runs.
@@ -66,11 +70,11 @@ const publish = (button, cmid, recordingid, seen) => {
             return getString('aireview_publish_failed', 'mod_googlemeet');
         }
         // The page shows (or hides) content according to the review state: reload to reflect it.
-        window.location.reload();
+        reloadWithFocus(AFTER_REVIEW);
         return null;
     }).then(message => (message === null ? null : Notification.alert(message))).then(() => {
         if (changed) {
-            window.location.reload();
+            reloadWithFocus(AFTER_REVIEW);
         }
         return null;
     }).catch(error => {
@@ -93,7 +97,7 @@ const retry = (button, cmid, recordingid) => {
         methodname: 'mod_googlemeet_generate_ai_analysis',
         args: {recordingid: recordingid, coursemoduleid: cmid, regenerate: true, forcedownload: false},
     }])[0].then(() => {
-        window.location.reload();
+        reloadWithFocus(AFTER_REVIEW);
         return null;
     }).catch(error => {
         setBusy(button, false);

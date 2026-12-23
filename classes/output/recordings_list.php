@@ -123,6 +123,8 @@ class recordings_list {
             if (isset($lessontitles[$recording->id])) {
                 $recording->displayname = $lessontitles[$recording->id]['title'];
             }
+            // The text quotes the name, so it is built plain and escaped whole where it becomes an attribute.
+            $recording->actionslabel = get_string('list_actions_aria', 'googlemeet', $recording->displayname);
         }
 
         // Apply filters in PHP (topics are stored as JSON; this stays DB-portable).

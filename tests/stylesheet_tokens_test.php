@@ -60,7 +60,7 @@ final class stylesheet_tokens_test extends \basic_testcase {
         '.progress.googlemeet-progress-meter', '.progress.googlemeet-progress-summary-meter',
         '.progress.googlemeet-practice-meter',
         '#googlemeet_picture-user', '#googlemeet_picture-user > img',
-        '.googlemeet-card-play', '.googlemeet-no-recordings-icon', '.googlemeet-ai-loading-spinner',
+        '.googlemeet-card-play', '.googlemeet-empty-icon',
         '.googlemeet-keypoint-number', '.googlemeet-practice-letter',
     ];
 

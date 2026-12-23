@@ -1,0 +1,41 @@
+{{!
+  This file is part of Moodle - http://moodle.org/
+
+  Moodle is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  Moodle is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+  @template mod_googlemeet/local/ai_status_label
+
+  State of an AI analysis that has nothing to show yet, for the meta line of a card or a row. An analysis
+  with content prints none of these: its key points and its own label speak for it.
+
+  Example context (json):
+  {
+    "hasai": false,
+    "hascapability": true,
+    "aistatusisprocessing": false,
+    "aistatusispending": false,
+    "aistatusisstuck": false,
+    "aistatusisfailed": true
+  }
+}}
+{{^hasai}}
+  {{#aistatusisprocessing}}<span class="googlemeet-status googlemeet-status--brand" data-region="ai-status-label">{{# str }} ai_status_chip_processing, mod_googlemeet {{/ str }}</span>{{/aistatusisprocessing}}
+  {{#aistatusispending}}<span class="googlemeet-status googlemeet-status--brand" data-region="ai-status-label">{{# str }} ai_status_chip_pending, mod_googlemeet {{/ str }}</span>{{/aistatusispending}}
+  {{#aistatusisstuck}}<span class="googlemeet-status googlemeet-status--danger" data-region="ai-status-label">{{# str }} ai_status_chip_stuck, mod_googlemeet {{/ str }}</span>{{/aistatusisstuck}}
+  {{#aistatusisfailed}}
+    {{#hascapability}}<span class="googlemeet-status googlemeet-status--danger" data-region="ai-status-label">{{# str }} ai_status_chip_failed_teacher, mod_googlemeet {{/ str }}</span>{{/hascapability}}
+    {{^hascapability}}<span class="googlemeet-status" data-region="ai-status-label">{{# str }} ai_status_chip_failed_student, mod_googlemeet {{/ str }}</span>{{/hascapability}}
+  {{/aistatusisfailed}}
+{{/hasai}}

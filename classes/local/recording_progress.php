@@ -161,6 +161,9 @@ class recording_progress {
             'progressunseen' => $unseen,
             'progressstatuslabel' => $label,
             'progressarialabel' => get_string('recording_progress_aria', 'googlemeet', $label),
+            // Tone of the status label (styles.css); the script of the recording page keeps the same three.
+            'progressstatusclass' => $completed ? 'googlemeet-status--success'
+                : ($partial ? 'googlemeet-status--warning' : 'googlemeet-status--quiet'),
         ];
     }
 }

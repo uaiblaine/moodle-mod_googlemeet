@@ -31,13 +31,13 @@ Feature: Interactions of the recording hub
   Scenario: A student marks a recording as viewed
     Given I log in as "student1"
     And I open the recording hub of "Tema 1 intro" in googlemeet "Live class"
-    And ".googlemeet-progress-badge-unseen" "css_element" should exist
+    And ".googlemeet-hub-progress .googlemeet-status--quiet" "css_element" should exist
     When I press "Mark as viewed"
-    Then ".googlemeet-progress-badge-completed" "css_element" should exist
+    Then ".googlemeet-hub-progress .googlemeet-status--success" "css_element" should exist
     And the "disabled" attribute of ".googlemeet-mark-viewed" "css_element" should be set
     And I should not see "Mark as viewed"
     And I reload the page
-    And ".googlemeet-progress-badge-completed" "css_element" should exist
+    And ".googlemeet-hub-progress .googlemeet-status--success" "css_element" should exist
     And I should not see "Mark as viewed"
 
   Scenario: A teacher hides a recording from students without leaving the hub
@@ -56,6 +56,7 @@ Feature: Interactions of the recording hub
     And I set the field "Name" to "Tema 1 renamed"
     And I click on "Save changes" "button" in the "Rename recording" "dialogue"
     And the "data-originalname" attribute of ".recording-name-text" "css_element" should contain "Tema 1 renamed"
+    And the focused element is ".googlemeet-hub-title .recordingeditname" "css_element"
 
   Scenario: On a phone the chapter list starts collapsed and the toggle opens and closes it
     Given I change viewport size to "480x800"

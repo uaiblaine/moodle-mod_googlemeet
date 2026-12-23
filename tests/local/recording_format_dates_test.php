@@ -65,6 +65,5 @@ final class recording_format_dates_test extends \advanced_testcase {
         $expected = recording_format::collapse_dots(userdate($time, get_string('strftimedmy', 'googlemeet'), 'UTC'));
         $this->assertSame($expected, recording_format::short_date($time, 'strftimedmy', 'UTC'));
         $this->assertStringNotContainsString('..', recording_format::short_date($time, 'strftimedmy', 'UTC'));
-        $this->assertStringContainsString('21', recording_format::short_date($time, 'strftimedm', 'UTC'));
     }
 }

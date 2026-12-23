@@ -104,7 +104,7 @@ class hero {
         $nextclassevents = [];
         foreach (array_slice($upcomingevents, 1) as $event) {
             $nextclassevents[] = [
-                'date' => $event->compactdate,
+                'date' => $event->startdate,
                 'starttime' => $event->starttime,
                 'endtime' => $event->endtime,
                 'duration' => $event->durationformatted,
@@ -114,12 +114,16 @@ class hero {
         $scheduleevents = [];
         $nextscheduledmarked = false;
         foreach (($scheduleeventscontext['upcomingevents'] ?? []) as $event) {
-            $isnext = empty($event->iscancelled) && !$nextscheduledmarked;
+            // A class in progress is live, and the next one is the one after it.
+            $islive = !empty($event->islive);
+            $isnext = !$islive && empty($event->iscancelled) && !$nextscheduledmarked;
             if ($isnext) {
                 $nextscheduledmarked = true;
             }
             $scheduleevents[] = [
+                'islive' => $islive,
                 'isnext' => $isnext,
+                'timestamp' => (int)$event->timestamp,
                 'iscancelled' => !empty($event->iscancelled),
                 'cancelledreason' => $event->cancelledreason ?? '',
                 'date' => $event->startdate,
@@ -348,17 +352,7 @@ class hero {
                 ? recording_format::truncate_summary((string)$recording->summary, 180) : '',
             'continuelabel' => get_string($latestclassfallback ? 'continue_latest_label' : 'continue_watching_label', 'googlemeet'),
             'continuectalabel' => get_string($latestclassfallback ? 'continue_latest_cta' : 'continue_watching_cta', 'googlemeet'),
-            'continueprogresslabel' => $progressstate['progressstatuslabel'],
-            'continueprogressarialabel' => $progressstate['progressarialabel'],
-            'continueprogresspct' => $progressstate['progresspct'],
-            'continueprogressleftlabel' => $progressstate['progressleftlabel'],
-            'continueprogressbarstyle' => $progressstate['progressbarstyle'],
-            'continueshowprogressbar' => $progressstate['showprogressbar'],
-            'continueprogresscompleted' => $progressstate['progresscompleted'],
-            'continueprogresspartial' => $progressstate['progresspartial'],
-            'continueprogressunseen' => $progressstate['progressunseen'],
-            'continueprogressbadgeclass' => $progressstate['progresscompleted'] ? 'googlemeet-progress-badge-completed'
-                : ($progressstate['progresspartial'] ? 'googlemeet-progress-badge-partial' : 'googlemeet-progress-badge-unseen'),
+            'continueprogress' => $progressstate,
         ];
     }
 

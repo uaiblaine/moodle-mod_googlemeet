@@ -1,0 +1,47 @@
+{{!
+  This file is part of Moodle - http://moodle.org/
+
+  Moodle is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  Moodle is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+  @template mod_googlemeet/local/viewing_progress
+
+  The student's viewing state of a recording: the status label and, once started, the bar that measures the
+  way to "Viewed" with what is left beside it. Fields of
+  \mod_googlemeet\local\recording_progress::recording_progress_state(); mod_googlemeet/recording_hub updates
+  the same elements while the student watches.
+
+  Example context (json):
+  {
+    "progressstatusclass": "googlemeet-status--warning",
+    "progressstatuslabel": "Started",
+    "progressarialabel": "Viewing status: Started",
+    "progresscompleted": false,
+    "progressunseen": false,
+    "showprogressbar": true,
+    "progresspct": 40,
+    "progressleftlabel": "5 min left to count as viewed",
+    "progressbarstyle": "width: 40%;"
+  }
+}}
+<span class="googlemeet-status {{progressstatusclass}}" data-region="viewing-status">
+  <span class="visually-hidden">{{progressarialabel}}</span>
+  <span aria-hidden="true">{{#progresscompleted}}&#10003; {{/progresscompleted}}{{#progressunseen}}&#9675; {{/progressunseen}}{{progressstatuslabel}}</span>
+</span>
+<div class="googlemeet-progress-line"{{^showprogressbar}} hidden{{/showprogressbar}}>
+  <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
+    <div class="progress-bar" style="{{progressbarstyle}}"></div>
+  </div>
+  <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
+</div>

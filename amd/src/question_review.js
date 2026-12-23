@@ -116,16 +116,15 @@ const selectedDrafts = () => all('.googlemeet-question-select[data-isdraft="1"]:
 const idsOf = boxes => boxes.map(box => parseInt(box.value, 10));
 
 /**
- * Show a status message under the bulk bar.
+ * Show a message in the status region of the panel.
  *
  * @param {string} type Bootstrap alert type (info, success, danger, warning).
  * @param {string} html Message HTML (already escaped).
  * @returns {void}
  */
 const showStatus = (type, html) => {
-    all('.googlemeet-question-bulk-status').forEach(element => {
-        element.setAttribute('class', 'googlemeet-question-bulk-status alert alert-' + type + ' mt-2 mb-3');
-        element.innerHTML = html;
+    all('[data-region="question-status"]').forEach(region => {
+        region.innerHTML = '<div class="alert alert-' + type + '">' + html + '</div>';
     });
 };
 
@@ -135,8 +134,8 @@ const showStatus = (type, html) => {
  * @returns {void}
  */
 const showWorking = () => {
-    showStatus('info', '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>' +
-        escapeHtml(strings.question_publishing));
+    showStatus('info', '<span class="googlemeet-wait"><span class="spinner-border spinner-border-sm googlemeet-wait-spinner" ' +
+        'aria-hidden="true"></span><span>' + escapeHtml(strings.question_publishing) + '</span></span>');
 };
 
 /**

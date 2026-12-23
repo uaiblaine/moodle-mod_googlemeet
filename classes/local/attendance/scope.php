@@ -80,6 +80,25 @@ class scope {
     }
 
     /**
+     * Whether the user has a Google account linked: a stored refresh token, or a login of this session.
+     *
+     * Asks Google nothing, so it does not say that Google still accepts the link.
+     *
+     * @param int $userid User id (the session's login counts for the current user only).
+     * @return bool
+     */
+    public static function has_link(int $userid): bool {
+        global $DB, $SESSION, $USER;
+
+        $issuerid = (int)get_config('googlemeet', 'issuerid');
+        if ($issuerid <= 0) {
+            return false;
+        }
+        return ((int)$USER->id === $userid && !empty($SESSION->{'oauth2-state-' . $issuerid}))
+            || $DB->record_exists('oauth2_refresh_token', ['userid' => $userid, 'issuerid' => $issuerid]);
+    }
+
+    /**
      * Called from the OAuth callback after the user linked Google.
      *
      * Records the grant (when the Meet scope was requested, {@see self::requested()}), brings back the
@@ -248,7 +267,8 @@ class scope {
     }
 
     /**
-     * The relink notice HTML, or '' when it does not apply.
+     * The relink notice HTML, or '' when it does not apply, somebody with no linked account included: a login
+     * is all they need, and the panels of the page ask for it.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
@@ -266,6 +286,10 @@ class scope {
                     s((string)$googlemeet->creatoremail)
                 ), \core\output\notification::NOTIFY_INFO);
             }
+            return '';
+        }
+        if (!self::has_link((int)$USER->id)) {
+            // Nothing to unlink: the sync panel and attendance.php ask this person to log in.
             return '';
         }
         $url = new \moodle_url('/mod/googlemeet/attendance.php', ['id' => $context->instanceid, 'action' => 'relink',

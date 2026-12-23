@@ -84,25 +84,8 @@
    Shared pieces
    ========================================================================== */
 
-/* Status label: a static word about an item. The .googlemeet-status names are the ones to write in new markup. */
-.googlemeet-status,
-.googlemeet-badge,
-.googlemeet-schedule-next,
-.googlemeet-schedule-cancelled,
-.googlemeet-progress-badge,
-.googlemeet-lesson-test-badge,
-.googlemeet-card-newbadge,
-.googlemeet-card-aibadge,
-.googlemeet-ai-statuschip,
-.googlemeet-ai-review-chip,
-.googlemeet-listitem-hidden-tag,
-.googlemeet-recording-hidden-badge,
-.googlemeet-search-match-source,
-.googlemeet-ai-topic-tag,
-.googlemeet-ai-topic-badge,
-.googlemeet-tab-count.googlemeet-tab-count-warning,
-.googlemeet-practice-livescore,
-.googlemeet-question-correct-tag {
+/* Status label: a static word about an item, in one of the tones below. No tone is the neutral one. */
+.googlemeet-status {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -117,46 +100,29 @@
     font-weight: 600;
     line-height: 1.4;
 }
-.googlemeet-status--brand,
-.googlemeet-schedule-next,
-.googlemeet-lesson-test-badge,
-.googlemeet-card-aibadge,
-.googlemeet-ai-statuschip-processing,
-.googlemeet-ai-statuschip-pending {
+.googlemeet-status--brand {
     border-color: var(--googlemeet-brand-edge);
     background: var(--googlemeet-brand-tint);
     color: var(--googlemeet-brand-ink);
 }
-.googlemeet-status--success,
-.googlemeet-progress-badge-completed,
-.googlemeet-card-newbadge,
-.googlemeet-practice-livescore,
-.googlemeet-question-correct-tag {
+.googlemeet-status--success {
     border-color: var(--googlemeet-success-edge);
     background: var(--googlemeet-success-tint);
     color: var(--googlemeet-success-ink);
 }
-.googlemeet-status--warning,
-.googlemeet-hero-event-soon .googlemeet-badge,
-.googlemeet-progress-badge-partial,
-.googlemeet-ai-review-chip,
-.googlemeet-tab-count.googlemeet-tab-count-warning {
+.googlemeet-status--warning {
     border-color: var(--googlemeet-warning-edge);
     background: var(--googlemeet-warning-tint);
     color: var(--googlemeet-warning-ink);
 }
-.googlemeet-status--danger,
-.googlemeet-hero-event-live .googlemeet-badge,
-.googlemeet-ai-statuschip-failed,
-.googlemeet-listitem-hidden-tag,
-.googlemeet-recording-hidden-badge {
+.googlemeet-status--danger {
     border-color: var(--googlemeet-danger-edge);
     background: var(--googlemeet-danger-tint);
     color: var(--googlemeet-danger-ink);
 }
 /* The default state of a list stays quiet, so that viewed and started stand out. */
-.googlemeet-listitem-progress .googlemeet-progress-badge-unseen,
-.googlemeet-card-progress .googlemeet-progress-badge-unseen {
+.googlemeet-listitem-progress .googlemeet-status--quiet,
+.googlemeet-card-progress .googlemeet-status--quiet {
     padding-right: 0;
     padding-left: 0;
     border-color: transparent;
@@ -247,6 +213,98 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.5rem;
     text-align: center;
+}
+
+/* Segmented control: links to the views of one list, the current one lifted. */
+.googlemeet-seg {
+    display: inline-flex;
+    gap: 0.125rem;
+    padding: 0.1875rem;
+    border: 1px solid transparent;
+    border-radius: var(--googlemeet-radius-lg);
+    background: var(--googlemeet-surface-inset);
+}
+.googlemeet-seg-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: var(--googlemeet-radius-md);
+    color: var(--googlemeet-ink-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.googlemeet-seg-cell:hover {
+    color: var(--googlemeet-ink);
+}
+.googlemeet-seg-cell[aria-current="true"] {
+    background: var(--googlemeet-surface);
+    box-shadow: var(--googlemeet-elevation-sm);
+    color: var(--googlemeet-ink);
+    font-weight: 600;
+}
+.googlemeet-seg-cell .icon {
+    margin: 0;
+}
+
+/* A wait: core's ring, the words that say for what, and the time gone by. */
+.googlemeet-wait {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+.spinner-border.googlemeet-wait-spinner {
+    flex: 0 0 auto;
+    color: var(--googlemeet-progress);
+}
+.btn .spinner-border.googlemeet-wait-spinner {
+    color: inherit;
+}
+.googlemeet-wait-line {
+    margin: 0;
+}
+.googlemeet-wait-elapsed {
+    color: var(--googlemeet-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Nothing to show. */
+.googlemeet-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 2rem 1.25rem;
+    color: var(--googlemeet-ink-muted);
+    text-align: center;
+}
+.googlemeet-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--googlemeet-radius-round);
+    background: var(--googlemeet-neutral-tint);
+    color: var(--googlemeet-neutral-ink);
+}
+.googlemeet-empty-icon .icon {
+    margin: 0;
+}
+.googlemeet-empty-title,
+.googlemeet-empty-text {
+    margin: 0;
+}
+.googlemeet-empty-title {
+    color: var(--googlemeet-ink);
+    font-size: 1rem;
+    font-weight: 600;
+}
+.googlemeet-empty-text {
+    font-size: 0.875rem;
 }
 
 /* Links that stand alone, outside running text. */
@@ -357,7 +415,7 @@
 .googlemeet-material-row:focus-visible,
 .googlemeet-material-more:focus-visible,
 .googlemeet-pagination .page-link:focus-visible,
-.googlemeet-pending-option:focus-visible,
+.googlemeet-seg-cell:focus-visible,
 .googlemeet-sync-panel summary:focus-visible,
 .googlemeet-player-help summary:focus-visible,
 .googlemeet-player-fallback-link:focus-visible,
@@ -712,8 +770,7 @@ mark.googlemeet-transcript-match:focus-visible,
     color: var(--googlemeet-ink-muted);
     font-size: 0.875rem;
 }
-.googlemeet-schedule-next,
-.googlemeet-schedule-cancelled {
+.googlemeet-schedule-date .googlemeet-status {
     margin-left: 0.375rem;
 }
 .googlemeet-schedule-row-cancelled {
@@ -775,41 +832,11 @@ mark.googlemeet-transcript-match:focus-visible,
     min-width: 500px;
 }
 
-/* All / not viewed: a segmented control. */
+/* All / not viewed. */
 .googlemeet-progress-summary {
     display: flex;
     margin-bottom: 0.75rem;
 }
-.googlemeet-pending-toggle {
-    display: inline-flex;
-    gap: 0.125rem;
-    padding: 0.1875rem;
-    border: 1px solid transparent;
-    border-radius: var(--googlemeet-radius-lg);
-    background: var(--googlemeet-surface-inset);
-}
-.googlemeet-pending-option {
-    display: inline-flex;
-    align-items: center;
-    height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: var(--googlemeet-radius-md);
-    color: var(--googlemeet-ink-muted);
-    font-size: 0.875rem;
-    font-weight: 500;
-    text-decoration: none;
-    white-space: nowrap;
-}
-.googlemeet-pending-option:hover {
-    color: var(--googlemeet-ink);
-}
-.googlemeet-pending-option.active {
-    background: var(--googlemeet-surface);
-    box-shadow: var(--googlemeet-elevation-sm);
-    color: var(--googlemeet-ink);
-    font-weight: 600;
-}
-
 /* Filter bar: the search, then a panel open on a desktop and closed on a phone. */
 .googlemeet-recordings-filterbar {
     display: flex;
@@ -847,10 +874,6 @@ mark.googlemeet-transcript-match:focus-visible,
 .googlemeet-filters-group .form-select {
     max-width: 16rem;
 }
-.googlemeet-filters-count {
-    margin-left: 0.25rem;
-    font-size: 0.75rem;
-}
 .googlemeet-sort-label-short {
     display: none;
 }
@@ -881,58 +904,23 @@ mark.googlemeet-transcript-match:focus-visible,
 #googlemeet_recordings .googlemeet-filters-body .btn + .btn {
     margin-left: 0.375rem;
 }
-.googlemeet-view-toggle .btn .icon {
-    margin: 0;
-}
-/* The chosen view looks like the chosen order: core darkens .active, and some themes gray its label. */
-.googlemeet-view-toggle .btn.active {
-    --bs-btn-active-color: var(--bs-btn-color);
-    --bs-btn-active-bg: var(--bs-btn-bg);
-    --bs-btn-active-border-color: var(--bs-btn-border-color);
-}
 .googlemeet-recordings-queryinfo {
     font-weight: 600;
 }
 
 /* Inline rename. */
-.googlemeet-edit-input {
+.googlemeet-rename {
+    display: flex;
     flex: 1 1 auto;
-    min-width: 200px;
-    font-size: 0.875rem;
-}
-.googlemeet-inline-loading {
-    margin-left: 0.5rem;
-}
-.googlemeet-inline-loading .icon {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-}
-
-/* Nothing to show. */
-.googlemeet-no-recordings {
-    padding: 2rem 1.25rem;
-    color: var(--googlemeet-ink-muted);
-    text-align: center;
-}
-.googlemeet-no-recordings-icon {
-    display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    width: 56px;
-    height: 56px;
-    margin-bottom: 0.75rem;
-    border-radius: var(--googlemeet-radius-round);
-    background: var(--googlemeet-neutral-tint);
-    color: var(--googlemeet-neutral-ink);
+    gap: 0.375rem;
 }
-.googlemeet-no-recordings-icon .icon {
-    margin: 0;
+.googlemeet-edit-input {
+    flex: 1 1 12rem;
+    width: auto;
+    min-width: 0;
 }
-.googlemeet-no-recordings p {
-    margin: 0;
-}
-
 /* Wait over the list; mod_googlemeet/sync shows it with an inline display. */
 .googlemeet-loading-overlay {
     position: absolute;
@@ -947,17 +935,12 @@ mark.googlemeet-transcript-match:focus-visible,
     border-radius: var(--googlemeet-radius-lg);
     background: var(--googlemeet-scrim);
 }
-.googlemeet-loading-overlay .icon {
-    width: 64px;
-    height: 64px;
-    margin: 0;
-}
 
 @media only screen and (max-width: 575.98px) {
-    .googlemeet-pending-toggle {
+    .googlemeet-progress-summary .googlemeet-seg {
         width: 100%;
     }
-    .googlemeet-pending-option {
+    .googlemeet-progress-summary .googlemeet-seg-cell {
         flex: 1 1 0;
         justify-content: center;
     }
@@ -1062,7 +1045,7 @@ mark.googlemeet-transcript-match:focus-visible,
     border-left: 3px solid var(--googlemeet-brand-edge);
 }
 /* Hidden from students: a dashed edge and the quiet ground, with the text and the controls at full strength.
-   The words come from the label, .googlemeet-listitem-hidden-tag or .googlemeet-recording-hidden-badge. */
+   The words come from the label beside its name, [data-region="hidden-label"]. */
 .googlemeet-recording-card.googlemeet-recording-hidden,
 .googlemeet-recording-listitem.googlemeet-recording-hidden {
     border-style: dashed;
@@ -1070,11 +1053,11 @@ mark.googlemeet-transcript-match:focus-visible,
     background: var(--googlemeet-surface-alt);
 }
 /* First child of the card: it sits above the strip, clear of the labels on it. */
-.googlemeet-recording-hidden-badge {
+.googlemeet-recording-card > .googlemeet-status {
     align-self: flex-start;
     margin: 0.5rem 0.75rem;
 }
-.googlemeet-recording-hidden-badge ~ .googlemeet-card-media {
+.googlemeet-recording-hidden > .googlemeet-card-media {
     border-radius: 0;
 }
 
@@ -1244,7 +1227,8 @@ mark.googlemeet-transcript-match:focus-visible,
 /* Row. */
 .googlemeet-listitem-date {
     flex: 0 0 auto;
-    min-width: 4rem;
+    /* The longest date, so that the titles line up. */
+    min-width: 9rem;
     padding: 0.375rem 0.5rem;
     border-radius: var(--googlemeet-radius-sm);
     background: var(--googlemeet-brand-tint);
@@ -1252,6 +1236,7 @@ mark.googlemeet-transcript-match:focus-visible,
     font-size: 0.875rem;
     font-weight: 600;
     text-align: center;
+    white-space: nowrap;
 }
 .googlemeet-listitem-main {
     display: flex;
@@ -1339,10 +1324,6 @@ mark.googlemeet-transcript-match:focus-visible,
     gap: 0.25rem 0.5rem;
     color: var(--googlemeet-ink-muted);
     font-size: 0.875rem;
-}
-.googlemeet-recorded-span-late {
-    font-weight: 600;
-    white-space: normal;
 }
 .googlemeet-span-bar {
     position: relative;
@@ -1549,6 +1530,19 @@ a.googlemeet-material-row:hover {
     }
 }
 
+/* On a tablet the state and the actions go under the title, which keeps its width. */
+@media only screen and (max-width: 991.98px) {
+    .googlemeet-recording-listitem {
+        flex-wrap: wrap;
+    }
+    .googlemeet-listitem-main {
+        flex-basis: calc(100% - 10rem);
+    }
+    .googlemeet-listitem-actions {
+        margin-left: auto;
+    }
+}
+
 @media only screen and (max-width: 600px) {
     .googlemeet-recordings-grid {
         grid-template-columns: minmax(0, 1fr);
@@ -1601,7 +1595,7 @@ a.googlemeet-material-row:hover {
         display: -webkit-box;
         white-space: normal;
     }
-    .googlemeet-recording-listitem .googlemeet-card-aibadge,
+    .googlemeet-recording-listitem .googlemeet-ai-label,
     .googlemeet-recording-listitem .googlemeet-ai-topic-tag {
         display: none;
     }
@@ -1792,7 +1786,7 @@ a.googlemeet-material-row:hover {
     padding-bottom: 0.75rem;
     border-bottom: 1px solid var(--googlemeet-line);
 }
-.googlemeet-ai-header h5 {
+.googlemeet-ai-title {
     margin: 0;
     font-size: 1rem;
     font-weight: 600;
@@ -1810,38 +1804,10 @@ a.googlemeet-material-row:hover {
 .googlemeet-ai-generate-btn:disabled {
     cursor: wait;
 }
-.googlemeet-ai-loading,
-.googlemeet-ai-nodata {
+.googlemeet-ai-loading {
+    justify-content: center;
     padding: 2rem 1.25rem;
     color: var(--googlemeet-ink-muted);
-    text-align: center;
-}
-.googlemeet-ai-loading-spinner {
-    width: 2rem;
-    height: 2rem;
-    margin: 0 auto 1rem;
-    border: 3px solid var(--googlemeet-line);
-    border-top-color: var(--googlemeet-progress);
-    border-radius: var(--googlemeet-radius-round);
-    animation: googlemeet-ai-spin 1s linear infinite;
-}
-
-@keyframes googlemeet-ai-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-.googlemeet-ai-loading p {
-    margin: 0;
-}
-.googlemeet-ai-nodata-icon {
-    margin-bottom: 0.75rem;
-}
-.googlemeet-ai-nodata p {
-    margin: 0 0 0.5rem;
-}
-.googlemeet-ai-nodata-hint {
-    font-size: 0.875rem;
 }
 .googlemeet-ai-result {
     display: flex;
@@ -1855,7 +1821,7 @@ a.googlemeet-material-row:hover {
     background: var(--googlemeet-surface);
     color: var(--googlemeet-ink);
 }
-.googlemeet-ai-section h6 {
+.googlemeet-ai-section-title {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1864,11 +1830,11 @@ a.googlemeet-material-row:hover {
     font-size: 0.875rem;
     font-weight: 600;
 }
-.googlemeet-ai-section h6 svg {
+.googlemeet-ai-section-title svg {
     flex-shrink: 0;
     color: var(--googlemeet-accent);
 }
-.googlemeet-ai-section h6 .googlemeet-ai-count-badge {
+.googlemeet-ai-section-title .googlemeet-ai-count-badge {
     margin-left: auto;
 }
 .googlemeet-ai-summary-text {
@@ -2094,7 +2060,7 @@ a.googlemeet-material-row:hover {
     justify-content: space-between;
     gap: 0.75rem;
 }
-.googlemeet-chapters-header h4 {
+.googlemeet-chapters-heading {
     margin: 0;
     font-size: 1rem;
     font-weight: 600;
@@ -2717,9 +2683,6 @@ mark.googlemeet-transcript-match-current,
 .googlemeet-question-selectall-wrap {
     margin-right: auto;
 }
-.googlemeet-question-bulk-status:empty {
-    display: none;
-}
 .googlemeet-question-answer > p {
     display: inline;
     margin: 0;
@@ -3112,6 +3075,78 @@ mark.googlemeet-transcript-match-current,
     vertical-align: top;
 }
 
+/* Attendance. */
+/* The heading's size is a Bootstrap class, whose margin comes later in the page. */
+.path-mod-googlemeet .googlemeet-attendance-heading {
+    margin-top: 2rem;
+}
+.googlemeet-attendance-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+}
+.googlemeet-attendance-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+.googlemeet-people-name {
+    margin-right: 0.375rem;
+}
+
+@media only screen and (max-width: 767px) {
+    /* A person is a block of lines, each with the name of its column: nothing is cut at the edge. The id outranks
+       Boost's grid of lines for tables without its .table class, a selector of four classes. */
+    #googlemeet-attendance .googlemeet-people,
+    #googlemeet-attendance .googlemeet-people tbody {
+        display: block;
+        border: 0;
+    }
+    #googlemeet-attendance .googlemeet-people thead {
+        display: none;
+    }
+    #googlemeet-attendance .googlemeet-people tr {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        margin-bottom: 0.5rem;
+        padding: 0.75rem;
+        border: 1px solid var(--googlemeet-line);
+        border-radius: var(--googlemeet-radius-lg);
+        background: var(--googlemeet-surface);
+    }
+    #googlemeet-attendance .googlemeet-people td {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.5rem;
+        align-items: center;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--googlemeet-ink);
+    }
+    #googlemeet-attendance .googlemeet-people td:empty {
+        display: none;
+    }
+    #googlemeet-attendance .googlemeet-people td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 7rem;
+        color: var(--googlemeet-ink-muted);
+        font-size: 0.875rem;
+    }
+    .googlemeet-people .googlemeet-people-name,
+    .googlemeet-people .form-check-label {
+        font-weight: 600;
+    }
+    /* Not matched: the name in Meet is the only one there is, so it comes first. */
+    #googlemeet-attendance .googlemeet-people .googlemeet-people-unmatched .c2 {
+        order: -1;
+        font-weight: 600;
+    }
+}
+
 /* ==========================================================================
    Reduced motion
    ========================================================================== */
@@ -3134,10 +3169,6 @@ mark.googlemeet-transcript-match-current,
     .googlemeet-pulse,
     .btn.googlemeet-room-cta-live {
         animation: none;
-    }
-    /* A wait keeps moving, slower, as core's own spinner does. */
-    .googlemeet-ai-loading-spinner {
-        animation-duration: 2s;
     }
 }
 

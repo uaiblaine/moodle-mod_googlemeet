@@ -64,8 +64,9 @@ class recording_span {
     /**
      * Template fields of the recorded span of one recording.
      *
-     * The line ("Recorded 10:57–11:08 (11 min)") needs a measured span; the bar also needs the
-     * session, and draws both spans on one axis from the earlier start to the later end.
+     * The line ("Recorded 10:57–11:08") needs a measured span and leaves the length to the recording's own
+     * duration, which every page shows beside it; the bar also needs the session, and draws both spans on
+     * one axis from the earlier start to the later end.
      *
      * @param stdClass $recording Fields recordingstart, recordingend, sessionid.
      * @param array $sessions Sessions keyed by id ({@see self::sessions_for()}).
@@ -88,10 +89,9 @@ class recording_span {
         }
         $timeformat = get_string('strftimehm', 'googlemeet');
         $context['hasrecordedspan'] = true;
-        $context['recordedspanlabel'] = get_string('recordedspan', 'googlemeet', (object)[
+        $context['recordedspanlabel'] = get_string('recordedspan_times', 'googlemeet', (object)[
             'start' => userdate($start, $timeformat),
             'end' => userdate($end, $timeformat),
-            'duration' => self::duration_label($end - $start),
         ]);
 
         $session = $sessions[(int)($recording->sessionid ?? 0)] ?? null;
@@ -109,19 +109,6 @@ class recording_span {
         $context['spanscheduledstyle'] = self::segment_style((int)$session['start'], (int)$session['end'], $axisstart, $axis);
         $context['spanrecordedstyle'] = self::segment_style($start, $end, $axisstart, $axis);
         return $context;
-    }
-
-    /**
-     * Short duration of a recorded span: seconds under a minute, else whole minutes.
-     *
-     * @param int $seconds Length in seconds.
-     * @return string
-     */
-    public static function duration_label(int $seconds): string {
-        if ($seconds < MINSECS) {
-            return format_time(max(0, $seconds));
-        }
-        return get_string('event_time_minutes', 'googlemeet', (int)round($seconds / MINSECS));
     }
 
     /**
