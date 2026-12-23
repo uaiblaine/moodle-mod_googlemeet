@@ -25,6 +25,7 @@
  */
 
 use mod_googlemeet\ai_service;
+use mod_googlemeet\local\erased_texts;
 
 define('CLI_SCRIPT', true);
 
@@ -98,7 +99,7 @@ if (!empty($options['recordingid'])) {
     $params['recordingid'] = $options['recordingid'];
 }
 
-$sql = "SELECT r.id, r.recordingid, r.name, r.webviewlink, r.duration, r.transcripttext,
+$sql = "SELECT r.id, r.recordingid, r.name, r.webviewlink, r.duration, r.transcripttext, r.transcriptfileid, r.notesdocid,
                a.id as analysisid, a.status as ai_status, a.retrycount, a.nextretry
         FROM {googlemeet_recordings} r
         LEFT JOIN {googlemeet_ai_analysis} a ON a.recordingid = r.id
@@ -122,6 +123,12 @@ cli_writeln("Found {$total} recordings. Starting processing...\n");
 foreach ($recordings as $recording) {
     $num = $processed + $skipped + $errors + 1;
     cli_writeln("=== [{$num}/{$total}] Recording #{$recording->id}: {$recording->name} ===");
+
+    if (erased_texts::is_erased($recording)) {
+        cli_writeln("  SKIP: Its transcript and notes were erased.");
+        $skipped++;
+        continue;
+    }
 
     // Skip if already has completed AI analysis.
     if ($recording->ai_status === 'completed') {
@@ -174,8 +181,14 @@ foreach ($recordings as $recording) {
         continue;
     }
 
-    // Step 3: Save transcript to googlemeet_ai_analysis table.
+    // Step 3: Save the transcript to the recording, for the transcript fast path of process_video_analysis, and to the
+    // googlemeet_ai_analysis table. Not on a recording deleted or erased while its subtitles were read.
     cli_writeln("  Step 3: Saving transcript to database...");
+    if (!erased_texts::store_transcript((int)$recording->id, $transcript)) {
+        cli_writeln("  SKIP: Deleted or erased meanwhile.");
+        $skipped++;
+        continue;
+    }
 
     $now = time();
     if ($recording->analysisid) {
@@ -197,10 +210,6 @@ foreach ($recordings as $recording) {
             'timemodified' => $now,
         ]);
     }
-
-    // Also save transcript to the recordings table for the transcript fast path of process_video_analysis.
-    // Not on a recording trashed or deleted for good while its subtitles were read.
-    $DB->set_field('googlemeet_recordings', 'transcripttext', $transcript, ['id' => $recording->id, 'deleted' => 0]);
 
     cli_writeln("  Transcript saved (analysis #{$analysisid}).");
 

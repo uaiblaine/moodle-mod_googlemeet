@@ -296,10 +296,7 @@ class recordings {
             }
             $update = self::lookup_fields_update($googlemeetrecording, $incoming);
             $update += self::placement_update($googlemeetrecording, $update, $sessions, $extraminutes);
-            if (
-                empty($googlemeetrecording->notestext) && !empty($incoming->notestext)
-                    && $googlemeetrecording->notesdocid !== \mod_googlemeet\privacy\provider::TEXT_ERASED
-            ) {
+            if (empty($googlemeetrecording->notestext) && !empty($incoming->notestext)) {
                 $update += recording_notes::new_content($incoming->notestext, $incoming->notesdocid ?? null);
             }
             if (empty($googlemeetrecording->transcripttext) && !empty($incoming->transcripttext)) {
@@ -315,6 +312,7 @@ class recordings {
                     $update[$docfield] = $incoming->$docfield;
                 }
             }
+            $update = erased_texts::drop((int)$googlemeetrecording->id, $update);
             if ($update) {
                 $DB->update_record('googlemeet_recordings', (object)($update + [
                     'id' => $googlemeetrecording->id,
@@ -380,10 +378,7 @@ class recordings {
                     'trashreason' => '',
                     'timemodified' => time(),
                 ];
-                if (
-                    empty($existing->notestext) && !empty($restorerecording->notestext)
-                        && $existing->notesdocid !== \mod_googlemeet\privacy\provider::TEXT_ERASED
-                ) {
+                if (empty($existing->notestext) && !empty($restorerecording->notestext)) {
                     $notes = recording_notes::new_content($restorerecording->notestext, $restorerecording->notesdocid ?? null);
                     foreach ($notes as $field => $value) {
                         $update->$field = $value;
@@ -394,7 +389,7 @@ class recordings {
                 foreach ($lookup as $field => $value) {
                     $update->$field = $value;
                 }
-                $DB->update_record('googlemeet_recordings', $update);
+                $DB->update_record('googlemeet_recordings', (object)erased_texts::drop((int)$existing->id, (array)$update));
             }
             $stats['restored'] = count($restoredrecordingids);
         } else {
@@ -496,6 +491,8 @@ class recordings {
     /**
      * Recent active recordings of an activity that still lack their Gemini notes or their transcript.
      *
+     * One whose texts were erased lacks nothing ({@see erased_texts}).
+     *
      * @param int $googlemeetid Activity id.
      * @return stdClass[] Row id => id, recordingid, source, lacksnotes and lackstranscript (0 or 1), newest first.
      */
@@ -507,7 +504,8 @@ class recordings {
             . $DB->sql_isempty('googlemeet_recordings', 'transcripttext', true, true) . ')';
         return $DB->get_records_select(
             'googlemeet_recordings',
-            "googlemeetid = :googlemeetid AND deleted = 0 AND createdtime > :since AND ($nonotes OR $notranscript)",
+            "googlemeetid = :googlemeetid AND deleted = 0 AND createdtime > :since AND ($nonotes OR $notranscript)
+                AND " . erased_texts::not_erased_sql(),
             ['googlemeetid' => $googlemeetid, 'since' => time() - self::LATE_DOCUMENTS_AGE],
             'createdtime DESC, id DESC',
             "id, recordingid, source, CASE WHEN $nonotes THEN 1 ELSE 0 END AS lacksnotes,

@@ -1,0 +1,1 @@
+s/erased_texts\:\:require_not_erased\(\$recordingid\)\;\n\n        return self\:\:with_analysis_lock\(\$recordingid\, static function \(\) use \(\n/return self::with_analysis_lock(\$recordingid, static function () use (\n/;

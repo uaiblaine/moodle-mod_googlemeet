@@ -19,6 +19,7 @@ namespace mod_googlemeet\task;
 use mod_googlemeet\gemini_client;
 use mod_googlemeet\gemini_transient_exception;
 use mod_googlemeet\ai_service;
+use mod_googlemeet\local\erased_texts;
 use mod_googlemeet\local\http;
 use mod_googlemeet\local\log_text;
 use mod_googlemeet\subtitle_extractor;
@@ -87,6 +88,15 @@ class process_video_analysis extends adhoc_task {
             return;
         }
 
+        // Neither the subtitles nor the video of a recording whose texts were erased make them again.
+        try {
+            erased_texts::require_not_erased((int)$recordingid);
+        } catch (\moodle_exception $e) {
+            mtrace("The texts of recording {$recordingid} were erased; nothing to analyse.");
+            $aiservice->record_permanent_failure($analysisid, $e->getMessage());
+            return;
+        }
+
         // The stamp of this run: its result is stored only while the row still carries it.
         $run = $aiservice->begin_run((int)$analysisid);
         if ($run === null) {
@@ -113,9 +123,9 @@ class process_video_analysis extends adhoc_task {
                 if (!empty($transcript)) {
                     mtrace("Subtitles extracted (" . strlen($transcript) . " chars). Using text-based analysis...");
 
-                    // Save transcript to recording for future use.
-                    $active = ['id' => $recording->id, 'deleted' => 0];
-                    $DB->set_field('googlemeet_recordings', 'transcripttext', $transcript, $active);
+                    // Save transcript to recording for future use, unless its texts were erased while they were read.
+                    erased_texts::require_not_erased((int)$recording->id);
+                    erased_texts::store_transcript((int)$recording->id, $transcript);
                     $recording->transcripttext = $transcript;
 
                     $result = $this->analyze_with_transcript($client, $recording);
@@ -202,7 +212,7 @@ class process_video_analysis extends adhoc_task {
      * @param stdClass $recording The recording record
      * @return string|null The parsed transcript or null on failure
      */
-    private function try_extract_subtitles(stdClass $recording): ?string {
+    protected function try_extract_subtitles(stdClass $recording): ?string {
         $extractor = new subtitle_extractor(get_config('googlemeet', 'subtitlelanguage') ?: 'es');
         return $extractor->extract($recording->webviewlink);
     }

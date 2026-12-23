@@ -294,6 +294,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             $data->sessionid = null;
         }
 
+        $texterased = !empty($data->textserased) || \mod_googlemeet\local\erased_texts::is_erased($data);
         // Without user information, drop the participant-derived transcript and notes, also when the
         // backup carries them (made with user data, or by a version that always included them).
         if (!$this->userinfo) {
@@ -302,6 +303,12 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             unset($data->notestext);
             unset($data->notesdocid);
             unset($data->notesreviewed);
+        }
+        if ($texterased) {
+            $data->transcripttext = null;
+            $data->notestext = null;
+            $data->transcriptfileid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
+            $data->notesdocid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
         }
 
         // What this site did to the file on Drive is never the backup's to say.

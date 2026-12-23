@@ -135,6 +135,7 @@ $string['ai_status_stuck_panel'] = 'A análise parece travada (está em andament
 $string['ai_stuck_retry'] = 'Tentar a análise novamente';
 $string['ai_subtitles_unavailable'] = 'Não foram encontradas legendas geradas automaticamente para esta gravação. Clique em "Transcrever a partir do vídeo" para baixar a gravação completa e gerar uma transcrição.';
 $string['ai_summary'] = 'Resumo';
+$string['ai_texts_erased'] = 'A transcrição e as anotações desta gravação foram apagadas em uma exclusão de dados, por isso a IA não pode analisá-la. Você ainda pode escrever a análise à mão.';
 $string['ai_topics'] = 'Tópicos';
 $string['ai_transcribe_from_video'] = 'Transcrever a partir do vídeo';
 $string['ai_transcribe_from_video_confirm'] = 'Isto irá baixar o vídeo completo (pode ocupar vários GB). Deseja continuar?';

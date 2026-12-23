@@ -1,1 +1,1 @@
-s/\&\& \$googlemeetrecording\-\>notesdocid \!\=\= \\mod_googlemeet\\privacy\\provider\:\:TEXT_ERASED//;
+s/\$update \= erased_texts\:\:drop\(\(int\)\$googlemeetrecording\-\>id\, \$update\)\;//;

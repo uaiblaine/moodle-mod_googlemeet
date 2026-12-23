@@ -135,6 +135,7 @@ $string['ai_status_stuck_panel'] = 'The analysis seems stuck (it has been in pro
 $string['ai_stuck_retry'] = 'Retry analysis';
 $string['ai_subtitles_unavailable'] = 'No auto-generated subtitles were found for this recording. Click "Transcribe from video" to download the full recording and generate a transcript instead.';
 $string['ai_summary'] = 'Summary';
+$string['ai_texts_erased'] = 'The transcript and the notes of this recording were erased under a data deletion, so the AI cannot analyse it. You can still write the analysis by hand.';
 $string['ai_topics'] = 'Topics';
 $string['ai_transcribe_from_video'] = 'Transcribe from video';
 $string['ai_transcribe_from_video_confirm'] = 'This will download the full video (may be several GB). Do you want to continue?';

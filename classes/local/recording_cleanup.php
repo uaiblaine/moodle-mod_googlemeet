@@ -423,16 +423,16 @@ class recording_cleanup {
      *
      * Recordings, AI content and questions are kept; viewing progress, practice attempts,
      * recording subscriptions, notification bookkeeping, per-recording preferences and Meet
-     * attendance go.
+     * attendance go. The attendance comes last: it alone waits for a lock, which can stay taken.
      *
      * @param int[] $googlemeetids Activity instance ids.
-     * @return array Counters keyed by kind.
+     * @return array Counters keyed by kind; 'attendancebusy' counts the activities whose attendance is still there.
      */
     public static function delete_user_data(array $googlemeetids): array {
         global $DB;
 
         $stats = ['progress' => 0, 'attempts' => 0, 'subscriptions' => 0, 'preferences' => 0, 'notifications' => 0,
-            'attendance' => 0];
+            'attendance' => 0, 'attendancebusy' => 0];
         $googlemeetids = self::clean_ids($googlemeetids);
         if (!$googlemeetids) {
             return $stats;
@@ -458,7 +458,14 @@ class recording_cleanup {
 
         // Attendance read from Google Meet is student data too (names, Google ids).
         foreach ($googlemeetids as $googlemeetid) {
-            $stats['attendance'] += attendance\privacy::delete($googlemeetid);
+            try {
+                $stats['attendance'] += attendance\privacy::delete($googlemeetid);
+            } catch (\moodle_exception $e) {
+                if ($e->errorcode !== 'attendance_busy') {
+                    throw $e;
+                }
+                $stats['attendancebusy']++;
+            }
         }
 
         return $stats;

@@ -621,6 +621,7 @@ class service {
         }
 
         $byid = self::remembered_google_ids($googlemeet, $participants, $candidates);
+        $refused = self::refused_names($googlemeet, $participants);
 
         foreach ($participants as &$p) {
             $p['userid'] = 0;
@@ -642,7 +643,7 @@ class service {
                 $p['matchedby'] = 'googleuser';
                 continue;
             }
-            if ($p['type'] === 'phone') {
+            if ($p['type'] === 'phone' || isset($refused[self::person_key($p)])) {
                 continue;
             }
             $userid = self::match_name((string)$p['displayname'], $names);
@@ -704,6 +705,40 @@ class service {
             ];
         }
         return $byid;
+    }
+
+    /**
+     * The names a teacher said are not the student they match, among the participants without a Google account.
+     *
+     * Nothing but the kind of participant and the name identifies them, so "not this student" is
+     * remembered for both together in this activity ({@see self::person_key()}): the student who joins
+     * without an account later is left for the teacher to pair, rather than a stranger counted as them.
+     * The latest decision on a name wins; a link by hand only lifts an earlier refusal, since a name
+     * anybody can type is no proof that the next one is the same person.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param array[] $participants Aggregated participants.
+     * @return bool[] Person key => true.
+     */
+    private static function refused_names(\stdClass $googlemeet, array $participants): array {
+        global $DB;
+
+        if (!array_filter($participants, static fn(array $p): bool => ($p['googleuserid'] ?? '') === '')) {
+            return [];
+        }
+        [$msql, $params] = $DB->get_in_or_equal([self::MATCH_MANUAL, self::MATCH_UNLINKED], SQL_PARAMS_NAMED);
+        $rows = $DB->get_records_select(
+            'googlemeet_attendance',
+            "googlemeetid = :googlemeetid AND googleuserid IS NULL AND matchedby $msql",
+            ['googlemeetid' => (int)$googlemeet->id] + $params,
+            'timemodified, id',
+            'id, googleuserid, participanttype, displayname, matchedby'
+        );
+        $refused = [];
+        foreach ($rows as $row) {
+            $refused[self::person_key((array)$row)] = $row->matchedby === self::MATCH_UNLINKED;
+        }
+        return array_filter($refused);
     }
 
     /**
@@ -897,7 +932,8 @@ class service {
      *
      * A signed-in participant's Google id is remembered ({@see self::remembered_google_ids()}), so
      * the same person is matched automatically in later sessions; an anonymous or phone participant
-     * has no stable id and is linked for this session only. A Google id stands for one student of
+     * has no stable id and is linked for this session only, while an unlink is remembered for the name
+     * ({@see self::refused_names()}). A Google id stands for one student of
      * the activity: linking it while a manual link or an e-mail match of another session ties it to
      * another student is refused, naming that student, until that link is undone. Every call logs
      * attendance_participant_linked or attendance_participant_unlinked.
