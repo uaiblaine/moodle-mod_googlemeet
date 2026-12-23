@@ -296,5 +296,14 @@ final class drive_address_test extends \advanced_testcase {
             'evil.example',
             calendar_export::google_calendar_url($this->googlemeet, (int)$this->cm->id, $event)
         );
+
+        // The downloaded calendar, whose long lines are folded.
+        $ics = function (string $url) use ($event): string {
+            $this->googlemeet->url = $url;
+            $text = calendar_export::build_ics($this->googlemeet, (int)$this->cm->id, 'Course', [$event], 1792490000, 'UTC');
+            return str_replace("\r\n ", '', $text);
+        };
+        $this->assertStringContainsString('https://meet.google.com/abc-defg-hij', $ics('https://meet.google.com/abc-defg-hij'));
+        $this->assertStringNotContainsString('evil.example', $ics(self::FOREIGN));
     }
 }

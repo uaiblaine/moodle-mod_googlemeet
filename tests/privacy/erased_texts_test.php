@@ -334,6 +334,22 @@ final class erased_texts_test extends \advanced_testcase {
     }
 
     /**
+     * The one door that stores a transcript refuses an erased recording and leaves its mark.
+     */
+    public function test_an_erased_recording_refuses_a_transcript(): void {
+        global $DB;
+        $this->sync(false);
+        $id = (int)$this->row()->id;
+        $this->assertTrue(erased_texts::store_transcript($id, 'Read before the erasure'), 'Control: a transcript is stored.');
+        $this->assertSame('Read before the erasure', $this->row()->transcripttext);
+
+        $DB->update_record('googlemeet_recordings', (object)['id' => $id, 'transcripttext' => null, 'notestext' => null,
+            'transcriptfileid' => 'erased', 'notesdocid' => 'erased']);
+        $this->assertFalse(erased_texts::store_transcript($id, 'Read after it'));
+        $this->assert_erased('a direct store');
+    }
+
+    /**
      * No file but erased_texts writes a transcript straight into a recording, and the command line
      * script, which no test can run, asks it before it stores what it read.
      */
