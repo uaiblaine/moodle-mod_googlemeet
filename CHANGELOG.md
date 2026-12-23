@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- The name of a recording could add attributes, a script included, to its "Actions" button in the list.
 - What a person put in the trash or deleted stays out of copies, restores and the other activities of the
   course, and a copy no longer vouches for a name the organiser never saved.
 - Transcripts and notes erased by a data request stay erased in every sync, in the AI analysis and in
@@ -92,6 +93,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The attendance page starts with the class it is about, and its tables read on a phone; dates have one form in
+  the hero, the schedule and the list; the class in progress is marked as live in the schedule.
 - The other videos of a meeting never count as classes: progress, completion, latest class, practice,
   notices, reports and the app show class recordings only, and list the others apart. A student who
   completed the activity thanks to one is recalculated the next time completion is computed.
@@ -135,6 +138,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- For keyboard and screen reader users: countdowns are no longer read aloud every second, focus stays on
+  something useful after each action, renaming has Save and Cancel and loses nothing, and the start, the end and
+  the failure of a sync or an AI request are announced. Hidden recordings say so in the cards too.
 - "Not this student" lasts for people who join without a Google account too, and attendance is no longer
   read with the account of an organiser who left the course.
 - An activity restored from the recycle bin keeps its organiser with its Google Calendar event, and changing
@@ -184,6 +190,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- A template nothing rendered and two images.
 - The settings `multieventdateexpanded`, `roomurlexpanded` and `notificationexpanded`, which had no
   effect, unused strings, `phpunit.xml` and `LICENSE.md` (a copy of `LICENSE`).
 

@@ -89,7 +89,8 @@ final class interface_sources_test extends \advanced_testcase {
      */
     public function test_states_use_the_status_label(): void {
         $old = '/\bbadge (?:rounded-pill )?bg-|googlemeet-(?:badge|(?:progress|lesson-test)-badge|card-(?:new|ai)badge'
-            . '|ai-statuschip|ai-review-chip|listitem-hidden-tag|recording-hidden-badge|tab-count-warning|schedule-(?:next|cancelled))/';
+            . '|ai-statuschip|ai-review-chip|listitem-hidden-tag|recording-hidden-badge|tab-count-warning'
+            . '|schedule-(?:next|cancelled))/';
         $labels = 0;
         foreach (self::sources('{templates/{,local/}*.mustache,amd/src/*.js,styles.css}') as $file => $source) {
             $this->assertDoesNotMatchRegularExpression($old, $source, $file);
