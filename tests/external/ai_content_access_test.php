@@ -195,4 +195,115 @@ final class ai_content_access_test extends \advanced_testcase {
         $result = $this->ws('mod_googlemeet_save_ai_analysis', ['summary' => 'Third', 'seen' => 0] + $args);
         $this->assertSame('ai_analysis_changed', $result['exception']->errorcode);
     }
+
+    /**
+     * An analysis asked from an older version of the form is refused before Gemini is called and replaces nothing; from
+     * the current version it is stored.
+     */
+    public function test_an_analysis_asked_from_an_older_version_is_refused(): void {
+        global $DB;
+        set_config('aimodel', 'gemini-3.1-flash-lite', 'googlemeet');
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher'));
+        $recordingid = $this->analysed();
+        $loaded = $this->ws('mod_googlemeet_get_ai_analysis', ['recordingid' => $recordingid])['data'];
+        $args = ['recordingid' => $recordingid, 'transcript' => 'Who said what', 'seen' => $loaded['timemodified']];
+
+        // Another teacher saves while the form is open.
+        $this->assertFalse($this->ws('mod_googlemeet_save_ai_analysis', [
+            'recordingid' => $recordingid, 'summary' => 'By hand',
+        ])['error']);
+        $answer = json_encode(['summary' => 'From Gemini', 'keypoints' => [], 'topics' => [], 'language' => 'en']);
+        \curl::mock_response(json_encode(['candidates' => [['content' => ['parts' => [['text' => $answer]]]]]]));
+        $result = $this->ws('mod_googlemeet_analyze_transcript', $args);
+        $this->assertTrue($result['error']);
+        $this->assertSame('ai_analysis_changed', $result['exception']->errorcode);
+        $this->assertSame('By hand', $DB->get_field('googlemeet_ai_analysis', 'summary', ['recordingid' => $recordingid]));
+
+        // Control: from the current version. The answer is still there, so the refusal called nobody.
+        $loaded = $this->ws('mod_googlemeet_get_ai_analysis', ['recordingid' => $recordingid])['data'];
+        $result = $this->ws('mod_googlemeet_analyze_transcript', ['seen' => $loaded['timemodified']] + $args);
+        $this->assertFalse($result['error']);
+        $this->assertTrue($result['data']['success']);
+        $this->assertSame('From Gemini', $DB->get_field('googlemeet_ai_analysis', 'summary', ['recordingid' => $recordingid]));
+    }
+
+    /**
+     * A draft question of a recording.
+     *
+     * @param int $recordingid Recording.
+     * @return int Question id.
+     */
+    private function draft(int $recordingid): int {
+        return (int)$this->generator->create_practice_question([
+            'recordingid' => $recordingid, 'stem' => 'Question', 'options' => 'A,B,C,D', 'correct' => 0, 'ready' => 0,
+        ])->id;
+    }
+
+    /**
+     * The questions of a hidden recording do not exist for a non-editing teacher, at every function; those of a visible
+     * one do, and an editing teacher has both.
+     */
+    public function test_the_questions_of_a_hidden_recording_need_access_to_it(): void {
+        global $DB;
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'teacher');
+        $editor = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $context = \context_module::instance($this->cm->id);
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        assign_capability('mod/googlemeet:generateai', CAP_ALLOW, $roleid, $context->id, true);
+        $this->assertTrue(has_capability('mod/googlemeet:managequestions', $context, $teacher));
+        $this->assertFalse(has_capability('mod/googlemeet:editrecording', $context, $teacher));
+
+        foreach ([[0, $teacher, 'recordingnotfound'], [1, $teacher, ''], [0, $editor, '']] as [$visible, $user, $expected]) {
+            $recordingid = $this->analysed(['visible' => $visible]);
+            $question = $this->draft($recordingid);
+            $edit = ['stem' => 'Edited', 'options' => ['E', 'F', 'G', 'H'], 'correctindex' => 1, 'explanation' => ''];
+            $calls = [
+                'get_questions' => [],
+                'update_question' => ['questionid' => $question] + $edit,
+                'publish_questions' => ['questionids' => [$question]],
+                'unpublish_questions' => ['questionids' => [$question]],
+                'discard_questions' => ['questionids' => [$question]],
+                'queue_generate_questions' => [],
+            ];
+            $this->setUser($user);
+            $stored = [$DB->get_record('question', ['id' => $question]), $DB->get_record('question_versions', [
+                'questionid' => $question,
+            ])];
+            foreach ($calls as $name => $args) {
+                $result = $this->ws('mod_googlemeet_' . $name, ['recordingid' => $recordingid] + $args);
+                $code = $result['error'] ? $result['exception']->errorcode : '';
+                $this->assertSame($expected, $code, "{$name}, visible {$visible}, {$user->username}");
+            }
+            if ($expected !== '') {
+                $this->assertEquals($stored, [$DB->get_record('question', ['id' => $question]), $DB->get_record(
+                    'question_versions',
+                    ['questionid' => $question]
+                )]);
+                $this->assertSame(0, $DB->count_records('task_adhoc', [
+                    'classname' => '\\mod_googlemeet\\task\\generate_questions',
+                ]));
+            }
+        }
+    }
+
+    /**
+     * "Publish all" of a non-editing teacher neither publishes nor names a hidden recording; an editing teacher's does.
+     */
+    public function test_publish_all_leaves_out_what_the_caller_cannot_open(): void {
+        global $DB;
+        $hidden = $this->analysed(['visible' => 0]);
+        $visible = $this->analysed();
+        $drafts = [$hidden => $this->draft($hidden), $visible => $this->draft($visible)];
+        $status = static fn(int $id) => $DB->get_field('question_versions', 'status', ['questionid' => $id], MUST_EXIST);
+
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'teacher'));
+        $data = $this->ws('mod_googlemeet_publish_activity_drafts', [])['data'];
+        $this->assertSame([$visible], array_column($data['results'], 'recordingid'));
+        $this->assertSame(['draft', 'ready'], [$status($drafts[$hidden]), $status($drafts[$visible])]);
+
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher'));
+        $data = $this->ws('mod_googlemeet_publish_activity_drafts', [])['data'];
+        $this->assertSame([$hidden], array_column($data['results'], 'recordingid'));
+        $this->assertSame('ready', $status($drafts[$hidden]));
+    }
 }

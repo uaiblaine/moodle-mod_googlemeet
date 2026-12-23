@@ -126,7 +126,9 @@ class process_recording_enrichment extends \core\task\adhoc_task {
         recordings::queue_late_documents($googlemeetid, $lateround + 1);
 
         $processednewids = array_values(array_intersect($processedids, $newrecordingids));
-        $this->queue_ai_analysis($processednewids);
+        // A restored recording that already has an analysis keeps it: only one without is queued.
+        $restoredids = array_map('intval', $data->restoredrecordingids ?? []);
+        $this->queue_ai_analysis(array_merge($processednewids, array_intersect($processedids, $restoredids)));
         $this->queue_recording_notification($googlemeetid, $processednewids);
     }
 

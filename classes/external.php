@@ -359,6 +359,8 @@ class mod_googlemeet_external extends external_api {
             'context' => $context,
             'objectid' => $recording->id,
         ])->trigger();
+        // Trashed before it was analysed, it is a class like any other now; an analysis it has is kept.
+        \mod_googlemeet\ai_service::queue_automatically([(int)$recording->id]);
         \mod_googlemeet\local\recording_sharing::queue_for_rows([(int)$recording->id]);
 
         return ['success' => true];
@@ -566,16 +568,7 @@ class mod_googlemeet_external extends external_api {
         self::validate_context($context);
         require_capability('mod/googlemeet:generateai', $context);
 
-        // Verify the recording belongs to this googlemeet instance before delegating (prevent IDOR). A hidden one is
-        // missing for who cannot open it, as in get_ai_analysis().
-        $visible = $DB->get_field(
-            'googlemeet_recordings',
-            'visible',
-            ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance, 'deleted' => 0]
-        );
-        if ($visible === false || (empty($visible) && !has_capability('mod/googlemeet:editrecording', $context))) {
-            throw new \moodle_exception('recordingnotfound', 'googlemeet');
-        }
+        self::require_accessible_recording($cm, $context, $params['recordingid']);
 
         $aiservice = new \mod_googlemeet\ai_service();
 
@@ -616,6 +609,24 @@ class mod_googlemeet_external extends external_api {
             'timecreated' => (int)($analysis->timecreated ?? ($after ? $after->timecreated : 0)),
             'timemodified' => $analysis->timemodified,
         ];
+    }
+
+    /**
+     * Refuse a recording that is not of this activity, is in the trash, or is hidden from the caller.
+     *
+     * The three give the same answer, so a hidden recording cannot be told from a missing one. The rule is the
+     * recording page's own.
+     *
+     * @param \stdClass $cm Course module.
+     * @param \context_module $context Module context.
+     * @param int $recordingid Recording id.
+     * @return void
+     * @throws \moodle_exception
+     */
+    private static function require_accessible_recording($cm, \context_module $context, int $recordingid): void {
+        if (!recordings::get_accessible_recording((object)['id' => $cm->instance], $context, $recordingid)) {
+            throw new \moodle_exception('recordingnotfound', 'googlemeet');
+        }
     }
 
     /**
@@ -992,6 +1003,12 @@ class mod_googlemeet_external extends external_api {
                 'transcript' => new external_value(PARAM_RAW, 'The transcript text to analyze'),
                 'recordingid' => new external_value(PARAM_INT, 'The recording ID'),
                 'coursemoduleid' => new external_value(PARAM_INT, 'The course module ID'),
+                'seen' => new external_value(
+                    PARAM_INT,
+                    'timemodified of the analysis the caller loaded, 0 when there was none; -1 = the one stored now',
+                    VALUE_DEFAULT,
+                    -1
+                ),
             ]
         );
     }
@@ -1002,15 +1019,17 @@ class mod_googlemeet_external extends external_api {
      * @param string $transcript The transcript text
      * @param int $recordingid The recording ID
      * @param int $coursemoduleid The course module ID
+     * @param int $seen timemodified of the analysis the caller loaded: a newer one is not replaced
      * @return array Analysis results
      */
-    public static function analyze_transcript($transcript, $recordingid, $coursemoduleid) {
+    public static function analyze_transcript($transcript, $recordingid, $coursemoduleid, $seen = -1) {
         global $DB;
 
         $params = self::validate_parameters(self::analyze_transcript_parameters(), [
             'transcript' => $transcript,
             'recordingid' => $recordingid,
             'coursemoduleid' => $coursemoduleid,
+            'seen' => $seen,
         ]);
 
         $cm = get_coursemodule_from_id('googlemeet', $params['coursemoduleid'], 0, false, MUST_EXIST);
@@ -1041,8 +1060,12 @@ class mod_googlemeet_external extends external_api {
             throw new \moodle_exception('ai_not_configured', 'googlemeet');
         }
 
-        // Gemini takes a while: what somebody saves meanwhile must not be replaced by its answer.
+        // What somebody saved since the caller's form loaded must not be replaced: refused here before the paid call,
+        // and again by store_completed() for a save made while Gemini answers.
         $seen = (int)$DB->get_field('googlemeet_ai_analysis', 'timemodified', ['recordingid' => $params['recordingid']]);
+        if ($params['seen'] >= 0 && $params['seen'] !== $seen) {
+            throw new \moodle_exception('ai_analysis_changed', 'googlemeet');
+        }
         try {
             $result = $client->analyze_transcript($params['transcript'], $recording->name);
 
@@ -1164,6 +1187,7 @@ class mod_googlemeet_external extends external_api {
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
         require_capability('mod/googlemeet:managequestions', $context);
+        self::require_accessible_recording($cm, $context, (int)$params['recordingid']);
         $googlemeet = $DB->get_record('googlemeet', ['id' => $cm->instance], '*', MUST_EXIST);
 
         $service = new \mod_googlemeet\question_service();
@@ -1434,7 +1458,7 @@ class mod_googlemeet_external extends external_api {
      * @return array
      */
     public static function queue_generate_questions($recordingid, $coursemoduleid, $count = 10) {
-        global $DB, $USER;
+        global $USER;
 
         $params = self::validate_parameters(self::queue_generate_questions_parameters(), [
             'recordingid' => $recordingid,
@@ -1448,14 +1472,7 @@ class mod_googlemeet_external extends external_api {
         require_capability('mod/googlemeet:managequestions', $context);
         // Generating questions is a paid Gemini call, gated like every other AI generation.
         require_capability('mod/googlemeet:generateai', $context);
-        if (
-            !$DB->record_exists(
-                'googlemeet_recordings',
-                ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance, 'deleted' => 0]
-            )
-        ) {
-            throw new \moodle_exception('recordingnotfound', 'googlemeet');
-        }
+        self::require_accessible_recording($cm, $context, $params['recordingid']);
 
         $service = new \mod_googlemeet\ai_service();
         if (!$service->is_available()) {
@@ -1515,14 +1532,7 @@ class mod_googlemeet_external extends external_api {
         self::validate_context($context);
         require_capability('mod/googlemeet:managequestions', $context);
         $googlemeet = $DB->get_record('googlemeet', ['id' => $cm->instance], '*', MUST_EXIST);
-        if (
-            !$DB->record_exists(
-                'googlemeet_recordings',
-                ['id' => $params['recordingid'], 'googlemeetid' => $cm->instance, 'deleted' => 0]
-            )
-        ) {
-            throw new \moodle_exception('recordingnotfound', 'googlemeet');
-        }
+        self::require_accessible_recording($cm, $context, $params['recordingid']);
 
         $service = new \mod_googlemeet\question_service();
         return ['questions' => $service->get_questions($googlemeet, $cm, $context, $params['recordingid'], false)];

@@ -757,7 +757,8 @@ class question_service {
      * Draft questions of the whole activity, grouped by recording.
      *
      * Only questions in this activity's own category, tagged with one of its
-     * non-deleted recordings, and in draft status are returned.
+     * non-deleted recordings, and in draft status are returned. The hidden recordings the
+     * current user cannot open are left out ({@see local\recordings::get_accessible_recording()}).
      *
      * @param stdClass $googlemeet Activity record.
      * @param stdClass $cm Course-module record.
@@ -771,12 +772,11 @@ class question_service {
         if (!$category) {
             return [];
         }
-        $recordings = $DB->get_records(
-            'googlemeet_recordings',
-            ['googlemeetid' => $googlemeet->id, 'deleted' => 0],
-            'createdtime ASC, id ASC',
-            'id, name'
-        );
+        $conditions = ['googlemeetid' => $googlemeet->id, 'deleted' => 0];
+        if (!has_capability('mod/googlemeet:editrecording', $context)) {
+            $conditions['visible'] = 1;
+        }
+        $recordings = $DB->get_records('googlemeet_recordings', $conditions, 'createdtime ASC, id ASC', 'id, name');
         if (!$recordings) {
             return [];
         }

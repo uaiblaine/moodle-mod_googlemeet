@@ -309,6 +309,27 @@ final class question_generation_test extends \advanced_testcase {
     }
 
     /**
+     * A task whose requester can no longer open the recording, hidden meanwhile, calls nobody.
+     */
+    public function test_the_task_leaves_a_recording_its_requester_cannot_open(): void {
+        global $DB;
+        $recordingid = $this->recording();
+        $this->assertSame('', $this->ask($recordingid));
+        $task = $this->tasks()[0];
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('mod/googlemeet:editrecording', CAP_PROHIBIT, $roleid, $this->context->id, true);
+        $DB->set_field('googlemeet_recordings', 'visible', 0, ['id' => $recordingid]);
+        \curl::mock_response($this->answer(1));
+        $this->assertNull($this->run_task($task));
+        $this->assertSame(0, $DB->count_records('question_bank_entries'));
+
+        // Control: visible again, the answer that was still waiting is used.
+        $DB->set_field('googlemeet_recordings', 'visible', 1, ['id' => $recordingid]);
+        $this->assertNull($this->run_task($task));
+        $this->assertSame(1, $DB->count_records('question_bank_entries'));
+    }
+
+    /**
      * A failure half way leaves no draft of the batch; the same answer stored whole leaves them all.
      */
     public function test_a_failure_half_way_leaves_no_drafts(): void {

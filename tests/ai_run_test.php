@@ -109,7 +109,10 @@ final class ai_run_test extends \advanced_testcase {
      * @return process_video_analysis[]
      */
     private function tasks(): array {
-        return array_values(\core\task\manager::get_adhoc_tasks('\\' . process_video_analysis::class));
+        // Core reads them in no particular order.
+        $tasks = \core\task\manager::get_adhoc_tasks('\\' . process_video_analysis::class);
+        usort($tasks, static fn($a, $b) => $a->get_id() <=> $b->get_id());
+        return $tasks;
     }
 
     /**
@@ -386,6 +389,30 @@ final class ai_run_test extends \advanced_testcase {
         $off = $this->recording(['visible' => 0]);
         $this->ws('mod_googlemeet_showhide_recording', ['recordingid' => $off]);
         $this->assertFalse($this->row($off));
+    }
+
+    /**
+     * A class that comes back from the trash without an analysis is queued, whether a teacher or the sync restores
+     * it; one that comes back hidden is not, and an analysis it already had stays.
+     */
+    public function test_a_restored_class_is_queued(): void {
+        global $DB;
+        $trashed = ['deleted' => 1, 'timedeleted' => time(), 'trashreason' => 'manual'];
+        $byhand = $this->recording($trashed);
+        $hidden = $this->recording($trashed + ['visible' => 0]);
+        $analysed = $this->recording($trashed);
+        $this->getDataGenerator()->get_plugin_generator('mod_googlemeet')->create_ai_analysis(['recordingid' => $analysed]);
+        foreach ([$byhand, $hidden, $analysed] as $recordingid) {
+            $this->ws('mod_googlemeet_restore_recording', ['recordingid' => $recordingid]);
+        }
+        $this->assertSame('pending', $this->row($byhand)->status ?? null);
+        $this->assertFalse($this->row($hidden));
+        $this->assertSame('completed', $this->row($analysed)->status);
+
+        $bysync = $this->recording(['recordingid' => 'class', 'trashreason' => 'sync'] + $trashed);
+        $this->sync_two_files();
+        $this->assertSame(0, (int)$DB->get_field('googlemeet_recordings', 'deleted', ['id' => $bysync]));
+        $this->assertSame('pending', $this->row($bysync)->status ?? null);
     }
 
     /**
