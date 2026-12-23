@@ -132,7 +132,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // An activity coming back from the recycle bin is no copy: it gets the event the server recorded when it
         // was deleted, and never the one in the file.
         $this->bincourseid = $this->recycle_bin_course();
-        $data->eventid = \mod_googlemeet\local\calendar_sync::claim_deleted_link((int)$oldid, $this->bincourseid);
+        $link = \mod_googlemeet\local\calendar_sync::claim_deleted_link((int)$oldid, $this->bincourseid);
+        $data->eventid = null;
         $data->lastsync = null;
         // A backup can carry any text as the room: keep only what the activity form would store.
         $data->url = \mod_googlemeet\local\room_entry::clear_url($data->url ?? '') ?? '';
@@ -144,12 +145,18 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // (recorded as the creator) or, for an administrator, any e-mail (recorded as its single active
         // owner). Anything else is blanked and auto-sync switched off: the copy then acts as nobody
         // until its teacher links a Google account. Backups older than the column carry no id.
+        // An activity that gets its event back gets the organiser recorded with it, whoever restores: nobody is
+        // named anew, and the event is of no use to another account.
         $restorerid = (int)$this->get_task()->get_userid();
         $creatoruserid = (int)($data->creatoruserid ?? 0);
         $mappedid = $creatoruserid > 0 ? (int)$this->get_mappingid('user', $creatoruserid) : 0;
         $restorerisadmin = has_capability('moodle/site:config', \context_system::instance(), $restorerid);
         $data->creatoruserid = ($mappedid > 0 && ($mappedid === $restorerid || $restorerisadmin)) ? $mappedid : 0;
-        if ($data->creatoruserid === 0) {
+        if ($link !== null) {
+            foreach ($link as $column => $value) {
+                $data->$column = $value;
+            }
+        } else if ($data->creatoruserid === 0) {
             $email = trim((string)($data->creatoremail ?? ''));
             if ($email !== '' && \mod_googlemeet\local\creator::may_user_name_email($restorerid, $email)) {
                 $own = (string)$DB->get_field('user', 'email', ['id' => $restorerid, 'deleted' => 0]);

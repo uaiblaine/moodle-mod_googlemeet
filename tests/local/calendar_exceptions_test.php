@@ -203,6 +203,37 @@ final class calendar_exceptions_test extends \advanced_testcase {
     }
 
     /**
+     * Another organiser never gets the event of the first one's calendar, also with a patch already waiting; the same
+     * organiser written another way keeps it.
+     */
+    public function test_a_new_organiser_does_not_get_the_old_ones_event(): void {
+        global $DB;
+        [$id, $data] = $this->create_linked();
+        $stored = static fn() => $DB->get_field('googlemeet', 'eventid', ['id' => $id]);
+        $data->name = 'First';
+        $data->creatoremail = ' Organiser@Example.com ';
+        googlemeet_update_instance(clone $data);
+        $this->assertSame('evt0123abc', $stored());
+        $this->assertSame(['First'], array_column($this->run_patches(), 'summary'), 'Control: the organiser gets it.');
+
+        $data->name = 'Second';
+        googlemeet_update_instance(clone $data);
+        $this->assertSame(1, self::waiting());
+        $this->setUser($this->getDataGenerator()->create_user(['email' => 'other@example.com']));
+        $data->name = 'Third';
+        $data->creatoremail = 'other@example.com';
+        googlemeet_update_instance(clone $data);
+
+        $this->assertNull($stored());
+        $this->assertSame('other@example.com', $DB->get_field('googlemeet', 'creatoremail', ['id' => $id]));
+        $this->assertCount(1, $this->run_patches(), 'Nothing more is sent.');
+        $this->assertFalse(calendar_sync::queue_delete($DB->get_record('googlemeet', ['id' => $id]), 0, 'activity'));
+        $data->name = 'Fourth';
+        googlemeet_update_instance(clone $data);
+        $this->assertSame(0, self::waiting());
+    }
+
+    /**
      * A fortnightly rule tells Google which day starts the week when it is not the rule's own default.
      */
     public function test_a_fortnightly_rule_names_the_first_day_of_the_week(): void {

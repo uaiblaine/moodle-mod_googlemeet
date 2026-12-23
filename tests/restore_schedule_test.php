@@ -21,6 +21,7 @@ use mod_googlemeet\local\schedule;
 use mod_googlemeet\task\calendar_delete_event;
 use mod_googlemeet\task\calendar_update_event;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use tool_recyclebin\category_bin;
 use tool_recyclebin\course_bin;
 
@@ -301,6 +302,105 @@ final class restore_schedule_test extends \advanced_testcase {
         $this->assertNotEquals($googlemeet->id, $restored->id);
         $this->assertNull($restored->eventid);
         $this->assertCount(1, self::deletions());
+    }
+
+    /**
+     * Who empties the bin.
+     *
+     * @return array
+     */
+    public static function restorer_provider(): array {
+        return ['a co-teacher' => [false], 'an administrator' => [true]];
+    }
+
+    /**
+     * The event comes back with the organiser the server recorded, whoever restores and whatever the file holds.
+     *
+     * The file is made poorer than the record: without users it cannot map the organiser, whose e-mail two people share.
+     *
+     * @param bool $admin Whether an administrator restores, or a co-teacher.
+     */
+    #[DataProvider('restorer_provider')]
+    public function test_the_event_comes_back_with_its_organiser(bool $admin): void {
+        global $DB;
+        set_config('backup_auto_users', 0, 'backup');
+        set_config('allowaccountssameemail', 1);
+        [$course, $googlemeet, $cmid] = $this->create_linked();
+        $organiser = $this->getDataGenerator()->create_user(['email' => 'organiser@example.com']);
+        $this->getDataGenerator()->create_user(['email' => 'organiser@example.com']);
+        $coteacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $DB->update_record('googlemeet', (object)['id' => $googlemeet->id, 'creatoruserid' => $organiser->id,
+            'autosynchours' => 4]);
+        $this->setUser($admin ? get_admin() : $coteacher);
+
+        $restored = $this->through_the_bin($course, $cmid);
+        $this->assertSame(
+            [self::EVENT, (int)$organiser->id, 'organiser@example.com', 4],
+            [$restored->eventid, (int)$restored->creatoruserid, $restored->creatoremail, (int)$restored->autosynchours]
+        );
+
+        // Core restores its bins as an administrator. The organiser does not depend on that.
+        $again = $this->restore_as_a_bin($course, $this->cmid_of($restored), $admin ? get_admin() : $coteacher);
+        $this->assertSame(
+            [self::EVENT, (int)$organiser->id, 'organiser@example.com', 4],
+            [$again->eventid, (int)$again->creatoruserid, $again->creatoremail, (int)$again->autosynchours]
+        );
+    }
+
+    /**
+     * Without a record to claim, a co-teacher names nobody but themselves; an administrator may.
+     */
+    public function test_without_a_record_the_organiser_needs_a_right(): void {
+        global $DB;
+        [$course, $googlemeet, $cmid] = $this->create_linked();
+        $organiser = $this->getDataGenerator()->create_user(['email' => 'organiser@example.com']);
+        $DB->update_record('googlemeet', (object)['id' => $googlemeet->id, 'creatoruserid' => $organiser->id, 'eventid' => null]);
+        $coteacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+
+        $byadmin = $this->restore_as_a_bin($course, $cmid, get_admin());
+        $this->assertSame((int)$organiser->id, (int)$byadmin->creatoruserid);
+        $byteacher = $this->restore_as_a_bin($course, $this->cmid_of($byadmin), $coteacher);
+        $this->assertSame([null, 0, ''], [$byteacher->eventid, (int)$byteacher->creatoruserid, $byteacher->creatoremail]);
+    }
+
+    /**
+     * Back up an activity, delete it and restore it into its course in the recycle bin's mode, as a given user.
+     *
+     * @param \stdClass $course Course.
+     * @param int $cmid Course module id.
+     * @param \stdClass $user User the restore runs as.
+     * @return \stdClass Restored activity.
+     */
+    private function restore_as_a_bin(\stdClass $course, int $cmid, \stdClass $user): \stdClass {
+        global $DB;
+        $bc = new \backup_controller(
+            \backup::TYPE_1ACTIVITY,
+            $cmid,
+            \backup::FORMAT_MOODLE,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_GENERAL,
+            get_admin()->id
+        );
+        $bc->execute_plan();
+        $dir = 'googlemeet-schedule-' . random_string(6);
+        $bc->get_results()['backup_destination']->extract_to_pathname(
+            get_file_packer('application/vnd.moodle.backup'),
+            make_backup_temp_directory($dir)
+        );
+        $bc->destroy();
+        \core_courseformat\formatactions::cm($course)->delete($cmid);
+        $rc = new \restore_controller(
+            $dir,
+            $course->id,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_AUTOMATED,
+            $user->id,
+            \backup::TARGET_EXISTING_ADDING
+        );
+        $rc->execute_precheck();
+        $rc->execute_plan();
+        $rc->destroy();
+        return $DB->get_record('googlemeet', ['course' => $course->id], '*', MUST_EXIST);
     }
 
     /**

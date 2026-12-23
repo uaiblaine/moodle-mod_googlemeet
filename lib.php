@@ -267,8 +267,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
 
     $googlemeet->id = $googlemeet->instance;
     // The stored creator stays unless the organiser e-mail changes (below); the data never names it, nor the
-    // names the organiser's Drive is searched with.
-    unset($googlemeet->creatoruserid, $googlemeet->searchname, $googlemeet->originalname);
+    // names the organiser's Drive is searched with, nor the Google event.
+    unset($googlemeet->creatoruserid, $googlemeet->searchname, $googlemeet->originalname, $googlemeet->eventid);
 
     if (isset($googlemeet->addmultiply)) {
         if (isset($googlemeet->days)) {
@@ -308,6 +308,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
             creator::linked_email(),
             (int)$USER->id
         );
+        // The event lives in the calendar of the organiser who leaves; the new account must never be asked for it.
+        $googlemeet->eventid = null;
     }
 
     // The rule of the form, asked again for a caller that skips it.

@@ -440,18 +440,19 @@ class calendar_sync {
      *
      * The event id is the one the server recorded in the task of {@see self::queue_delete()}, never the one the backup
      * file names, and it is given once: only for the activity and course of the record, while the original is gone and
-     * no other activity holds the event.
+     * no other activity holds the event. The organiser comes from the same record, since the event is in their calendar
+     * and no other account can act on it.
      *
      * @param int $googlemeetid Id the activity had when it was deleted.
      * @param int $courseid Course it was deleted from, as the restore under way establishes it.
-     * @return string|null Value for googlemeet.eventid, null when there is nothing to give back.
+     * @return array|null Columns of googlemeet (eventid, creatoruserid, creatoremail), null when there is nothing to give back.
      */
-    public static function claim_deleted_link(int $googlemeetid, int $courseid): ?string {
+    public static function claim_deleted_link(int $googlemeetid, int $courseid): ?array {
         global $DB;
         if ($googlemeetid <= 0 || $courseid <= 0 || $DB->record_exists('googlemeet', ['id' => $googlemeetid])) {
             return null;
         }
-        $eventid = null;
+        $link = null;
         foreach (\core\task\manager::get_adhoc_tasks(calendar_delete_event::class, false, true) as $task) {
             $data = (array)$task->get_custom_data();
             if ((int)($data['googlemeetid'] ?? 0) !== $googlemeetid || (int)($data['course'] ?? 0) !== $courseid) {
@@ -459,11 +460,15 @@ class calendar_sync {
             }
             $held = (string)($data['eventid'] ?? '');
             if ($held !== '' && !self::is_event_shared($held, 0)) {
-                $eventid = $held;
+                $link = [
+                    'eventid' => $held,
+                    'creatoruserid' => (int)($data['creatoruserid'] ?? 0),
+                    'creatoremail' => (string)($data['creatoremail'] ?? ''),
+                ];
                 \core\task\manager::delete_adhoc_task((int)$task->get_id());
             }
         }
-        return $eventid;
+        return $link;
     }
 
     /**
