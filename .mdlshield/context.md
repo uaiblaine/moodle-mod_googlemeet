@@ -32,10 +32,10 @@ records the organiser (`creatoremail`, `creatoruserid`).
 
 ## Surfaces
 
-- 26 web service functions, all `ajax` (20 in `classes/external.php`, 6 in `classes/external/`),
+- 27 web service functions, all `ajax` (20 in `classes/external.php`, 7 in `classes/external/`),
   each calling `validate_context()` and `require_capability()` with its `services.php` capabilities:
-  `editrecording` (10: `recording_edit_name`, `showhide_recording`, `restore_recording`,
-  `trash_recording`, `save_ai_analysis`, `review_ai_analysis`, `set_recording_placement`; `analyze_transcript` also needs
+  `editrecording` (11: `recording_edit_name`, `showhide_recording`, `restore_recording`,
+  `trash_recording`, `save_ai_analysis`, `review_ai_analysis`, `review_recording_notes`, `set_recording_placement`; `analyze_transcript` also needs
   `generateai`; `request_sync` and `get_sync_status` also need `syncgoogledrive`);
   `removerecording` (2: `delete_all_recordings`, `purge_recording`); `generateai` (1:
   `generate_ai_analysis`); `managequestions` (7: `publish_questions`, `publish_activity_drafts`,
@@ -44,7 +44,8 @@ records the organiser (`creatoremail`, `creatoruserid`).
   `get_practice_questions`, `check_practice_answer`, `mark_recording_progress`,
   `get_practice_session`, `log_room_entered`). Three of them are also in the official mobile
   service: `check_practice_answer`, `mark_recording_progress` and `log_room_entered`. Recording
-  ids are looked up together with the activity's `googlemeetid`.
+  ids are looked up together with the activity's `googlemeetid`, and a hidden recording is "not found"
+  for who lacks `editrecording`, whatever else the role holds.
 - Page scripts: `view.php` (`view`; logout and sync need `editrecording` and a sesskey, sync also
   POST; subscribe needs `subscriberecordings`, sesskey and POST); `enter.php` (`view`, redirects to
   the Meet room); `callback.php` (OAuth return, `require_login()` + `require_sesskey()`);
@@ -58,9 +59,9 @@ records the organiser (`creatoremail`, `creatoruserid`).
   = a live recording of this activity; a hidden one needs `editrecording`). The `intro` area is
   the third file area, served by core.
 - 6 scheduled tasks (`notify_event`, `process_ai_analysis`, `process_autosync`,
-  `check_stale_recurrence`, `purge_trash`, `fetch_attendance`), 7 adhoc tasks (calendar
+  `check_stale_recurrence`, `purge_trash`, `fetch_attendance`), 8 adhoc tasks (calendar
   update/delete, question generation, new-recording notices, enrichment, video analysis, manual
-  sync), 5 CLI scripts (`probe_recording_sources.php` is read-only), 4 message providers, one
+  sync, Drive link sharing given and taken back), 5 CLI scripts (`probe_recording_sources.php` is read-only), 4 message providers, one
   session cache, a mobile handler; no hooks or observers.
 - Privacy: metadata, plugin, userlist and preference providers; a `core_oauth2` subsystem link;
   Google Drive, Calendar, Gemini and the Meet API declared as external locations.

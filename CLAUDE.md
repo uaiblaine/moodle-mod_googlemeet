@@ -95,12 +95,14 @@ classes/external.php         legacy WS class (mod_googlemeet_external); classes/
 classes/local/               sync_manager, calendar_sync, attendance/*, ai_review, report_builder,
                              recording_cleanup (cascade delete, trash), reminders, impersonation,
                              recordings, recording_locator (Meet records, session windows, placement),
-                             recording_format/progress/search/media, schedule,
+                             recording_sharing (the Drive link permission), class_recordings (what counts
+                             as a class), recording_notes, erased_texts, http (every outbound client),
+                             recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
                              (header, logout/sync/subscribe actions)
 classes/output/              hero (hero, room CTA, continue watching, progress summary),
                              recordings_list, recording_hub (static builders); mobile; *_page renderables
-classes/task/                13 scheduled/adhoc tasks (autosync, notifications, AI, attendance)
+classes/task/                14 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing)
 classes/privacy/provider.php metadata + request + userlist providers for all user tables
 templates/, amd/src/         recording hub, recordings table, practice, AI review UI (DOM API, no jQuery)
 backup/moodle2/              backup/restore (AI content travels without user data)
@@ -131,6 +133,12 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - Gemini notes reach a student only with `notesreviewed` set while `requireaireview` is on, on every
   output that carries them.
 - Session days and times are read in `googlemeet.timezone`, never the viewer's or the editor's timezone.
+- A session that is over is history: an edit, a reset or a restore keeps its row, and one inserted already past enters
+  closed for autosync and attendance, or every edit would re-open a term of alerts.
+- An erasure leaves a mark (`provider::TEXT_ERASED`, `service::MATCH_ERASED`): whoever writes a transcript, notes or an
+  attendance row asks `erased_texts` or the matcher first, or the next read of Google brings the person back.
+- `classes/local/http.php` makes every outbound client of the plugin's own (certificate, https, time and size limits).
+- `classes/local/class_recordings.php` is the one answer to "is this a class students can see".
 - The activity declares FEATURE_GROUPS/GROUPINGS false: `cm->groupmode` is always 0, so group fences
   read the COURSE group mode (`report_builder::is_fenced()`).
 - `install.xml` must never declare `DEFAULT=""` on a `char NOT NULL` column: XMLDB prints a
