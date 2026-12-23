@@ -164,6 +164,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->setDefault('recordingsorder', 'DESC');
         $mform->addHelpButton('recordingsorder', 'recordingsorder', 'googlemeet');
 
+        // Recording sync: how the recordings of the sessions are found.
+        $mform->addElement('header', 'headerrecordingsync', get_string('recordingsync', 'googlemeet'));
+        $mform->setExpanded('headerrecordingsync', false);
+
         // Recording filter: an extra file-name substring searched in Drive besides the meeting code and room name.
         $mform->addElement(
             'text',
@@ -180,13 +184,13 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->setDefault('autosynchours', (int) ($config->autosynchours_default ?? 4));
         $mform->addHelpButton('autosynchours', 'autosynchours', 'googlemeet');
 
-        // Session windows of the Meet recording lookup; empty = the site value, shown in the help.
+        // Session windows of the Meet recording lookup; empty = the site value, shown as the placeholder.
         $sitebefore = recording_locator::window_minutes(null, 'sessionwindowbefore', recording_locator::DEFAULT_WINDOW_BEFORE);
         $mform->addElement(
             'text',
             'sessionwindowbefore',
             get_string('sessionwindowbefore_activity', 'googlemeet'),
-            ['size' => '4']
+            ['size' => '4', 'placeholder' => $sitebefore]
         );
         $mform->setType('sessionwindowbefore', PARAM_RAW_TRIMMED);
         $mform->addHelpButton('sessionwindowbefore', 'sessionwindowbefore_activity', 'googlemeet', '', false, $sitebefore);
@@ -195,7 +199,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             'text',
             'sessionwindowafter',
             get_string('sessionwindowafter_activity', 'googlemeet'),
-            ['size' => '4']
+            ['size' => '4', 'placeholder' => $siteafter]
         );
         $mform->setType('sessionwindowafter', PARAM_RAW_TRIMMED);
         $mform->addHelpButton('sessionwindowafter', 'sessionwindowafter_activity', 'googlemeet', '', false, $siteafter);
@@ -667,7 +671,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
     }
 
     /**
-     * Whether the current user may set the organizer email of an existing instance.
+     * Whether the current user may set the organiser email of an existing instance.
      *
      * A new email names a new creator (googlemeet_update_instance() records its owner in
      * creatoruserid), whose Google token background tasks then use, so an editor must not be able
@@ -676,7 +680,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
      * Google account the editor has linked right now or their own Moodle email: the rule of a new
      * activity ({@see \mod_googlemeet\local\creator::may_name_email()}).
      *
-     * @param string $newemail Submitted organizer email.
+     * @param string $newemail Submitted organiser email.
      * @param client $client Google client for the current user.
      * @param bool $isgooglelogged Whether the current user has a linked Google session.
      * @return bool

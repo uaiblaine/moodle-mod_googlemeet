@@ -121,8 +121,6 @@ $string['ai_status_chip_failed_teacher'] = 'Error de análisis';
 $string['ai_status_chip_pending'] = 'Análisis en cola';
 $string['ai_status_chip_processing'] = 'Análisis en curso';
 $string['ai_status_chip_stuck'] = 'Análisis atascado';
-$string['ai_status_completed'] = 'Completado';
-$string['ai_status_failed'] = 'Fallido';
 $string['ai_status_pending'] = 'Pendiente';
 $string['ai_status_processing'] = 'Procesando';
 $string['ai_status_stuck'] = 'El análisis parece atascado: lleva más de {$a} minutos «en curso». Puedes reintentarlo.';
@@ -175,7 +173,7 @@ $string['attachmentsheader'] = 'Adjuntos';
 $string['attendance_activity'] = 'Leer la asistencia real desde Google Meet';
 $string['attendance_activity_disabled'] = 'La asistencia no está activada en esta actividad. <a href="{$a}">Actívala en los ajustes de la actividad</a>.';
 $string['attendance_activity_help'] = 'Tras cada sesión se lee de Google Meet la lista de participantes (quién entró, cuándo y cuánto tiempo estuvo) y se casa con los alumnos matriculados. Quien entra con otra cuenta de Google o sin cuenta aparece aparte para que puedas vincularlo.';
-$string['attendance_activity_relink'] = 'Tras activar esta opción en el sitio, la cuenta de Google que organiza las reuniones tiene que volver a vincularse para conceder acceso de lectura a la asistencia de Meet.';
+$string['attendance_activity_relink'] = 'Si el organizador vinculó su cuenta de Google antes de que el sitio pidiera acceso a los datos de las reuniones de Google Meet, tiene que volver a vincularla. Un aviso en la página de la actividad se lo indica.';
 $string['attendance_col_joined'] = 'Entrada';
 $string['attendance_col_left'] = 'Salida';
 $string['attendance_col_meetname'] = 'Nombre en Meet';
@@ -225,7 +223,7 @@ $string['attendance_unlink'] = 'Desvincular';
 $string['attendance_unlink_title'] = 'Deshacer el emparejamiento de «{$a}» con este alumno';
 $string['attendance_unlinked'] = 'El participante ya no está emparejado con ningún alumno y seguirá sin emparejar en las próximas lecturas.';
 $string['attendanceenabled'] = 'Activar la asistencia real';
-$string['attendanceenabled_desc'] = 'Desactivado por defecto. Al activarlo también se pide a Google acceso de lectura a los datos de las reuniones de Meet, por lo que los profesores que organizan las reuniones tienen que desvincular y volver a vincular su cuenta de Google. Además, cada actividad debe activarlo.';
+$string['attendanceenabled_desc'] = 'Añade a los ajustes de cada actividad la opción de leer su asistencia; no se lee ninguna hasta que un profesor la activa allí. Usa el permiso meetings.space.readonly, el mismo que el registro de reuniones de Google Meet que busca las grabaciones. Los profesores que vincularon su cuenta antes de que se pidiera ese permiso tienen que volver a vincularla.';
 $string['autosync_authalert_action_api'] = 'Habilita la API de Google Drive/Calendar en Google Cloud Console';
 $string['autosync_authalert_action_token'] = 'Vuelve a vincular la cuenta de Google desde una actividad de Google Meet';
 $string['autosync_authalert_body'] = 'La sincronización automática de Google Meet está bloqueada.
@@ -288,14 +286,14 @@ $string['completiondetail:watchpercent'] = 'Ver el {$a} % de las clases';
 $string['completionpractice'] = 'Responder al menos este número de preguntas de práctica';
 $string['completionpractice_help'] = 'La actividad se completa cuando el alumno ha respondido al menos este número de preguntas de práctica distintas de las clases, acierte o falle.';
 $string['completionrecordings'] = 'Ver al menos este número de clases';
-$string['completionrecordings_help'] = 'La actividad se completa cuando el alumno ha visto al menos este número de clases grabadas. Solo cuentan las clases visibles que no están en la papelera.
+$string['completionrecordings_help'] = 'La actividad se completa cuando el alumno ha visto al menos este número de clases grabadas.
 
-Con el reproductor de Google Drive el progreso es aproximado: una clase cuenta como vista tras pasar suficiente tiempo con la página de la clase abierta o cuando el alumno la marca como vista.';
+Una clase cuenta como vista cuando su página ha estado abierta y visible 8 minutos, o el 60 % de la grabación si es menos. Marcarla como vista no cuenta aquí, ni tampoco las grabaciones ocultas, las de la papelera ni los otros vídeos de la reunión.';
 $string['completionrule_range'] = 'Introduce un número entero entre 1 y {$a}.';
 $string['completionwatchpercent'] = 'Marcar como vistas al menos este % de las grabaciones visibles';
 $string['completionwatchpercent_help'] = 'La actividad se completa cuando el alumno ha visto al menos este porcentaje de las clases grabadas visibles para los alumnos. Si se añaden clases nuevas, el porcentaje se recalcula la próxima vez que el alumno avance.
 
-Con el reproductor de Google Drive el progreso es aproximado: una clase cuenta como vista tras pasar suficiente tiempo con la página de la clase abierta o cuando el alumno la marca como vista.';
+Una clase cuenta como vista cuando su página ha estado abierta y visible 8 minutos, o el 60 % de la grabación si es menos. Marcarla como vista no cuenta aquí, ni tampoco las grabaciones ocultas, las de la papelera ni los otros vídeos de la reunión.';
 $string['continue_latest_cta'] = 'Ver la clase';
 $string['continue_latest_label'] = 'Última clase';
 $string['continue_watching_cta'] = 'Continuar viendo';
@@ -335,7 +333,6 @@ $string['event_ai_analysis_reviewed'] = 'Análisis IA publicado para los alumnos
 $string['event_ai_analysis_updated'] = 'Análisis IA actualizado';
 $string['event_countdown_started'] = 'Comenzando';
 $string['event_countdown_starts_in_prefix'] = 'Comienza en';
-$string['event_join_now'] = 'Unirse ahora';
 $string['event_no_upcoming'] = 'No hay clases en directo programadas';
 $string['event_questions_changed'] = 'Preguntas de práctica modificadas';
 $string['event_recording_deleted'] = 'Grabación eliminada definitivamente';
@@ -430,7 +427,6 @@ $string['invalideventenddate'] = 'Esta fecha no puede ser anterior a la "Fecha d
 $string['invalideventendtime'] = 'La hora de fin debe ser posterior a la hora de inicio';
 $string['invalidholidayenddate'] = 'La fecha de fin de un período de exclusión no puede ser anterior a su fecha de inicio';
 $string['invalidissuerid'] = 'El servicio OAuth seleccionado en la configuración de "Google Meet" no es compatible con Google';
-$string['invalidstoredurl'] = 'No se puede mostrar este recurso; la URL de Google Meet no es válida.';
 $string['invalidstoredurl_editor'] = 'La URL de Google Meet guardada en esta actividad no es válida, así que se oculta el botón para entrar. Los alumnos siguen viendo las grabaciones. <a href="{$a}">Edita los ajustes de la actividad</a> para corregirla.';
 $string['isnotcreatoremail'] = 'Iniciar sesión con la cuenta del organizador o cambiar el correo del organizador en la configuración para sincronizar grabaciones.';
 $string['issuerid'] = 'Servicio OAuth';
@@ -453,7 +449,7 @@ $string['logintoaccount'] = 'Iniciar sesión con tu cuenta de Google';
 $string['logintoyourgoogleaccount'] = 'Iniciar sesión con tu cuenta de Google para que la URL de Google Meet pueda crearse automáticamente';
 $string['logout'] = 'Cerrar sesión';
 $string['makerecordingspublic'] = 'Hacer las grabaciones accesibles públicamente';
-$string['makerecordingspublic_desc'] = 'Si está activado, las grabaciones sincronizadas reciben acceso de lectura "cualquier persona con el enlace" en Google Drive para que los estudiantes matriculados (que no son los propietarios en Drive) puedan reproducir la grabación incrustada. Desactivarlo mejora la privacidad, pero impide la reproducción a todos excepto a la cuenta de Google propietaria de las grabaciones.';
+$string['makerecordingspublic_desc'] = 'Si está activado, una grabación que los alumnos pueden ver se comparte en Google Drive con "cualquier persona con el enlace" cuando se hace visible, y el plugin retira el acceso que dio cuando ninguna actividad la muestra ya a los alumnos. Si está desactivado no se comparte nada y solo pueden reproducirla las cuentas de Google con acceso al archivo.';
 $string['manage'] = 'Gestionar';
 $string['material_saved'] = 'Materiales guardados';
 $string['materials_empty_teacher'] = 'No hay materiales; añade el primero.';
@@ -466,7 +462,7 @@ $string['materials_upload'] = 'Materiales';
 $string['maxrecordings'] = 'Grabaciones por página';
 $string['maxrecordings_help'] = 'Selecciona el número máximo de grabaciones a mostrar por página. Las grabaciones adicionales serán accesibles mediante paginación.';
 $string['maxsyncattempts'] = 'Intentos máximos de sincronización';
-$string['maxsyncattempts_desc'] = 'Número máximo de intentos de auto-sincronización por evento antes de rendirse. Poner 1 mantiene el comportamiento original de un solo intento. Valores más altos permiten recuperarse de fallos transitorios (token revocado, errores de la API de Drive, grabación aún no procesada).';
+$string['maxsyncattempts_desc'] = 'Cuántas veces busca Moodle la grabación de una sesión antes de dejarlo y avisar una vez a los profesores. Mínimo 1. No cuentan los intentos en los que Google Meet todavía está guardando la grabación ni aquellos en los que no se puede acceder a Google.';
 $string['maxupcomingevents'] = 'Máximo de próximos eventos';
 $string['maxupcomingevents_help'] = 'Selecciona el número máximo de próximos eventos a mostrar en la página de la actividad.';
 $string['messageprovider:autosyncfailed'] = 'Google Meet: grabación no encontrada tras la sincronización automática';
@@ -489,15 +485,10 @@ $string['modulename_help'] = 'El módulo Google Meet permite al profesor crear u
 <p>©2018 Google LLC All rights reserved.<br/>
 Google Meet and the Google Meet logo are registered trademarks of Google LLC.</p>';
 $string['modulenameplural'] = 'Instancias de Google Meet';
-$string['multieventdateexpanded'] = 'Recurrencia de la fecha de la sesión expandida';
-$string['multieventdateexpanded_desc'] = 'Mostrar la configuración de "Recurrencia de la fecha de la sesión" expandida por defecto al crear una sala nueva.';
 $string['name'] = 'Nombre';
 $string['never'] = 'Nunca';
 $string['noeventswithperiod'] = 'Con los días seleccionados y el período de "Repetir cada N semanas", no se generaría ningún evento en el rango de fechas. Reduce el período o amplía la fecha de fin.';
-$string['noholidayperiods'] = 'No hay períodos de exclusión definidos';
 $string['notification'] = 'Recordatorio de clase';
-$string['notificationexpanded'] = 'Notificación expandida';
-$string['notificationexpanded_desc'] = 'Mostrar la configuración de "Notificación" expandida por defecto al crear una sala nueva.';
 $string['notify'] = 'Enviar notificación a estudiantes';
 $string['notify_desc'] = 'Valor por defecto para las nuevas actividades: enviar a estudiantes un recordatorio antes del inicio de cada sesión.';
 $string['notify_help'] = 'Si se marca, se enviará una notificación a estudiantes sobre la fecha de inicio de la sesión.';
@@ -590,7 +581,7 @@ $string['privacy:metadata:googlemeet_attendance:timemodified'] = 'Cuándo se act
 $string['privacy:metadata:googlemeet_attendance:userid'] = 'El usuario identificado.';
 $string['privacy:metadata:googlemeet_meetapi'] = 'La asistencia se lee de la API REST de Google Meet con la cuenta del organizador: se envían a Google el código de la reunión y la franja horaria de la sesión, y se reciben de Google los nombres y los identificadores de Google de los participantes.';
 $string['privacy:metadata:googlemeet_meetapi:displayname'] = 'Nombres e identificadores de Google de los participantes devueltos por Google Meet.';
-$string['privacy:metadata:googlemeet_notify_done'] = 'Registra las notificaciones enviadas a los usuarios sobre el inicio de las sesiones. Estos datos son temporales y se eliminan tras la fecha de inicio de la sesión.';
+$string['privacy:metadata:googlemeet_notify_done'] = 'Qué recordatorios se enviaron a qué usuario. Las filas de una sesión se eliminan una vez que comienza.';
 $string['privacy:metadata:googlemeet_notify_done:eventid'] = 'El ID del evento';
 $string['privacy:metadata:googlemeet_notify_done:kind'] = 'Qué recordatorio se envió (minutos u horas antes de la sesión)';
 $string['privacy:metadata:googlemeet_notify_done:timesent'] = 'La marca de tiempo que indica cuándo recibió el usuario una notificación';
@@ -635,7 +626,6 @@ $string['progress_count_started'] = '{$a} empezadas';
 $string['progress_count_started_one'] = '{$a} empezada';
 $string['progress_count_watched'] = '{$a} vistas';
 $string['progress_count_watched_one'] = '{$a} vista';
-$string['progress_summary'] = '{$a->watched} de {$a->total} clases vistas';
 $string['progress_summary_detail'] = '{$a->watched} · {$a->started} de {$a->total} clases';
 $string['progress_summary_watchedonly'] = '{$a->watched} de {$a->total} clases';
 $string['question_advanced_edit'] = 'Editar avanzado en banco de preguntas';
@@ -698,7 +688,7 @@ $string['recording_progress_partial'] = 'Empezada';
 $string['recording_progress_saving'] = 'Guardando...';
 $string['recording_progress_unseen'] = 'No vista';
 $string['recording_purge'] = 'Eliminar definitivamente';
-$string['recording_purge_confirm'] = '¿Eliminar definitivamente esta grabación? También se eliminarán su análisis con IA y los materiales adjuntos.';
+$string['recording_purge_confirm'] = '¿Eliminar definitivamente esta grabación? También se eliminarán su análisis de IA, el progreso de visionado, las respuestas de práctica y los materiales. El archivo sigue en Google Drive y la sincronización no la recuperará.';
 $string['recording_rename'] = 'Renombrar grabación';
 $string['recording_restore'] = 'Restaurar';
 $string['recording_resume_note'] = 'Último punto al que saltaste desde Moodle (no es la posición exacta de reproducción).';
@@ -707,25 +697,20 @@ $string['recording_trash'] = 'Eliminar';
 $string['recording_trash_aria'] = 'Mover grabación a la papelera';
 $string['recording_trash_confirm'] = 'Se moverá a la papelera; podrás restaurarla más adelante.';
 $string['recording_view_summary'] = 'Ver resumen';
-$string['recording_watch'] = 'Ver grabación';
 $string['recording_watch_cta'] = 'Abrir clase';
-$string['recordingavailable_body'] = 'Hay {$a->count} nueva(s) grabación(es) disponible(s) en {$a->name}.
-
-Abre la actividad: {$a->url}';
-$string['recordingavailable_body_many'] = 'Hola {$a->user},
-
-Tienes {$a->count} grabaciones nuevas esperándote en «{$a->name}», perfectas para repasar a tu ritmo.
-
-Verlas ahora: {$a->url}';
-$string['recordingavailable_body_one'] = 'Hola {$a->user},
-
-¿No pudiste asistir o quieres repasar con calma? Ya tienes disponible la grabación de la clase en «{$a->name}».
-
-Verla ahora: {$a->url}';
 $string['recordingavailable_subject_many'] = '{$a->count} grabaciones nuevas te esperan en {$a->name}';
 $string['recordingavailable_subject_one'] = 'Ya puedes ver la grabación de {$a->name}';
 $string['recordingfilter'] = 'Filtro de nombre de grabación';
-$string['recordingfilter_help'] = 'Introduce un patrón de texto personalizado para filtrar las grabaciones de Google Drive. La sincronización solo incluirá grabaciones cuyo nombre de archivo contenga este texto. Esto es útil cuando el nombre de la grabación en Google Drive (del calendario de Google) difiere del nombre de la actividad en Moodle. Déjalo vacío para usar el filtrado predeterminado (nombre de actividad o código de reunión).';
+$string['recordingfilter_help'] = 'Texto adicional que buscar en los nombres de archivo del Google Drive del organizador. La sincronización ya encuentra las grabaciones por el registro de reuniones de la sala, su código y el nombre de la actividad; el filtro **añade** los archivos cuyo nombre contiene este texto y nunca excluye ninguno.
+
+**Cuándo usarlo**
+
+* Las grabaciones tienen otro nombre, por ejemplo el título de un evento antiguo de Google Calendar: escribe la parte común a todas.
+* Las grabaciones ya aparecen en la actividad: déjalo vacío.
+
+**Ejemplo**: la actividad se llama "Biología" y los archivos "Clase de la unidad 3 - 2026/10/20": escribe "Clase de la unidad 3".
+
+Solo el organizador o un administrador del sitio puede cambiar el filtro.';
 $string['recordingfilter_placeholder'] = 'ej. Clase del tema 3';
 $string['recordingnotfound'] = 'Esta grabación ya no está disponible o se ha eliminado.';
 $string['recordingnotice_button_many'] = 'Ver las grabaciones';
@@ -741,7 +726,6 @@ $string['recordingnotice_title_one'] = 'Nueva grabación disponible';
 $string['recordingnotificationsubscription'] = 'Suscripción a notificaciones de grabaciones';
 $string['recordingprogress'] = 'Progreso de visionado de grabaciones';
 $string['recordings'] = 'Grabaciones';
-$string['recordings_count'] = '{$a} grabación(es)';
 $string['recordings_filter_all'] = 'Todas';
 $string['recordings_filter_all_topics'] = 'Todos los temas';
 $string['recordings_filter_clear'] = 'Quitar filtros';
@@ -762,7 +746,6 @@ $string['recordings_search_button'] = 'Buscar';
 $string['recordings_search_label'] = 'Buscar clases';
 $string['recordings_search_placeholder'] = 'Buscar en las clases grabadas…';
 $string['recordings_search_placeholder_student'] = 'Buscar en las clases grabadas…';
-$string['recordings_showing'] = 'Mostrando';
 $string['recordings_sort_by'] = 'Ordenar por';
 $string['recordings_topics_overflow_aria'] = '{$a} temas más';
 $string['recordings_trash_count'] = 'Papelera ({$a})';
@@ -816,13 +799,12 @@ $string['report_stat_inactive'] = 'sin actividad en {$a} días';
 $string['report_stat_recordings'] = 'clases';
 $string['report_stat_students'] = 'alumnos';
 $string['report_title'] = 'Informe de visionado';
-$string['requireaireview'] = 'Revisar los resúmenes IA antes de que los vean los alumnos';
-$string['requireaireview_desc'] = 'Si está activado, un análisis IA nuevo o regenerado (resumen, puntos clave, temas y capítulos) queda oculto para los alumnos hasta que un profesor lo publique desde la página de la clase. Editar el análisis a mano también lo publica. Los análisis que ya existían antes de este ajuste siguen visibles.';
+$string['requireaireview'] = 'Revisar el contenido de IA y las notas de Gemini antes de que los vean los alumnos';
+$string['requireaireview_desc'] = 'Si está activado, un análisis de IA nuevo o regenerado (resumen, puntos clave, temas y capítulos) queda oculto para los alumnos hasta que un profesor lo publica o guarda una edición, y las notas de Gemini que escribe Google Meet, hasta que un profesor las libera. Si está desactivado, los alumnos ven ambos en cuanto están listos.';
 $string['reset_userdata'] = 'Eliminar progreso de visionado, intentos de práctica y suscripciones';
 $string['reset_userdata_help'] = 'Elimina el progreso de visionado de los alumnos, sus respuestas de práctica, el estado de "Continuar en" y de la lista de puntos clave, las suscripciones a nuevas grabaciones y la asistencia leída de Google Meet de todas las actividades Google Meet del curso. Las grabaciones, los resúmenes IA y las preguntas de práctica se conservan.';
 $string['room_enter_live'] = 'EN DIRECTO · Entrar a la clase';
 $string['room_enter_soon'] = 'Entrar a la clase en directo';
-$string['room_enter_soon_countdown'] = 'Entrar a la clase en directo';
 $string['room_enter_teacher'] = 'Preparar la clase en directo · Entrar';
 $string['room_next_class'] = 'Próxima clase: {$a}';
 $string['room_teacher_note'] = 'Disponible para el profesorado para preparar la clase en directo.';
@@ -830,10 +812,8 @@ $string['roomcreator'] = 'Organizador:';
 $string['roomname'] = 'Nombre de la sala';
 $string['roomunavailable'] = 'La sala de la clase en directo no está disponible. Pide a tu profesor que revise el enlace de la sala.';
 $string['roomurl'] = 'URL de la sala';
-$string['roomurl_caution'] = '<strong>¡Atención!</strong> Si se cambia la URL de la sala o el correo del organizador, las grabaciones sincronizadas pueden eliminarse en la siguiente sincronización.';
+$string['roomurl_caution'] = 'Si cambia la URL de la sala, las siguientes sincronizaciones buscan las grabaciones de la sala nueva y las que ya están en la lista permanecen. Si cambia el organizador, se busca en el Google Drive del nuevo, y las grabaciones que esa cuenta no puede abrir van a la papelera.';
 $string['roomurl_desc'] = 'La URL de la sala se generará automáticamente.';
-$string['roomurlexpanded'] = 'URL de la sala expandida';
-$string['roomurlexpanded_desc'] = 'Mostrar la configuración de "URL de la sala" expandida por defecto al crear una sala nueva.';
 $string['schedule_next_badge'] = 'Próxima';
 $string['schedule_sync_note'] = 'Horario programado por el equipo docente.';
 $string['schedule_title'] = 'Horario de clases';
@@ -844,7 +824,6 @@ $string['search_match_transcript'] = 'Coincidencia en la transcripción';
 $string['servicenotenabled'] = 'Acceso no configurado. Comprueba que los servicios \'Google Drive API\' y \'Google Calendar API\' estén habilitados.';
 $string['sessionexpired'] = 'La sesión de la cuenta de Google ha caducado durante el proceso; iniciar sesión de nuevo.';
 $string['show'] = 'Mostrar';
-$string['showhide'] = 'Mostrar/ocultar';
 $string['stalerecurrence_body'] = 'La actividad "{$a->activity}" del curso "{$a->course}" tiene aún {$a->futurecount} sesión(es) futura(s) programada(s), pero su última grabación fue el {$a->lastrecording}. Si sus clases en directo han terminado, cierra la recurrencia poniendo "Repetir hasta" en una fecha pasada aquí: {$a->editurl}';
 $string['stalerecurrence_body_html'] = 'La actividad "<strong>{$a->activity}</strong>" del curso "<strong>{$a->course}</strong>" tiene aún <strong>{$a->futurecount}</strong> sesión(es) futura(s) programada(s), pero su última grabación fue el <strong>{$a->lastrecording}</strong>.<br>Si sus clases en directo han terminado, cierra la recurrencia poniendo <em>Repetir hasta</em> en una fecha pasada: <a href="{$a->editurl}">editar la actividad</a>.';
 $string['stalerecurrence_editlink'] = 'Editar la actividad';
@@ -919,13 +898,13 @@ $string['transcript_search_none'] = 'Sin coincidencias';
 $string['transcript_search_placeholder'] = 'Buscar en la transcripción… (Intro: siguiente coincidencia)';
 $string['trash_purge_dateformat'] = '%d/%m';
 $string['trashretentiondays'] = 'Días en la papelera';
-$string['trashretentiondays_desc'] = 'Las grabaciones que un profesor haya enviado a mano a la papelera y que permanezcan en ella más de este número de días se eliminan definitivamente, junto con su análisis IA, progreso de visionado, intentos de práctica, materiales y preguntas de práctica (las preguntas usadas en otro sitio, p. ej. en un cuestionario, se ocultan en lugar de borrarse). Las grabaciones que la sincronización con Drive envió a la papelera porque ya no estaban en Google Drive nunca se eliminan automáticamente. 0 = no eliminar nunca automáticamente.';
+$string['trashretentiondays_desc'] = 'Días que permanece en la papelera una grabación que alguien envió allí antes de eliminarse definitivamente, junto con su análisis de IA, progreso de visionado, respuestas de práctica, materiales y preguntas de práctica (las usadas en otro sitio, p. ej. en un cuestionario, se ocultan). El archivo sigue en Google Drive y la sincronización no recupera la grabación. Las que la propia sincronización envió a la papelera nunca se eliminan automáticamente. 0 = no eliminar nunca.';
 $string['unsubscriberecordings'] = 'Dejar de recibir avisos';
 $string['upcomingevents'] = 'Próximas sesiones';
-$string['url'] = '';
+$string['url'] = 'URL de la sala';
 $string['url_failed'] = 'Se requiere una URL válida de Google Meet';
 $string['url_help'] = 'Ej. https://meet.google.com/aaa-aaaa-aaa';
 $string['visible'] = 'Visible';
 $string['week'] = 'Semana(s)';
 $string['ytdlppath'] = 'Ruta de yt-dlp';
-$string['ytdlppath_desc'] = 'Ruta completa al ejecutable yt-dlp usado para extraer subtítulos generados automáticamente de Google Drive. Déjala vacía para detectarlo desde PATH. Usa una ruta en la que solo puedan escribir los administradores (nunca /tmp). Si no se encuentra yt-dlp, se omite la extracción de subtítulos y el análisis con IA sube el vídeo completo.';
+$string['ytdlppath_desc'] = 'Ruta completa de yt-dlp, un programa opcional que obtiene de Google Drive los subtítulos automáticos de una grabación sin transcripción. Déjala vacía para buscarlo en el PATH. Usa una ruta en la que solo puedan escribir los administradores (nunca /tmp). Sin yt-dlp, una grabación sin transcripción solo se analiza si un profesor pega una o usa "Transcribir desde vídeo".';
