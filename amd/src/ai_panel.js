@@ -1151,6 +1151,7 @@ const analyzeTranscript = (button, transcript) => {
         transcript: transcript,
         recordingid: parseInt(state.recordingid, 10),
         coursemoduleid: settings.cmid,
+        seen: state.seen,
     }, 120000).then(response => {
         // The server stored the answer under its own recording; the form may show another one by now.
         if (editState !== state) {

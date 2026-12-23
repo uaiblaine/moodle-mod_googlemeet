@@ -447,10 +447,6 @@ class recordings {
             }
             $stats['inserted'] = count($insertrecordings);
 
-            if (!$deferenrichment) {
-                \mod_googlemeet\ai_service::queue_automatically($newrecordingids);
-            }
-
             if (!$deferenrichment && $DB->record_exists('googlemeet_recording_subs', ['googlemeetid' => $googlemeetid])) {
                 $task = new \mod_googlemeet\task\notify_new_recordings();
                 $task->set_custom_data([
@@ -460,6 +456,10 @@ class recordings {
                 ]);
                 \core\task\manager::queue_adhoc_task($task);
             }
+        }
+
+        if (!$deferenrichment) {
+            \mod_googlemeet\ai_service::queue_automatically(array_merge($newrecordingids, $restoredrecordingids));
         }
 
         if ($deferenrichment) {
@@ -473,10 +473,9 @@ class recordings {
                 $task->set_custom_data([
                     'googlemeetid' => $googlemeetid,
                     'recordingids' => $enrichmentids,
-                    // Restored recordings get their empty fields refilled but must not retrigger AI
-                    // analysis or "new recording" notifications (as without $deferenrichment, which
-                    // queues those for inserts only).
+                    // Only inserts are announced to the subscribers, as without $deferenrichment.
                     'newrecordingids' => $newrecordingids,
+                    'restoredrecordingids' => $restoredrecordingids,
                 ]);
                 \core\task\manager::queue_adhoc_task($task, true);
             }
@@ -786,9 +785,10 @@ class recordings {
      * @param object $googlemeet Activity record.
      * @param context_module $context Activity context.
      * @param int $recordingid Recording id.
+     * @param int|null $userid User who asks, the current one when null.
      * @return object|false
      */
-    public static function get_accessible_recording($googlemeet, $context, int $recordingid) {
+    public static function get_accessible_recording($googlemeet, $context, int $recordingid, ?int $userid = null) {
         global $DB;
 
         $recording = $DB->get_record(
@@ -798,7 +798,7 @@ class recordings {
         if (!$recording) {
             return false;
         }
-        if (empty($recording->visible) && !has_capability('mod/googlemeet:editrecording', $context)) {
+        if (empty($recording->visible) && !has_capability('mod/googlemeet:editrecording', $context, $userid)) {
             return false;
         }
         return $recording;

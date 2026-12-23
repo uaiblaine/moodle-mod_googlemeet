@@ -233,4 +233,30 @@ final class late_documents_test extends \advanced_testcase {
         $this->run_task(reset($tasks), $client);
         $this->assertSame([true, 'Ana: Hello.'], $this->texts('last'));
     }
+
+    /**
+     * A class a deferred sync brings back from the trash is queued for the AI once its texts were looked for.
+     */
+    public function test_a_class_restored_by_a_deferred_sync_is_queued_for_the_ai(): void {
+        global $DB;
+        set_config('enableai', 1, 'googlemeet');
+        set_config('geminiapikey', 'test-key', 'googlemeet');
+        set_config('ai_autogenerate', 1, 'googlemeet');
+        $ages = ['back' => HOURSECS];
+        $this->client($ages, true)->syncrecordings($this->googlemeet, true, true);
+        $id = (int)$DB->get_field('googlemeet_recordings', 'id', ['recordingid' => 'back'], MUST_EXIST);
+        $DB->delete_records('task_adhoc');
+        $DB->delete_records('googlemeet_ai_analysis');
+        $DB->update_record('googlemeet_recordings', (object)[
+            'id' => $id, 'deleted' => 1, 'timedeleted' => time(), 'trashreason' => 'sync',
+        ]);
+
+        $client = $this->client($ages, true);
+        $client->syncrecordings($this->googlemeet, true, true);
+        $this->assertSame(0, (int)$DB->get_field('googlemeet_recordings', 'deleted', ['id' => $id]));
+        $this->assertFalse($DB->record_exists('googlemeet_ai_analysis', ['recordingid' => $id]));
+        $tasks = \core\task\manager::get_adhoc_tasks(process_recording_enrichment::class);
+        $this->run_task(reset($tasks), $client);
+        $this->assertSame('pending', $DB->get_field('googlemeet_ai_analysis', 'status', ['recordingid' => $id]));
+    }
 }

@@ -21,6 +21,7 @@ use mod_googlemeet\ai_service;
 use mod_googlemeet\gemini_safety_exception;
 use mod_googlemeet\gemini_transient_exception;
 use mod_googlemeet\local\log_text;
+use mod_googlemeet\local\recordings;
 use mod_googlemeet\question_service;
 
 /**
@@ -59,7 +60,7 @@ class generate_questions extends adhoc_task {
         $count = (int)($data->count ?? 10);
 
         $recording = $DB->get_record('googlemeet_recordings', ['id' => $recordingid, 'deleted' => 0], 'id, googlemeetid');
-        if (!$recording || !$this->requester_may_generate((int)$recording->googlemeetid)) {
+        if (!$recording || !$this->requester_may_generate((int)$recording->googlemeetid, $recordingid)) {
             mtrace("Recording {$recordingid} is gone, or its requester may no longer generate questions; nothing to do.");
             return;
         }
@@ -87,14 +88,16 @@ class generate_questions extends adhoc_task {
      * Whether the user who asked for the questions could still ask for them now.
      *
      * @param int $googlemeetid Activity instance id.
+     * @param int $recordingid Recording id.
      * @return bool
      */
-    private function requester_may_generate(int $googlemeetid): bool {
+    private function requester_may_generate(int $googlemeetid, int $recordingid): bool {
         $userid = (int)($this->get_custom_data()->userid ?? 0);
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeetid, 0, false, IGNORE_MISSING);
         $context = $cm ? \context_module::instance($cm->id, IGNORE_MISSING) : false;
         return $context
-            && has_all_capabilities(['mod/googlemeet:managequestions', 'mod/googlemeet:generateai'], $context, $userid);
+            && has_all_capabilities(['mod/googlemeet:managequestions', 'mod/googlemeet:generateai'], $context, $userid)
+            && recordings::get_accessible_recording((object)['id' => $googlemeetid], $context, $recordingid, $userid);
     }
 
     /**
