@@ -338,7 +338,7 @@ deletes its rows in every table, its files and its recording preferences.
 | `googlemeet_recording_subs` | Users subscribed to "new recording" notifications | The user unsubscribes, a course reset, or a privacy deletion |
 | `googlemeet_recording_progress` | Per user and recording: seconds viewed, "Mark as viewed", last view time | The recording is purged, a course reset, or a privacy deletion |
 | `googlemeet_practice_attempts` | Per user: each practice answer and whether it was right | The recording is purged, a course reset, or a privacy deletion |
-| `googlemeet_sync_log` | Operational log of Drive and Calendar syncs, e-mail addresses masked | 60 days (purged when a new run is logged) |
+| `googlemeet_sync_log` | Operational log of Drive and Calendar syncs and of question generations, e-mail addresses masked, no user ids | 60 days (purged when a new run is logged) |
 | `googlemeet_attendance` | Meet participants of a session: the matched Moodle user, display name, Google id, e-mail, join and leave times | A refetch of the session, a course reset, or a privacy deletion |
 | `googlemeet_attendance_sync` | Per-session state of the attendance fetch (counts, last error) | The session or the activity is deleted |
 
@@ -374,8 +374,14 @@ deletion for a user removes those rows and the recording preferences, and clears
 the reviewer of an analysis (the analysis stays); a context-wide deletion also removes the attendance rows of
 participants who match no Moodle user.
 
-Recordings shared "anyone with the link" are reachable outside Moodle. Practice answers, viewing
-progress and attendance are personal data; set the site's data retention policy accordingly.
+Recordings shared "anyone with the link" are reachable outside Moodle. The plugin takes back only the
+sharing it gave: files shared before this version stay shared, and turning the setting off revokes
+nothing. A recording deleted for good leaves an emptied row with its Drive id and dates, so that the
+next sync does not import the file again.
+
+A person whose attendance is erased leaves an empty row with a one-way hash of the Google account, so
+that reading the class again does not store them again. Practice answers, viewing progress and
+attendance are personal data; set the site's data retention policy accordingly.
 
 
 Troubleshooting

@@ -264,8 +264,12 @@ final class drive_search_names_test extends \advanced_testcase {
         ];
         $drive = $this->sync($videos, [['id' => 'txt', 'name' => 'x.txt']]);
 
-        $visible = $DB->get_records_menu('googlemeet_recordings', ['googlemeetid' => $this->googlemeet->id], 'recordingid',
-            'recordingid, visible');
+        $visible = $DB->get_records_menu(
+            'googlemeet_recordings',
+            ['googlemeetid' => $this->googlemeet->id],
+            'recordingid',
+            'recordingid, visible'
+        );
         $this->assertSame(['new' => 0, 'old' => 1], array_map('intval', $visible));
         $this->assertTrue($drive->is_public('old'));
         $this->assertFalse($drive->is_public('new'));

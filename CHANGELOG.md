@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- Only the organiser or a site administrator changes the recording filter and the room URL, which decide
+  what is looked for in the organiser's Google Drive. A file found only through a name somebody else gave the
+  activity enters hidden and is not shared.
+- A recording is shared "anyone with the link" only while students can see it, and the plugin takes back
+  the sharing it gave. Files shared before this version stay shared, and turning the setting off revokes nothing.
+- Every sync checks that the linked Google account is the organiser's, before anything is searched or shared.
 - The address of a recording and of the room are printed only as Google Drive and Google Meet
   addresses, in the player, the links, the app and the calendar exports; a restore cleans them.
 - Gemini notes reach students only after a teacher releases them, when AI content is reviewed first
@@ -124,6 +130,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A recording put in the trash or deleted for good by a person came back at the next sync, visible.
+- Auto-sync closed a class on any short clip of its meeting, spent its attempts on a Google outage, announced
+  old classes when it was switched on and repeated the announcement after a manual sync. It now waits for the
+  class recording, waits out an outage, leaves alone classes over 14 days old, announces once, and says what is
+  wrong when the problem is the organiser's account.
+- Google's error answers were stored as the transcript or the notes of a recording; those already stored are
+  emptied. Notes and transcripts that arrive later are looked for during 14 days.
+- A file is assigned to the class during which it was recorded, not to the one nearest to when Google saved it,
+  and the original title of the event is searched as the sync panel says.
 - The viewing report was an error page, or showed `[[hidden]]`, as soon as an activity had a hidden
   recording.
 - The last class of a series was lost after a clock change when it lasted an hour or less; a fortnightly
