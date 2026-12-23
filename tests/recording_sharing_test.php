@@ -384,6 +384,68 @@ final class recording_sharing_test extends \advanced_testcase {
     }
 
     /**
+     * A recording hidden or shown while Drive is being called ends as its row says, though the change itself found
+     * nothing to queue.
+     */
+    public function test_a_change_during_the_call_is_not_lost(): void {
+        global $DB;
+        $id = $this->recording('f1', ['visible' => 0]);
+        $meanwhile = function (string $during, int $visible) use ($id): void {
+            $this->drive->meanwhile = function (string $api) use ($during, $visible, $id): void {
+                global $DB;
+                if ($api !== $during) {
+                    return;
+                }
+                $this->drive->meanwhile = null;
+                $DB->set_field('googlemeet_recordings', 'visible', $visible, ['id' => $id]);
+                $queued = $DB->count_records('task_adhoc');
+                recording_sharing::queue_for_rows([$id]);
+                $this->assertSame($queued, $DB->count_records('task_adhoc'), 'The precondition: nothing is due yet.');
+            };
+        };
+
+        // Shown, and hidden before the plugin recorded that it shares the file.
+        $meanwhile('filemetadata', 0);
+        $this->teacher_calls('showhide_recording', ['recordingid' => $id]);
+        $this->assertNull($this->drive->meanwhile);
+        $this->assertFalse($this->drive->is_public('f1'));
+        $this->assertLessThan(0, $this->timeshared($id));
+
+        // The control: nobody interferes.
+        $this->teacher_calls('showhide_recording', ['recordingid' => $id]);
+        $this->assertTrue($this->drive->is_public('f1'));
+
+        // Hidden, and shown again while the permission is being taken back.
+        $meanwhile('delete_permission', 1);
+        $this->teacher_calls('showhide_recording', ['recordingid' => $id]);
+        $this->assertNull($this->drive->meanwhile);
+        $this->assertTrue($this->drive->is_public('f1'));
+        $this->assertGreaterThan(0, $this->timeshared($id));
+    }
+
+    /**
+     * A row that changes during every call does not hold the task: it is left for another run.
+     */
+    public function test_a_row_that_never_rests_is_left_for_later(): void {
+        global $DB;
+        $id = $this->recording('f1');
+        $this->drive->meanwhile = static function (string $api) use ($id): void {
+            global $DB;
+            if (in_array($api, ['create_permission', 'delete_permission'], true)) {
+                $DB->execute('UPDATE {googlemeet_recordings} SET visible = 1 - visible WHERE id = ?', [$id]);
+            }
+        };
+        $this->setUser($this->organiser);
+        $result = $this->client->share_recordings($this->googlemeet, ['f1' => 0]);
+        $this->assertSame(['left' => ['f1' => 0], 'retry' => true], $result);
+        $this->assertLessThan(12, count($this->drive->calls));
+
+        $this->drive->meanwhile = null;
+        $result = $this->client->share_recordings($this->googlemeet, ['f1' => 0]);
+        $this->assertSame(['left' => [], 'retry' => false], $result);
+    }
+
+    /**
      * A restored activity gets its files shared again, by their names on Drive only: a backup can hold any file id
      * and claim that the room led to it or that this site shared it before.
      */
@@ -391,7 +453,7 @@ final class recording_sharing_test extends \advanced_testcase {
         global $DB, $USER;
         $this->plan_drive(['f1' => [], 'f2' => ['name' => 'Private call']]);
         $this->recording('f1');
-        $this->recording('f2', ['source' => 'meetapi']);
+        $this->recording('f2');
         $bc = new \backup_controller(
             \backup::TYPE_1ACTIVITY,
             $this->cmid,
@@ -408,7 +470,12 @@ final class recording_sharing_test extends \advanced_testcase {
         $xml = $path . "/activities/googlemeet_{$this->cmid}/googlemeet.xml";
         file_put_contents(
             $xml,
-            str_replace('<visible>1</visible>', '<visible>1</visible><timeshared>-5</timeshared>', file_get_contents($xml), $count)
+            str_replace(
+                '<source>drivesearch</source>',
+                '<source>meetapi</source><timeshared>-5</timeshared>',
+                file_get_contents($xml),
+                $count
+            )
         );
         $this->assertSame(2, $count);
 

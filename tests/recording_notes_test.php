@@ -439,7 +439,10 @@ final class recording_notes_test extends \advanced_testcase {
 
         // The deferred enrichment, from the document Meet named.
         $row = $this->recording(['notesdocid' => 'notes1', 'transcripttext' => 'x'] + $erased);
-        $drive = new recording_locator_fake_drive_service(['videos' => [], 'docs' => []], [], [
+        $this->googlemeet->creatoremail = 'organiser@example.com';
+        $this->googlemeet->recordingfilter = 'Class';
+        $video = ['id' => $row->recordingid, 'name' => 'Class', 'owners' => [['me' => true]]];
+        $drive = new recording_locator_fake_drive_service(['videos' => [], 'docs' => []], [$row->recordingid => $video], [
             'notes1|text/html' => '<html><body><h3>Summary</h3><p>New notes</p></body></html>',
         ]);
         recording_locator_testable_client::make($drive, new local\attendance\recording_locator_fake_meet_source([], []))

@@ -70,6 +70,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'sessionwindowbefore',
             'sessionwindowafter',
             'timezone',
+            // Which name the organiser stands for: restore keeps it only with the organiser.
+            'searchname',
         ]);
 
         $events = new backup_nested_element('events');
@@ -114,6 +116,11 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
 
         $recordings = new backup_nested_element('recordings');
         $recording = new backup_nested_element('recording', ['id'], $recordingfields);
+
+        // What a person trashed or deleted for good, as the file and the date only: the sync of the copy searches
+        // the same Drive, and would import it. An element of its own, so that nothing in it can show a recording.
+        $recordingdeletions = new backup_nested_element('recordingdeletions');
+        $recordingdeletion = new backup_nested_element('recordingdeletion', ['id'], ['recordingid', 'timedeleted']);
 
         $recordingsubs = new backup_nested_element('recordingsubs');
         $recordingsub = new backup_nested_element('recordingsub', ['id'], [
@@ -210,6 +217,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
         $googlemeet->add_child($recordings);
         $recordings->add_child($recording);
         $recording->add_child($aianalysis);
+        $googlemeet->add_child($recordingdeletions);
+        $recordingdeletions->add_child($recordingdeletion);
         if ($userinfo) {
             $recording->add_child($recordingprogresses);
             $recordingprogresses->add_child($recordingprogress);
@@ -239,6 +248,15 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
               WHERE googlemeetid = ?
                 AND deleted = 0',
             [backup::VAR_PARENTID]
+        );
+
+        $recordingdeletion->set_source_sql(
+            'SELECT id, recordingid, timedeleted
+               FROM {googlemeet_recordings}
+              WHERE googlemeetid = ?
+                AND deleted = 1
+                AND trashreason <> ?',
+            [backup::VAR_PARENTID, backup_helper::is_sqlparam(\mod_googlemeet\local\recording_cleanup::TRASH_SYNC)]
         );
 
         $aianalysis->set_source_table('googlemeet_ai_analysis', ['recordingid' => backup::VAR_PARENTID]);

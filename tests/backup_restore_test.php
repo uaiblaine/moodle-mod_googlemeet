@@ -174,11 +174,9 @@ final class backup_restore_test extends \advanced_testcase {
         );
         $this->assertGreaterThan(0, $newa);
         $this->assertGreaterThan(0, $newb);
-        // The trashed recording is not part of the backup.
-        $this->assertFalse($DB->record_exists(
-            'googlemeet_recordings',
-            ['googlemeetid' => $newgooglemeet->id, 'recordingid' => 'drive-C']
-        ));
+        // Of the trashed recording the copy only knows that it was deleted.
+        $newc = $DB->get_record('googlemeet_recordings', ['googlemeetid' => $newgooglemeet->id, 'recordingid' => 'drive-C']);
+        $this->assertSame(['purged', ''], [$newc->trashreason, $newc->name]);
 
         // Questions travel with their status and are bound to the new recording ids.
         $questionsa = $service->get_questions($newgooglemeet, $newcm, $newcontext, $newa);
@@ -345,7 +343,8 @@ final class backup_restore_test extends \advanced_testcase {
         $this->assertSame((int)$copy->id, (int)$copysession->googlemeetid);
         $this->assertNotEquals((int)$past->id, (int)$copysession->id);
         $this->assertSame((int)$past->eventdate, (int)$copysession->eventdate);
-        $this->assertSame('meetapi', $newa->source);
+        // Only a sync says that Google Meet led to a file: the file of a backup cannot.
+        $this->assertSame('drivesearch', $newa->source);
         $this->assertSame('conferenceRecords/abc', $newa->conferencerecord);
         $this->assertSame(1000, (int)$newa->recordingstart);
         $this->assertSame(2000, (int)$newa->recordingend);

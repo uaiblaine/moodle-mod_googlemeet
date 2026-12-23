@@ -1,1 +1,1 @@
-s/unset\(\$data->timeshared\);//;
+s/unset\(\$data->timeshared, /unset(/;

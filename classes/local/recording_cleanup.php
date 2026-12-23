@@ -161,6 +161,54 @@ class recording_cleanup {
     }
 
     /**
+     * Store that a file was deleted for good in an activity that never had it: the row {@see self::purge_recordings()}
+     * leaves, for a copy of the activity it was deleted in.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param string $driveid Drive id; anything else is ignored, and so is a file the activity has a row of.
+     * @param int $timedeleted When it was deleted.
+     * @return void
+     */
+    public static function add_deletion(int $googlemeetid, string $driveid, int $timedeleted): void {
+        global $DB;
+
+        if (
+            !preg_match('/^[\w-]{1,255}$/D', $driveid)
+                || $DB->record_exists('googlemeet_recordings', ['googlemeetid' => $googlemeetid, 'recordingid' => $driveid])
+        ) {
+            return;
+        }
+        $now = time();
+        $DB->insert_record('googlemeet_recordings', (object)[
+            'googlemeetid' => $googlemeetid,
+            'recordingid' => $driveid,
+            'name' => '',
+            'duration' => '',
+            'webviewlink' => '',
+            'visible' => 0,
+            'deleted' => 1,
+            'trashreason' => self::TRASH_PURGED,
+            'timedeleted' => max(0, min($now, $timedeleted)),
+            'timemodified' => $now,
+        ]);
+    }
+
+    /**
+     * Whether a stored row makes its file belong to the row's activity, for another activity whose sync found it.
+     *
+     * What a person trashed or deleted for good keeps the file out of the other activities of the course too: they
+     * have the same students. Another course may have it.
+     *
+     * @param \stdClass $row deleted, trashreason and course (of its activity) of a stored row.
+     * @param int $course Course of the activity asking.
+     * @return bool
+     */
+    public static function keeps_file_from(\stdClass $row, int $course): bool {
+        $bypeople = !empty($row->deleted) && !self::sync_may_restore($row);
+        return !$bypeople || (int)$row->course === $course;
+    }
+
+    /**
      * Delete the rows of recordings whose activity goes too, and all their dependents.
      *
      * The caller is responsible for checking that the recordings belong to the activity of
