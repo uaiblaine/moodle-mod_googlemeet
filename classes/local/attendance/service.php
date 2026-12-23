@@ -210,13 +210,14 @@ class service {
         try {
             $start = (int)$sync->eventdate;
             [, $after] = recording_locator::windows($googlemeet);
+            $end = $start + (int)$sync->duration;
             // From before the window: a conference still running from an earlier class may cover this one.
             $conferences = $source->list_conferences(
                 $meetingcode,
                 $start - conference_shares::CONFERENCE_MAX,
-                $start + (int)$sync->duration + $after
+                $end + $after
             );
-            $sessions = conference_shares::room_sessions($googlemeet, $meetingcode, (int)$sync->eventid, $start);
+            $sessions = conference_shares::room_sessions($googlemeet, $meetingcode, (int)$sync->eventid, $start, $end);
             $shares = conference_shares::of($conferences, $sessions, (int)$sync->eventid, $now);
             if (!$shares) {
                 return self::conclude($googlemeet, $sync, self::STATUS_NODATA, null, $now);

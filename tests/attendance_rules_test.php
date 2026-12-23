@@ -88,14 +88,15 @@ final class attendance_rules_test extends \advanced_testcase {
     }
 
     /**
-     * An activity of the course in the shared room.
+     * An activity in the shared room, of the test's course unless $fields names another.
      *
      * @param array $fields Columns to set.
      * @return \stdClass The activity record.
      */
     private function create_activity(array $fields = []): \stdClass {
         global $DB;
-        $gm = $this->getDataGenerator()->create_module('googlemeet', ['course' => $this->course->id, 'url' => self::ROOM]);
+        $courseid = $fields['course'] ?? $this->course->id;
+        $gm = $this->getDataGenerator()->create_module('googlemeet', ['course' => $courseid, 'url' => self::ROOM]);
         $DB->delete_records('googlemeet_events', ['googlemeetid' => $gm->id]);
         $DB->update_record('googlemeet', (object)($fields + ['id' => $gm->id, 'attendanceenabled' => 1, 'url' => self::ROOM,
             'creatoremail' => 'organiser@example.com', 'creatoruserid' => $this->teacher->id]));
@@ -295,22 +296,46 @@ final class attendance_rules_test extends \advanced_testcase {
     }
 
     /**
-     * Two activities with the same schedule in one room: the meeting counts once, and an activity that
-     * does not read attendance (a copy of the course) takes nothing from the one that does.
+     * One class held for two courses in one room: each activity reads the whole meeting and matches its
+     * own students, whether the two schedules are the same or overlap in part.
      */
-    public function test_the_same_schedule_counts_a_meeting_once(): void {
+    public function test_a_joint_class_is_read_by_both_activities(): void {
         global $DB;
         $t = $this->base;
-        $copy = $this->create_activity(['attendanceenabled' => 0]);
-        $theirs = $this->session($t, HOURSECS, $copy);
-        $mine = $this->session($t);
-        $source = $this->source([[$t, $t + 3600, [$this->person('Ana Costa', 'users/1', [[$t, $t + 3600]])]]]);
-        $this->assertSame(service::STATUS_DONE, $this->read($mine, $source));
-        $this->assertSame(['Ana Costa' => 3600], $this->seconds($mine));
+        $gen = $this->getDataGenerator();
+        $twin = $gen->create_course();
+        $eva = $gen->create_and_enrol($twin, 'student', ['firstname' => 'Eva', 'lastname' => 'Lima']);
+        $gen->enrol_user($this->teacher->id, $twin->id, 'editingteacher');
+        $joint = $this->create_activity(['course' => $twin->id]);
+        $source = fn(int $at): attendance_source_double => $this->source([[$at, $at + 7200, [
+            $this->person('Ana Costa', 'users/1', [[$at, $at + 7200]]),
+            $this->person('Eva Lima', 'users/3', [[$at + 60, $at + 7200]]),
+        ]]]);
+        $cases = [
+            'the same schedule' => [$t, $t, HOURSECS],
+            // Neither share is cut: the later class started in the same meeting, before the earlier one was over.
+            'a partial overlap' => [$t + DAYSECS, $t + DAYSECS + HOURSECS, 90 * MINSECS],
+        ];
+        foreach ($cases as $case => [$start, $otherstart, $duration]) {
+            $mine = $this->session($start, $duration);
+            $theirs = $this->session($otherstart, HOURSECS, $joint);
+            foreach ([[$mine, 'users/1', $this->ana], [$theirs, 'users/3', $eva]] as [$sid, $gid, $student]) {
+                $this->assertSame(service::STATUS_DONE, $this->read($sid, $source($start)), $case);
+                $this->assertSame(['Ana Costa' => 7200, 'Eva Lima' => 7140], $this->seconds($sid), $case);
+                $matched = $DB->get_fieldset_select('googlemeet_attendance', 'userid', 'eventid = ? AND userid > 0', [$sid]);
+                $this->assertEquals([$student->id], $matched, $case);
+                $this->assertEquals($student->id, $this->row($sid, $gid)->userid, $case);
+            }
+        }
 
-        $DB->set_field('googlemeet', 'attendanceenabled', 1, ['id' => $copy->id]);
-        $statuses = [$this->read($mine, $source), $this->read($theirs, $source)];
-        $this->assertEqualsCanonicalizing([service::STATUS_DONE, service::STATUS_NODATA], $statuses);
+        // Control: planned back to back, the two are two classes, and the one meeting is cut between them.
+        $start = $t - DAYSECS;
+        $mine = $this->session($start);
+        $theirs = $this->session($start + HOURSECS, HOURSECS, $joint);
+        $this->read($mine, $source($start));
+        $this->read($theirs, $source($start));
+        $this->assertSame(['Ana Costa' => 3600, 'Eva Lima' => 3540], $this->seconds($mine));
+        $this->assertSame(['Ana Costa' => 3600, 'Eva Lima' => 3600], $this->seconds($theirs));
     }
 
     /**

@@ -479,8 +479,7 @@ final class attendance_pairing_test extends \advanced_testcase {
     public function test_link_action_refuses_rows_of_another_activity_or_session(): void {
         $this->setUser($this->teacher);
         $other = $this->create_activity();
-        // Another day: two classes planned for the same time in one room share no meeting.
-        $elsewhere = $this->session(3, $other);
+        $elsewhere = $this->session(2, $other);
         $this->fetch($elsewhere, $other);
         $s1 = $this->session(2);
         $s2 = $this->session(1);
