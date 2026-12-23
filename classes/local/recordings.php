@@ -87,6 +87,7 @@ class recordings {
 
         $formattedrecordings = [];
         foreach ($recordings as $recording) {
+            $recording->webviewlink = recording_media::drive_url($recording->webviewlink);
             $recording->originalname = $recording->name;
             $recording->displayname = self::display_name((string)$recording->name);
             $recording->createdtimeformatted = userdate($recording->createdtime);

@@ -82,11 +82,13 @@
         {{# str }} materials_manage, mod_googlemeet {{/ str }}{{#materialcount}} ({{materialcount}}){{/materialcount}}
       </a>
     </li>
+    {{#webviewlink}}
     <li>
       <a class="dropdown-item" href="{{webviewlink}}" target="_blank" rel="noopener">
         {{# str }} openindrive, mod_googlemeet {{/ str }}
       </a>
     </li>
+    {{/webviewlink}}
     <li><hr class="dropdown-divider"></li>
     <li>
       <button type="button" class="dropdown-item googlemeet-row-action-danger googlemeet-trash-recording" data-id="{{id}}"

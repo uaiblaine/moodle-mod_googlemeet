@@ -215,7 +215,7 @@ class recording_hub {
                 '/mod/googlemeet/view.php',
                 ['id' => $cm->id, 'recording' => $recording->id]
             ))->out(false),
-            'webviewlink' => $recording->webviewlink,
+            'webviewlink' => recording_media::drive_url($recording->webviewlink),
             'canembed' => $canembed,
             'embedurl' => $embedurl,
             'backurl' => (new moodle_url('/mod/googlemeet/view.php', $backparams))->out(false),

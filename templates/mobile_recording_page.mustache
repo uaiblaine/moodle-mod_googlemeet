@@ -30,6 +30,7 @@
     "date": "Tuesday, 17 November 2026",
     "duration": "1:02:00",
     "watched": false,
+    "hasdrivelink": true,
     "hassummary": true,
     "summary": [{"text": "<p>Repaso del tema 4.</p>"}],
     "haskeypoints": true,
@@ -54,12 +55,14 @@
 
   <ion-grid>
     <ion-row>
+      <%#hasdrivelink%>
       <ion-col>
         <ion-button expand="block" (click)="googlemeetOpen(CONTENT_OTHERDATA.webviewlink)">
           <ion-icon slot="start" name="play" aria-hidden="true"></ion-icon>
           {{ 'plugin.mod_googlemeet.mobile_open_drive' | translate }}
         </ion-button>
       </ion-col>
+      <%/hasdrivelink%>
       <ion-col>
         <ion-button *ngIf="!googlemeetWatched" expand="block" fill="outline"
           core-site-plugins-call-ws

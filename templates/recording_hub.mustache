@@ -177,7 +177,7 @@
         </div>
         <div class="googlemeet-player-fallback mb-3">
           <span class="googlemeet-player-fallback-text">{{# str }} hub_player_fallback_text, mod_googlemeet {{/ str }}</span>
-          <a href="{{webviewlink}}" class="googlemeet-player-fallback-link" target="_blank" rel="noopener">{{# str }} hub_player_fallback_link, mod_googlemeet {{/ str }}<span class="visually-hidden"> ({{# str }} hub_opens_new_tab, mod_googlemeet {{/ str }})</span></a>
+          {{#webviewlink}}<a href="{{webviewlink}}" class="googlemeet-player-fallback-link" target="_blank" rel="noopener">{{# str }} hub_player_fallback_link, mod_googlemeet {{/ str }}<span class="visually-hidden"> ({{# str }} hub_opens_new_tab, mod_googlemeet {{/ str }})</span></a>{{/webviewlink}}
           <details class="googlemeet-player-help">
             <summary>{{# str }} hub_player_help_why, mod_googlemeet {{/ str }}</summary>
             <p>{{# str }} player_help_body, mod_googlemeet {{/ str }}</p>
@@ -197,7 +197,7 @@
         <div class="googlemeet-recording-player-empty-icon" aria-hidden="true">{{# pix }} i/externallink, core {{/ pix }}</div>
         <p>{{# str }} recording_embed_unavailable, mod_googlemeet {{/ str }}</p>
         <p class="googlemeet-recording-player-empty-help">{{# str }} recording_embed_unavailable_help, mod_googlemeet {{/ str }}</p>
-        <a href="{{webviewlink}}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">{{# str }} openindrive, mod_googlemeet {{/ str }}</a>
+        {{#webviewlink}}<a href="{{webviewlink}}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">{{# str }} openindrive, mod_googlemeet {{/ str }}</a>{{/webviewlink}}
       </div>
     {{/canembed}}
     {{#haschapters}}

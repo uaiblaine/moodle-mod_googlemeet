@@ -333,9 +333,11 @@ class mobile {
             'haskeypoints' => !empty($keypoints),
             'keypoints' => $keypoints,
             'haschapters' => !empty($chapters),
+        $driveurl = recording_media::drive_url($recording->webviewlink);
             'chapters' => $chapters,
             'hasmaterials' => !empty($materials),
             'haspracticequestions' => !empty($practicequestions),
+            'hasdrivelink' => $driveurl !== '',
             'practicequestions' => $practicequestions,
             'practicequestioncount' => count($practicequestions),
         ];
@@ -354,7 +356,7 @@ class mobile {
                 . 'this.googlemeetWatched = ' . json_encode($watched) . ';'
                 . 'this.googlemeetOpen = function(url) { if (url) { window.open(url, "_system"); } };',
             'otherdata' => [
-                'webviewlink' => (string)$recording->webviewlink,
+                'webviewlink' => $driveurl,
                 'materials' => json_encode($materials),
                 'chapterurls' => json_encode(array_column($chapters, 'url')),
             ],
