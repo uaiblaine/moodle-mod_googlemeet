@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- What a person put in the trash or deleted stays out of copies, restores and the other activities of the
+  course, and a copy no longer vouches for a name the organiser never saved.
+- Transcripts and notes erased by a data request stay erased in every sync, in the AI analysis and in
+  copies.
+- Teachers who cannot open a hidden recording can no longer read, change or publish its questions.
 - Only the organiser or a site administrator changes the recording filter and the room URL, which decide
   what is looked for in the organiser's Google Drive. A file found only through a name somebody else gave the
   activity enters hidden and is not shared.
@@ -130,6 +135,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- "Not this student" lasts for people who join without a Google account too, and attendance is no longer
+  read with the account of an organiser who left the course.
+- An activity restored from the recycle bin keeps its organiser with its Google Calendar event, and changing
+  the organiser unlinks the event of the previous one.
+- Analysing a transcript no longer replaces an analysis saved after the form was opened, and a class
+  restored from the trash is analysed like a new one.
 - A recording put in the trash or deleted for good by a person came back at the next sync, visible.
 - Auto-sync closed a class on any short clip of its meeting, spent its attempts on a Google outage, announced
   old classes when it was switched on and repeated the announcement after a manual sync. It now waits for the

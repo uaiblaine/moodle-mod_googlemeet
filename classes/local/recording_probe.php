@@ -26,8 +26,8 @@ use stdClass;
  * For each past session it lists what the Google Calendar event carries as attachments, what the
  * Meet REST API reports as recordings, transcripts and Gemini notes, what the current Drive name
  * search returns, and the rows already stored, next to what the sync's locator decides for each
- * session ({@see recording_locator::verdict()}). It answered the questions stage M0 of
- * docs/recording-lookup-plan.md left open; nothing here writes to Moodle or to Google.
+ * session ({@see recording_locator::verdict()}). It is for finding out why
+ * a recording was not found; nothing here writes to Moodle or to Google.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -504,7 +504,7 @@ class recording_probe {
     }
 
     /**
-     * The facts stage M0 has to establish, read from a report.
+     * What each source answered, summed up from a report.
      *
      * @param array $report Report.
      * @return array 'calendarattachments' (int), 'calendardoctitles' (string[]), 'smartnotes'
@@ -706,7 +706,7 @@ class recording_probe {
 
         $ans = $report['answers'];
         $out[] = '';
-        $out[] = '=== Answers for docs/recording-lookup-plan.md (stage M0)';
+        $out[] = '=== What each source answered';
         $out[] = '  Calendar attachments returned by the API: ' . $ans['calendarattachments'];
         $out[] = '  Titles of non-video Calendar attachments: '
             . ($ans['calendardoctitles'] ? '"' . implode('", "', $ans['calendardoctitles']) . '"' : 'none');

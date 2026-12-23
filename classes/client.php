@@ -1280,8 +1280,8 @@ class client {
     /**
      * Transcript text of the Google Doc Meet saved for a conference.
      *
-     * Meet may point its transcript at the Gemini notes document itself (seen in M0, see
-     * docs/recording-lookup-plan.md §2.1); then only the part after the transcript heading is kept,
+     * Meet may point its transcript at the Gemini notes document itself, although its documentation does
+     * not say so; then only the part after the transcript heading is kept,
      * when the export carries one.
      *
      * @param object $service Drive REST service of the organiser.

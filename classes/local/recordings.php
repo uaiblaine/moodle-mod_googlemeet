@@ -225,8 +225,7 @@ class recordings {
 
         $googlemeetrecordings = $DB->get_records('googlemeet_recordings', ['googlemeetid' => $googlemeetid]);
 
-        // Scheduled sessions and the shortest class recording, for the placement rule (§3.7 of
-        // docs/recording-lookup-plan.md).
+        // Scheduled sessions and the shortest class recording, for the placement rule.
         $sessions = self::sessions_by_id((int)$googlemeetid);
         $extraminutes = recording_locator::extra_minutes();
 
@@ -415,7 +414,7 @@ class recordings {
                 $recording->conferencerecord = (string)($insertrecording->conferencerecord ?? '') ?: null;
                 $recording->recordingstart = (int)($insertrecording->recordingstart ?? 0);
                 $recording->recordingend = (int)($insertrecording->recordingend ?? 0);
-                // An extra (outside the schedule or too short) waits hidden until a teacher shows it (D6).
+                // An extra (outside the schedule or too short) waits hidden until a teacher shows it.
                 $recording->placement = recording_locator::placement_of($recording, $sessions, $extraminutes);
                 if ($recording->placement === recording_locator::PLACEMENT_EXTRA || !empty($insertrecording->unvouched)) {
                     $recording->visible = 0;

@@ -25,8 +25,7 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/backup_restore_testable_client.php');
 
 /**
- * The Drive name search takes an activity's recordings, not those of an activity whose name extends it
- * (stage M4 of docs/recording-lookup-plan.md).
+ * The Drive name search takes an activity's recordings, not those of an activity whose name extends it.
  *
  * @package     mod_googlemeet
  * @category    test

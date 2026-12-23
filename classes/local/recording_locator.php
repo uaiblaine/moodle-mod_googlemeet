@@ -28,7 +28,7 @@ use stdClass;
  * reused meeting code harmless and ties a recording started before the schedule to its session.
  * Only the Drive id is taken from Meet: {@see \mod_googlemeet\client::syncrecordings()} confirms each
  * candidate with Drive before storing it. Errors are reported in the result, never thrown, so the
- * Drive name search still runs. Stage M2 of docs/recording-lookup-plan.md.
+ * Drive name search still runs.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -41,7 +41,7 @@ class recording_locator {
     /** @var string Source: the Drive search by file name. */
     public const SOURCE_DRIVESEARCH = 'drivesearch';
 
-    /** @var string Source: a teacher linked the Drive file by hand (stage M5); the sync never rewrites such a row. */
+    /** @var string Source: a teacher linked the Drive file by hand; the sync never rewrites such a row. */
     public const SOURCE_MANUAL = 'manual';
 
     /** @var string[] Sources an administrator can switch on in googlemeet/recordingsources, in the order they run. */
@@ -65,7 +65,7 @@ class recording_locator {
     /** @var string Placement of another video of the meeting: listed apart, hidden from students when the sync adds it. */
     public const PLACEMENT_EXTRA = 'extra';
 
-    /** @var int Default shortest class recording in minutes (googlemeet/extraminutes, owner decision D8). */
+    /** @var int Default shortest class recording in minutes (googlemeet/extraminutes). */
     public const DEFAULT_EXTRA_MINUTES = 2;
 
     /** @var int Largest value of googlemeet/extraminutes. */

@@ -21,7 +21,7 @@ use mod_googlemeet\local\recordings;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
- * The sync places each recording as a class recording or another video of the meeting (stage M8).
+ * The sync places each recording as a class recording or another video of the meeting.
  *
  * @package     mod_googlemeet
  * @category    test

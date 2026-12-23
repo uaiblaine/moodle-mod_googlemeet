@@ -30,7 +30,7 @@ require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/recording_locator_f
 require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/recording_locator_testable_client.php');
 
 /**
- * The recording sync with the Meet meeting records as its first source (stage M2).
+ * The recording sync with the Meet meeting records as its first source.
  *
  * @package     mod_googlemeet
  * @category    test
@@ -182,7 +182,7 @@ final class recording_lookup_sync_test extends \advanced_testcase {
         $this->assertSame('conferenceRecords/c1', $row->conferencerecord);
         $this->assertSame($start, (int)$row->recordingstart);
         $this->assertSame($start + 40 * MINSECS, (int)$row->recordingend);
-        // Wholly before the scheduled start: the window accepts it, M8 places it among the extras.
+        // Wholly before the scheduled start: the window accepts it, the placement rule puts it among the extras.
         $this->assertSame('extra', $row->placement);
         $this->assertSame('notes1', $row->notesdocid);
         $this->assertStringContainsString('Notas da aula', $row->notestext);
