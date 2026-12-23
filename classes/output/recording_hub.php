@@ -21,6 +21,7 @@ use core_text;
 use mod_googlemeet\local\materials;
 use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recording_media;
+use mod_googlemeet\local\recording_notes;
 use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recording_span;
 use mod_googlemeet\local\recordings;
@@ -68,7 +69,8 @@ class recording_hub {
             // Teacher view: how students did on each question in the practice.
             $practicestats = \mod_googlemeet\local\practice_attempts::get_question_stats(
                 (int)$googlemeet->id,
-                (int)$recording->id
+                (int)$recording->id,
+                (new \mod_googlemeet\local\report_builder($googlemeet, $cm, $context))->get_fenced_student_ids()
             );
             foreach ($questions as &$question) {
                 $stat = $practicestats[(int)$question['id']] ?? null;
@@ -191,6 +193,7 @@ class recording_hub {
             return \mod_googlemeet\local\recording_format::short_date((int)$navrecording->createdtime, 'strftimedmy');
         };
 
+        $span = recording_span::context($recording, recording_span::sessions_for([$recording]));
         $templatecontext = array_merge([
             'cmid' => $cm->id,
             'recordingid' => $recording->id,
@@ -215,7 +218,7 @@ class recording_hub {
                 '/mod/googlemeet/view.php',
                 ['id' => $cm->id, 'recording' => $recording->id]
             ))->out(false),
-            'webviewlink' => $recording->webviewlink,
+            'webviewlink' => recording_media::drive_url($recording->webviewlink),
             'canembed' => $canembed,
             'embedurl' => $embedurl,
             'backurl' => (new moodle_url('/mod/googlemeet/view.php', $backparams))->out(false),
@@ -267,10 +270,6 @@ class recording_hub {
             'chaptercount' => count($chapters),
             'transcript' => $hubtranscript !== '' ? format_text($hubtranscript, FORMAT_PLAIN, ['context' => $context]) : '',
             'hastranscript' => $hubtranscript !== '',
-            'hasnotes' => !empty($recording->notestext),
-            'notes' => !empty($recording->notestext)
-                ? format_text($recording->notestext, FORMAT_HTML, ['context' => $context])
-                : '',
             'questions' => $questions,
             'hasquestions' => !empty($questions),
             // Students only get the Questions tab when there is something to practise (published questions).
@@ -297,7 +296,7 @@ class recording_hub {
                 '/mod/googlemeet/material.php',
                 ['id' => $cm->id, 'recording' => $recording->id]
             ))->out(false),
-        ], $progressstate, $aireview, recording_span::context($recording, recording_span::sessions_for([$recording])));
+        ], $progressstate, $aireview, recording_notes::hub_context($recording, $context), $span);
 
         echo $OUTPUT->render_from_template('mod_googlemeet/recording_hub', $templatecontext);
     }

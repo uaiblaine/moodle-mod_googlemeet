@@ -61,11 +61,11 @@
     "progressunseen": false,
     "progresswatchedseconds": 1500,
     "progressthresholdseconds": 2976,
-    "progressstatuslabel": "In progress",
-    "progressarialabel": "Viewing progress: 40%",
+    "progressstatuslabel": "Started",
+    "progressarialabel": "Viewing status: Started",
     "showprogressbar": true,
     "progresspct": 40,
-    "progresspcttext": "40%",
+    "progressleftlabel": "5 min left to count as viewed",
     "progressbarstyle": "width: 40%;",
     "caneditrecording": true,
     "canmanagequestions": true,
@@ -138,6 +138,9 @@
     "transcript": "<p>Good morning, today we look at the administrative act.</p>",
     "hasnotes": true,
     "notes": "<p>Summary written by Gemini in Meet.</p>",
+    "notesreview": true,
+    "notesreleased": false,
+    "notesseen": "da39a3ee5e6b4b0d3255bfef95601890afd80709",
     "hasrecordingnav": true,
     "haspreviousrecording": true,
     "previousrecordingurl": "https://example.com/mod/googlemeet/view.php?id=5&recording=11",
@@ -177,7 +180,7 @@
         </div>
         <div class="googlemeet-player-fallback mb-3">
           <span class="googlemeet-player-fallback-text">{{# str }} hub_player_fallback_text, mod_googlemeet {{/ str }}</span>
-          <a href="{{webviewlink}}" class="googlemeet-player-fallback-link" target="_blank" rel="noopener">{{# str }} hub_player_fallback_link, mod_googlemeet {{/ str }}<span class="visually-hidden"> ({{# str }} hub_opens_new_tab, mod_googlemeet {{/ str }})</span></a>
+          {{#webviewlink}}<a href="{{webviewlink}}" class="googlemeet-player-fallback-link" target="_blank" rel="noopener">{{# str }} hub_player_fallback_link, mod_googlemeet {{/ str }}<span class="visually-hidden"> ({{# str }} hub_opens_new_tab, mod_googlemeet {{/ str }})</span></a>{{/webviewlink}}
           <details class="googlemeet-player-help">
             <summary>{{# str }} hub_player_help_why, mod_googlemeet {{/ str }}</summary>
             <p>{{# str }} player_help_body, mod_googlemeet {{/ str }}</p>
@@ -197,7 +200,7 @@
         <div class="googlemeet-recording-player-empty-icon" aria-hidden="true">{{# pix }} i/externallink, core {{/ pix }}</div>
         <p>{{# str }} recording_embed_unavailable, mod_googlemeet {{/ str }}</p>
         <p class="googlemeet-recording-player-empty-help">{{# str }} recording_embed_unavailable_help, mod_googlemeet {{/ str }}</p>
-        <a href="{{webviewlink}}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">{{# str }} openindrive, mod_googlemeet {{/ str }}</a>
+        {{#webviewlink}}<a href="{{webviewlink}}" class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener">{{# str }} openindrive, mod_googlemeet {{/ str }}</a>{{/webviewlink}}
       </div>
     {{/canembed}}
     {{#haschapters}}
@@ -243,14 +246,12 @@
           {{#progressunseen}}<span aria-hidden="true">&#9675;</span>{{/progressunseen}}
           <span class="googlemeet-progress-status-text">{{progressstatuslabel}}</span>
         </span>
-        {{#showprogressbar}}
-          <div class="googlemeet-progress-line">
-            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
+          <div class="googlemeet-progress-line {{^showprogressbar}}d-none{{/showprogressbar}}">
+            <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
               <div class="progress-bar" style="{{progressbarstyle}}"></div>
             </div>
-            <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
+            <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
           </div>
-        {{/showprogressbar}}
       </div>
       <button type="button" class="btn btn-sm googlemeet-mark-viewed {{#progresscompleted}}btn-outline-success{{/progresscompleted}}{{^progresscompleted}}btn-primary{{/progresscompleted}}" {{#progresscompleted}}disabled{{/progresscompleted}}>
         {{#progresscompleted}}{{# str }} recording_progress_completed, mod_googlemeet {{/ str }}{{/progresscompleted}}
@@ -301,6 +302,7 @@
     <li class="nav-item" role="presentation">
       <button class="nav-link" id="googlemeet-notes-tab" data-hub-tab="notes" data-bs-toggle="tab" data-bs-target="#googlemeet-notes-panel" type="button" role="tab" aria-controls="googlemeet-notes-panel" aria-selected="false">
         {{# str }} hub_tab_notes_meet, mod_googlemeet {{/ str }}
+        {{#notesreview}}{{^notesreleased}}<span class="googlemeet-tab-count googlemeet-tab-count-warning">{{# str }} notes_chip, mod_googlemeet {{/ str }}</span>{{/notesreleased}}{{/notesreview}}
       </button>
     </li>
     {{/hasnotes}}
@@ -559,6 +561,21 @@
     {{/caneditrecording}}
     {{#hasnotes}}
     <div class="tab-pane fade" id="googlemeet-notes-panel" role="tabpanel" aria-labelledby="googlemeet-notes-tab">
+      {{#notesreview}}
+      <div class="alert {{#notesreleased}}alert-success{{/notesreleased}}{{^notesreleased}}alert-warning{{/notesreleased}} googlemeet-ai-review-banner googlemeet-notes-review" role="status">
+        <div class="googlemeet-ai-review-banner-text">
+          {{#notesreleased}}
+          <strong>{{# str }} notes_released_title, mod_googlemeet {{/ str }}</strong>
+          {{/notesreleased}}
+          {{^notesreleased}}
+          <strong>{{# str }} notes_pending_title, mod_googlemeet {{/ str }}</strong>
+          <div class="small">{{# str }} notes_pending_hint, mod_googlemeet {{/ str }}</div>
+          {{/notesreleased}}
+        </div>
+        {{#notesreleased}}<button type="button" class="btn btn-outline-secondary btn-sm googlemeet-notes-release" data-release="0" data-seen="{{notesseen}}">{{# str }} notes_withdraw, mod_googlemeet {{/ str }}</button>{{/notesreleased}}
+        {{^notesreleased}}<button type="button" class="btn btn-primary btn-sm googlemeet-notes-release" data-release="1" data-seen="{{notesseen}}">{{# str }} notes_release, mod_googlemeet {{/ str }}</button>{{/notesreleased}}
+      </div>
+      {{/notesreview}}
       <p class="googlemeet-notes-origin">{{# str }} hub_notes_origin, mod_googlemeet {{/ str }}</p>
       <div class="googlemeet-ai-notes-document">
         <div class="googlemeet-ai-notes-text">{{{notes}}}</div>

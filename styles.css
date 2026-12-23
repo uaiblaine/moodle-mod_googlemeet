@@ -220,16 +220,16 @@
 }
 .googlemeet-progress-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
     width: 100%;
 }
-.googlemeet-progress-percent {
-    flex: 0 0 auto;
+.googlemeet-progress-left {
     color: var(--googlemeet-ink-muted);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
-    line-height: 1;
+    line-height: 1.25;
 }
 
 /* Counters. */

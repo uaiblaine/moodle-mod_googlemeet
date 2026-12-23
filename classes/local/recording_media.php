@@ -17,8 +17,11 @@
 namespace mod_googlemeet\local;
 
 /**
- * Google Drive player URLs of a recording: whether it can be embedded, its preview URL and the
- * preview URL that starts at a given second.
+ * Google Drive addresses of a recording: its page, its preview player and the preview that starts at
+ * a given second.
+ *
+ * A stored link is never printed as it is: a restored backup can carry any text in it. Every address
+ * the pages, the scripts and the app receive comes from {@see self::drive_url()} or one built on it.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -26,45 +29,49 @@ namespace mod_googlemeet\local;
  */
 class recording_media {
     /**
-     * Whether a Google Drive URL can be embedded with the preview player.
+     * The Google Drive page of a stored link, rebuilt from the file id alone.
      *
-     * @param string $webviewlink Drive web view URL.
-     * @return bool
+     * @param string|null $webviewlink Stored link.
+     * @return string https://drive.google.com/file/d/<id>/view, or '' when the link names no Drive file.
      */
-    public static function recording_can_embed(string $webviewlink): bool {
-        return preg_match('~/file/d/([^/]+)~', $webviewlink) === 1;
+    public static function drive_url(?string $webviewlink): string {
+        $fileid = \mod_googlemeet\task\process_video_analysis::extract_drive_file_id((string)$webviewlink);
+        return $fileid === null ? '' : 'https://drive.google.com/file/d/' . $fileid . '/view';
     }
 
     /**
-     * Convert a Google Drive view URL to an embeddable preview URL when possible.
+     * Whether a stored link names a Google Drive file, which the preview player can embed.
      *
-     * @param string $webviewlink Drive web view URL.
-     * @return string
+     * @param string $webviewlink Stored link.
+     * @return bool
+     */
+    public static function recording_can_embed(string $webviewlink): bool {
+        return self::drive_url($webviewlink) !== '';
+    }
+
+    /**
+     * The embeddable preview address of a stored link.
+     *
+     * @param string $webviewlink Stored link.
+     * @return string '' when the link names no Drive file.
      */
     public static function get_recording_embed_url(string $webviewlink): string {
-        if (preg_match('~/file/d/([^/?#]+)~', $webviewlink, $matches)) {
-            return 'https://drive.google.com/file/d/' . rawurlencode($matches[1]) . '/preview';
-        }
-        return $webviewlink;
+        $url = self::drive_url($webviewlink);
+        return $url === '' ? '' : substr($url, 0, -strlen('view')) . 'preview';
     }
 
     /**
      * Build the Drive preview URL that starts playback at a given second.
      *
      * Google Drive's /preview player honours a `t` query parameter (seconds), so seeking is done by
-     * reloading the iframe with `?t=<seconds>`. Returns the plain embed URL when no offset is needed,
-     * and the original link untouched when it is not an embeddable Drive file.
+     * reloading the iframe with `?t=<seconds>`. Returns the plain embed URL when no offset is needed.
      *
-     * @param string $webviewlink Drive web view URL.
+     * @param string $webviewlink Stored link.
      * @param int $seconds Start offset in seconds (negative values are clamped to 0).
-     * @return string
+     * @return string '' when the link names no Drive file.
      */
     public static function get_recording_seek_url(string $webviewlink, int $seconds): string {
-        if (!self::recording_can_embed($webviewlink)) {
-            return $webviewlink;
-        }
         $url = self::get_recording_embed_url($webviewlink);
-        $seconds = max(0, $seconds);
-        return $seconds > 0 ? $url . '?t=' . $seconds : $url;
+        return ($url !== '' && $seconds > 0) ? $url . '?t=' . $seconds : $url;
     }
 }

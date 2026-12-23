@@ -1371,8 +1371,14 @@ class client {
                     ? $this->notes_from_doc($service, (string)$recording->notesdocid)
                     : $this->find_notes_for_recording($service, $recording->name, (int)$recording->createdtime);
                 if ($notesdata) {
-                    $update->notestext = $notesdata['content'];
-                    $update->notesdocid = $notesdata['docid'];
+                    foreach (
+                        \mod_googlemeet\local\recording_notes::new_content(
+                            $notesdata['content'],
+                            $notesdata['docid']
+                        ) as $field => $value
+                    ) {
+                        $update->$field = $value;
+                    }
                     $haschanges = true;
                 }
             }
@@ -1390,9 +1396,9 @@ class client {
     /**
      * Select the best Gemini notes document for a recording from an already fetched docs list.
      *
-     * A candidate's name contains the recording prefix (see recording_notes_prefix()) and it was
-     * created within NOTES_PROXIMITY_SECONDS of the recording. Names mentioning Gemini, Notas or
-     * Notes are preferred over the rest; within the chosen group the nearest in time wins.
+     * A candidate carries the name Meet gives the notes of that recording ({@see self::is_notes_name()})
+     * and was created within NOTES_PROXIMITY_SECONDS of it; the nearest in time wins. A document that
+     * only mentions the class in its name is somebody's own and is never taken.
      *
      * @param array $docs Google Docs Drive file objects.
      * @param string $videoname Recording filename.
@@ -1411,11 +1417,10 @@ class client {
             return null;
         }
 
-        $preferred = [];
-        $fallback = [];
+        $pool = [];
         foreach ($docs as $file) {
             $filename = $file->name ?? '';
-            if (stripos($filename, $prefix) === false) {
+            if (!self::is_notes_name($filename, $prefix)) {
                 continue;
             }
 
@@ -1441,15 +1446,9 @@ class client {
                 continue;
             }
 
-            $entry = ['file' => $file, 'distance' => $distance];
-            if (preg_match('/Gemini|Notas|Notes/iu', $filename)) {
-                $preferred[] = $entry;
-            } else {
-                $fallback[] = $entry;
-            }
+            $pool[] = ['file' => $file, 'distance' => $distance];
         }
 
-        $pool = !empty($preferred) ? $preferred : $fallback;
         if (empty($pool)) {
             return null;
         }
@@ -1459,6 +1458,24 @@ class client {
         });
 
         return $pool[0]['file'];
+    }
+
+    /**
+     * Whether a document name is the one Meet gives the notes of a recording.
+     *
+     * Meet writes "<title> - <date time zone> - Notes by Gemini", the last part in the language of the
+     * meeting; the product name stays in every language. The date is optional because the recording may
+     * have been renamed without it.
+     *
+     * @param string $filename Google Doc name.
+     * @param string $prefix Prefix of the recording ({@see self::recording_notes_prefix()}).
+     * @return bool
+     */
+    private static function is_notes_name(string $filename, string $prefix): bool {
+        $dash = '\s*[-–—]\s*';
+        $pattern = '/^' . preg_quote($prefix, '/') . '(?:' . $dash . '\d{4}[\/_-]\d{1,2}[\/_-]\d{1,2}[^–—]*?)?' . $dash
+            . '(?:(?:(?!\s[-–—]\s).)*\bGemini\b(?:(?!\s[-–—]\s).)*|Notas|Notes|Anotações)$/iu';
+        return preg_match($pattern, trim($filename)) === 1;
     }
 
     /**
@@ -1545,18 +1562,9 @@ class client {
 
         $html = clean_text($html, FORMAT_HTML);
 
-        // The Gemini Doc adds chrome we don't want in the panel: a header, the full
-        // transcript appended at the end (shown in its own tab), and promo/disclaimer
-        // paragraphs. Keep only the notes (Resumen/Summary/Resumo …). Markers are
-        // localized (es/en/pt); a language-agnostic fallback also removes the transcript.
-        // Step (a): drop everything before the first notes heading.
-        $html = preg_replace('/^.*?(?=<h[23]\b[^>]*>(?:(?!<\/h[23]>).)*?(?:Resumen|Summary|Resumo)\b)/isu', '', $html);
-        // Step (b): drop the transcript appendix: localized markers first...
-        $html = preg_replace('/<p\b[^>]*>(?:(?!<\/p>).)*?📖\s*(?:Transcripci[oó]n|Transcript|Transcri[çc][aã]o).*$/isu', '', $html);
-        $html = preg_replace('/<h2\b[^>]*>(?:(?!<\/h2>).)*?(?:Transcripci[oó]n|Transcript|Transcri[çc][aã]o).*$/isu', '', $html);
-        // ...then language-agnostic: cut from the first timestamp heading (<h3>HH:MM:SS</h3>), used only by the transcript.
-        $html = preg_replace('/<h3\b[^>]*>(?:(?!<\/h3>).)*?\b\d{1,2}:\d{2}:\d{2}\b.*$/isu', '', $html);
-        // Step (c): drop Gemini promo/disclaimer paragraphs (es/en/pt).
+        // The document also holds the attendees, the transcript and promo paragraphs: keep the notes.
+        $html = \mod_googlemeet\local\recording_notes::only_notes($html);
+        // Drop the Gemini promo and disclaimer paragraphs (es/en/pt).
         $html = preg_replace(
             '/<p\b[^>]*>(?:(?!<\/p>).)*?(?:Revisa las notas de Gemini|Check Gemini.?s notes|Revise as notas do Gemini'
                 . '|Gemini (?:toma|tom[oó]|takes) notas|Obt[eé]n sugerencias|Get tips|Responde una breve encuesta'
@@ -1564,7 +1572,7 @@ class client {
             '',
             $html
         );
-        // Step (d): timestamp references point to the (removed) transcript anchors; flatten to plain text.
+        // Timestamp references point to the (removed) transcript anchors; flatten to plain text.
         $html = preg_replace('/<a\b[^>]*href="#[^"]*"[^>]*>(.*?)<\/a>/is', '$1', $html);
 
         return trim($html);

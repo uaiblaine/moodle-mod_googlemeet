@@ -150,7 +150,7 @@ final class locallib_test extends \advanced_testcase {
     }
 
     /**
-     * Seek URLs append ?t=<seconds> to the Drive preview URL and leave other links untouched.
+     * Seek URLs append ?t=<seconds> to the Drive preview URL; a link that is no Drive file gives none.
      */
     public function test_get_recording_seek_url(): void {
         $view = 'https://drive.google.com/file/d/AbC_123-x/view?usp=drive_link';
@@ -162,7 +162,7 @@ final class locallib_test extends \advanced_testcase {
         $this->assertSame($preview . '?t=5', recording_media::get_recording_seek_url($preview . '?t=300#t=1', 5));
 
         $other = 'https://example.com/video.mp4';
-        $this->assertSame($other, recording_media::get_recording_seek_url($other, 90));
+        $this->assertSame('', recording_media::get_recording_seek_url($other, 90));
     }
 
     /**

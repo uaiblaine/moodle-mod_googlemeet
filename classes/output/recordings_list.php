@@ -24,6 +24,7 @@ use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recording_search;
 use mod_googlemeet\local\recording_span;
 use mod_googlemeet\local\recordings;
+use mod_googlemeet\local\report_builder;
 use moodle_url;
 use single_button;
 use stdClass;
@@ -134,6 +135,10 @@ class recordings_list {
         if (trim((string)$topic) !== '') {
             $allrecordings = recording_search::filter_recordings_by_topic($allrecordings, (string)$topic);
         }
+        // Other videos of the meeting are listed apart, below the class recordings and outside their
+        // pages, their count and the viewing filter.
+        [$allrecordings, $extras] = self::split_by_placement($allrecordings);
+
         $progresssummary = hero::get_progress_summary($googlemeet, $context);
         $showprogresssummary = !$hascapability && $progresssummary['total'] > 0;
         $pendingonly = $pendingonly && $showprogresssummary;
@@ -143,9 +148,6 @@ class recordings_list {
                 return !isset($viewed[(int)$recording->id]);
             }));
         }
-
-        // Other videos of the meeting are listed apart, below the class recordings and outside their pages.
-        [$allrecordings, $extras] = self::split_by_placement($allrecordings);
 
         $totalrecordings = count($allrecordings);
         $totalpages = max(1, (int)ceil($totalrecordings / $maxrecordings));
@@ -170,7 +172,11 @@ class recordings_list {
 
         // Teachers see their students' activity per lesson instead of their own viewing progress.
         $teacherstats = ($hascapability && !empty($recordings))
-            ? self::get_recordings_student_stats($context, $recordingids) : [];
+            ? self::get_recordings_student_stats(
+                $context,
+                $recordingids,
+                (new report_builder($googlemeet, $cm, $context))->get_fenced_student_ids()
+            ) : [];
 
         // Page-level aggregates instead of one question/file query per recording.
         $pagerecordingids = array_map(static fn($r) => (int)$r->id, $recordings);
@@ -524,12 +530,17 @@ class recordings_list {
      *
      * @param context_module $context Module context.
      * @param int[] $recordingids Recordings on the current page.
+     * @param int[]|null $studentids Only these students, for a viewer fenced to groups; null = everybody.
      * @return stdClass[] Keyed by recording id: {recordingid, opened, completedcount}.
      */
-    public static function get_recordings_student_stats(context_module $context, array $recordingids): array {
+    public static function get_recordings_student_stats(
+        context_module $context,
+        array $recordingids,
+        ?array $studentids = null
+    ): array {
         global $DB;
 
-        if (empty($recordingids)) {
+        if (empty($recordingids) || $studentids === []) {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($recordingids, SQL_PARAMS_NAMED, 'statsrid');
@@ -539,6 +550,11 @@ class recordings_list {
             [$notinsql, $notinparams] = $DB->get_in_or_equal($editorids, SQL_PARAMS_NAMED, 'statsuid', false);
             $where .= " AND p.userid {$notinsql}";
             $params += $notinparams;
+        }
+        if ($studentids !== null) {
+            [$studentsql, $studentparams] = $DB->get_in_or_equal($studentids, SQL_PARAMS_NAMED, 'statsstu');
+            $where .= " AND p.userid {$studentsql}";
+            $params += $studentparams;
         }
         return $DB->get_records_sql(
             "SELECT p.recordingid, COUNT(1) AS opened, SUM(p.completed) AS completedcount

@@ -24,6 +24,7 @@
 import Ajax from 'core/ajax';
 import * as Notification from 'core/notification';
 import Modal from 'core/modal';
+import ModalEvents from 'core/modal_events';
 import {getStrings} from 'core/str';
 // Moodle 5.2 and 5.3 both map theme_boost/index to the Bootstrap 5 bundle (5.3 until 7.0).
 import {Modal as BootstrapModal, Tab} from 'theme_boost/index';
@@ -51,6 +52,8 @@ const stringRequests = [
     {key: 'recording_mark_viewed', component: COMPONENT},
     {key: 'recording_progress_aria', component: COMPONENT},
     {key: 'recording_progress_completed', component: COMPONENT},
+    {key: 'recording_progress_left', component: COMPONENT},
+    {key: 'recording_progress_left_one', component: COMPONENT},
     {key: 'recording_progress_partial', component: COMPONENT},
     {key: 'recording_progress_saving', component: COMPONENT},
     {key: 'recording_progress_unseen', component: COMPONENT},
@@ -64,6 +67,8 @@ const stringRequests = [
     {key: 'transcript_search_count', component: COMPONENT},
     {key: 'transcript_search_none', component: COMPONENT},
     {key: 'transcript_search_match_aria', component: COMPONENT},
+    {key: 'hub_tab_notes_meet', component: COMPONENT},
+    {key: 'notes_changed', component: COMPONENT},
     {key: 'name', component: 'core'},
     {key: 'cancel', component: 'core'},
     {key: 'savechanges', component: 'core'},
@@ -324,13 +329,17 @@ const pageIsVisible = () => !document.visibilityState || document.visibilityStat
 const isViewed = () => progress.completed || progress.markedviewed;
 
 /**
- * Label and percent for the current progress state.
+ * Label, bar width and viewing time left for the current progress state.
+ *
+ * The bar measures the way to "Viewed", not the video, so no percentage is shown: mirrors
+ * mod_googlemeet\local\recording_progress.
  *
  * @returns {Object}
  */
 const currentProgressState = () => {
     let label = strings.recording_progress_unseen;
     let percent = 0;
+    let left = '';
 
     if (isViewed()) {
         label = strings.recording_progress_completed;
@@ -338,9 +347,12 @@ const currentProgressState = () => {
     } else if (progress.watchedseconds > 0) {
         label = strings.recording_progress_partial;
         percent = Math.min(99, Math.max(1, Math.floor((progress.watchedseconds / progress.thresholdseconds) * 100)));
+        const minutes = Math.max(1, Math.ceil((progress.thresholdseconds - progress.watchedseconds) / 60));
+        const template = minutes === 1 ? strings.recording_progress_left_one : strings.recording_progress_left;
+        left = template.replace('{$a}', minutes);
     }
 
-    return {label: label, percent: percent};
+    return {label: label, percent: percent, left: left};
 };
 
 /**
@@ -375,9 +387,14 @@ const refreshProgressUi = () => {
     });
     meters.forEach(meter => {
         meter.setAttribute('aria-valuenow', state.percent);
+        meter.setAttribute('aria-valuetext', state.left);
         findAll('.progress-bar', meter).forEach(bar => {
             bar.style.width = state.percent + '%';
         });
+    });
+    setText(findAll('.googlemeet-hub-progress .googlemeet-progress-left'), state.left);
+    findAll('.googlemeet-hub-progress .googlemeet-progress-line').forEach(line => {
+        line.classList.toggle('d-none', state.left === '');
     });
 
     buttons.forEach(button => {
@@ -1361,6 +1378,32 @@ const bindQuestionManagement = () => {
  * @returns {void}
  */
 const bindRecordingManagement = () => {
+    findAll('.googlemeet-notes-release').forEach(button => button.addEventListener('click', () => {
+        button.disabled = true;
+        Ajax.call([{
+            methodname: 'mod_googlemeet_review_recording_notes',
+            args: {
+                coursemoduleid: settings.cmid,
+                recordingid: settings.recordingid,
+                release: button.dataset.release === '1',
+                seen: button.dataset.seen,
+            },
+        }])[0].then(response => {
+            // The page shows the notes as students get them: load it again, also when the text is a newer one.
+            return response.changed ? Notification.alert(strings.hub_tab_notes_meet, strings.notes_changed) : null;
+        }).then(modal => {
+            if (modal) {
+                modal.getRoot().on(ModalEvents.hidden, reloadHub);
+            } else {
+                reloadHub();
+            }
+            return;
+        }).catch(error => {
+            button.disabled = false;
+            Notification.exception(error);
+        });
+    }));
+
     findAll('.recordinghowhide').forEach(button => button.addEventListener('click', () => {
         Ajax.call([{
             methodname: 'mod_googlemeet_showhide_recording',

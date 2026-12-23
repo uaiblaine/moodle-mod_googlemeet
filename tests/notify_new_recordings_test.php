@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
+require_once($CFG->dirroot . '/course/lib.php');
 require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
 
 /**
@@ -168,6 +169,53 @@ final class notify_new_recordings_test extends \advanced_testcase {
         $customdata = is_string($message->customdata) ? json_decode($message->customdata, true)
             : (array)$message->customdata;
         $this->assertEquals($googlemeet->cmid, $customdata['cmid']);
+    }
+
+    /**
+     * Only who can open the course and the activity now gets the notice: a hidden course, a hidden
+     * activity or a suspended enrolment silences the student, not the teacher who still enters.
+     */
+    public function test_notice_needs_access_now(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $googlemeet, $subscriber, , $teacher] = $this->create_fixture();
+        $DB->insert_record('googlemeet_recording_subs', (object)[
+            'googlemeetid' => $googlemeet->id,
+            'userid' => $teacher->id,
+            'timecreated' => time(),
+        ]);
+        $data = [
+            'googlemeetid' => $googlemeet->id,
+            'newcount' => 1,
+            'recordingids' => [$this->create_recording($googlemeet->id, 'Constitution')],
+        ];
+        $recipients = function () use ($data): array {
+            $sink = $this->redirectMessages();
+            $this->run_task($data);
+            $ids = array_map(static fn($message) => (int)$message->useridto, $sink->get_messages());
+            $sink->close();
+            sort($ids);
+            return $ids;
+        };
+        $both = [(int)$subscriber->id, (int)$teacher->id];
+        sort($both);
+        $this->assertSame($both, $recipients());
+
+        $course->visible = 0;
+        update_course($course);
+        $this->assertTrue(is_enrolled(\context_course::instance($course->id), $subscriber, '', true));
+        $this->assertSame([(int)$teacher->id], $recipients(), 'Hidden course.');
+        $course->visible = 1;
+        update_course($course);
+        $this->assertSame($both, $recipients());
+
+        set_coursemodule_visible($googlemeet->cmid, 0);
+        $this->assertSame([(int)$teacher->id], $recipients(), 'Hidden activity.');
+        set_coursemodule_visible($googlemeet->cmid, 1);
+
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->update_user_enrol($instance, $subscriber->id, ENROL_USER_SUSPENDED);
+        $this->assertSame([(int)$teacher->id], $recipients(), 'Suspended enrolment.');
     }
 
     /**

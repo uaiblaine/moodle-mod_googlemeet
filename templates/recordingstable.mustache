@@ -289,10 +289,10 @@
               </span>
               {{#showprogressbar}}
                 <div class="googlemeet-progress-line">
-                  <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
+                  <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
                     <div class="progress-bar" style="{{progressbarstyle}}"></div>
                   </div>
-                  <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
+                  <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
                 </div>
               {{/showprogressbar}}
             </div>
@@ -300,7 +300,7 @@
             <div class="googlemeet-card-footer">
               <a href="{{huburl}}" class="btn btn-primary btn-sm googlemeet-card-cta">{{# str }} recording_watch_cta, mod_googlemeet {{/ str }}</a>
               <div class="googlemeet-card-actions googlemeet-recording-actions">
-                {{^hascapability}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/hascapability}}
+                {{^hascapability}}{{#webviewlink}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/webviewlink}}{{/hascapability}}
                 {{#hascapability}}{{> mod_googlemeet/local/recording_row_actions }}{{/hascapability}}
               </div>
             </div>
@@ -456,17 +456,17 @@
             </span>
             {{#showprogressbar}}
               <div class="googlemeet-progress-line">
-                <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
+                <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}" aria-valuetext="{{progressleftlabel}}">
                   <div class="progress-bar" style="{{progressbarstyle}}"></div>
                 </div>
-                <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
+                <span class="googlemeet-progress-left">{{progressleftlabel}}</span>
               </div>
             {{/showprogressbar}}
           </div>
           {{/hascapability}}
           <div class="googlemeet-listitem-actions googlemeet-recording-actions">
             <a href="{{huburl}}" class="btn btn-primary btn-sm googlemeet-card-cta">{{# str }} recording_watch_cta, mod_googlemeet {{/ str }}</a>
-            {{^hascapability}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/hascapability}}
+            {{^hascapability}}{{#webviewlink}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/webviewlink}}{{/hascapability}}
             {{#hascapability}}{{> mod_googlemeet/local/recording_row_actions }}{{/hascapability}}
             {{#aienabled}}{{^hascapability}}
               {{#hasai}}<a href="{{huburl}}" class="googlemeet-card-summarylink">{{# str }} recording_view_summary, mod_googlemeet {{/ str }} ›</a>{{/hasai}}
@@ -622,7 +622,7 @@
           {{> mod_googlemeet/local/recording_span }}
         </div>
         <div class="googlemeet-recording-extra-actions googlemeet-recording-actions">
-          {{^hascapability}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/hascapability}}
+          {{^hascapability}}{{#webviewlink}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/webviewlink}}{{/hascapability}}
           {{#hascapability}}{{> mod_googlemeet/local/recording_row_actions }}{{/hascapability}}
         </div>
       </li>

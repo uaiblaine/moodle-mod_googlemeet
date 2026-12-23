@@ -39,6 +39,11 @@
         {"id": 1, "title": "Tema 4: el acto administrativo", "subtitle": "", "date": "Tuesday, 17 November 2026",
          "duration": "1:02:00", "watched": true}
       ],
+      "hasextras": true,
+      "extras": [
+        {"id": 2, "title": "Sound check", "subtitle": "", "date": "Tuesday, 17 November 2026",
+         "duration": "3:00", "watched": false}
+      ],
       "haspages": true,
       "hasprev": false,
       "hasnext": true,
@@ -147,4 +152,29 @@
       </ion-grid>
     <%/recording.haspages%>
   <%/recording.hasrecordings%>
+
+  <%#recording.hasextras%>
+    <ion-list>
+      <ion-list-header>
+        <ion-label><h2>{{ 'plugin.mod_googlemeet.recordingextras' | translate }}</h2></ion-label>
+      </ion-list-header>
+      <%#recording.extras%>
+        <ion-item button detail="true" lines="full"
+          core-site-plugins-new-content
+          component="mod_googlemeet"
+          method="mobile_recording_view"
+          [args]="{cmid: <% cmid %>, courseid: <% courseid %>, recordingid: <% id %>}"
+          title="<% title %>">
+          <ion-label>
+            <h2><% title %></h2>
+            <%#subtitle%><p><% subtitle %></p><%/subtitle%>
+            <p><% date %><%#duration%> · <% duration %><%/duration%></p>
+          </ion-label>
+          <%#watched%>
+            <ion-icon slot="end" name="checkmark-circle" color="success" [attr.aria-label]="'plugin.mod_googlemeet.recording_progress_completed' | translate"></ion-icon>
+          <%/watched%>
+        </ion-item>
+      <%/recording.extras%>
+    </ion-list>
+  <%/recording.hasextras%>
 </div>

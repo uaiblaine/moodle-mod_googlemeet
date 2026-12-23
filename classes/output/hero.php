@@ -17,6 +17,7 @@
 namespace mod_googlemeet\output;
 
 use context_module;
+use mod_googlemeet\local\class_recordings;
 use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recordings;
@@ -255,7 +256,7 @@ class hero {
         global $DB, $USER;
 
         $caneditrecording = has_capability('mod/googlemeet:editrecording', $context);
-        $visiblewhere = $caneditrecording ? '' : ' AND r.visible = 1';
+        $isclass = class_recordings::sql('r', $caneditrecording);
         $params = [
             'googlemeetid' => $googlemeet->id,
             'userid' => $USER->id,
@@ -275,8 +276,7 @@ class hero {
                   JOIN {googlemeet_recording_progress} grp ON grp.recordingid = r.id
              LEFT JOIN {googlemeet_ai_analysis} a ON a.recordingid = r.id AND a.status = 'completed'
                  WHERE r.googlemeetid = :googlemeetid
-                   AND r.deleted = 0
-                   {$visiblewhere}
+                   AND {$isclass}
                    AND grp.userid = :userid
                    AND grp.completed = 0
                    AND grp.markedviewed = 0
@@ -302,8 +302,7 @@ class hero {
                         ON grp.recordingid = r.id AND grp.userid = :userid
                  LEFT JOIN {googlemeet_ai_analysis} a ON a.recordingid = r.id AND a.status = 'completed'
                      WHERE r.googlemeetid = :googlemeetid
-                       AND r.deleted = 0
-                       {$visiblewhere}
+                       AND {$isclass}
                        AND (grp.id IS NULL OR (grp.completed = 0 AND grp.markedviewed = 0))
                   ORDER BY r.createdtime DESC, r.id DESC";
             $records = $DB->get_records_sql($sql, $params, 0, 1);
@@ -352,7 +351,7 @@ class hero {
             'continueprogresslabel' => $progressstate['progressstatuslabel'],
             'continueprogressarialabel' => $progressstate['progressarialabel'],
             'continueprogresspct' => $progressstate['progresspct'],
-            'continueprogresspcttext' => $progressstate['progresspcttext'],
+            'continueprogressleftlabel' => $progressstate['progressleftlabel'],
             'continueprogressbarstyle' => $progressstate['progressbarstyle'],
             'continueshowprogressbar' => $progressstate['showprogressbar'],
             'continueprogresscompleted' => $progressstate['progresscompleted'],
@@ -364,7 +363,7 @@ class hero {
     }
 
     /**
-     * The current user's viewing progress over the visible recordings of an activity (cached per request).
+     * The current user's viewing progress over the class recordings of an activity (cached per request).
      *
      * "watched" counts the recordings the user sees as viewed (measured completion or their own
      * "Mark as viewed") and "started" those with viewing time but not viewed, the same split as the
@@ -387,11 +386,11 @@ class hero {
             return $cached;
         }
 
-        $visiblewhere = has_capability('mod/googlemeet:editrecording', $context) ? '' : 'AND r.visible = 1';
+        $isclass = class_recordings::sql('r', has_capability('mod/googlemeet:editrecording', $context));
         $params = ['googlemeetid' => (int)$googlemeet->id, 'userid' => (int)$USER->id];
         $total = (int)$DB->count_records_sql(
             "SELECT COUNT(1) FROM {googlemeet_recordings} r
-              WHERE r.googlemeetid = :googlemeetid AND r.deleted = 0 {$visiblewhere}",
+              WHERE r.googlemeetid = :googlemeetid AND {$isclass}",
             $params
         );
         $viewedids = array_map('intval', $DB->get_fieldset_sql(
@@ -399,7 +398,7 @@ class hero {
                FROM {googlemeet_recordings} r
                JOIN {googlemeet_recording_progress} p ON p.recordingid = r.id AND p.userid = :userid
                     AND (p.completed = 1 OR p.markedviewed = 1)
-              WHERE r.googlemeetid = :googlemeetid AND r.deleted = 0 {$visiblewhere}",
+              WHERE r.googlemeetid = :googlemeetid AND {$isclass}",
             $params
         ));
         $watched = count($viewedids);
@@ -408,7 +407,7 @@ class hero {
                FROM {googlemeet_recordings} r
                JOIN {googlemeet_recording_progress} p ON p.recordingid = r.id AND p.userid = :userid
                     AND p.completed = 0 AND p.markedviewed = 0 AND p.watchedseconds > 0
-              WHERE r.googlemeetid = :googlemeetid AND r.deleted = 0 {$visiblewhere}",
+              WHERE r.googlemeetid = :googlemeetid AND {$isclass}",
             $params
         );
         $pct = $total > 0 ? (int)round($watched * 100 / $total) : 0;

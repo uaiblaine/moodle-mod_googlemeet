@@ -115,6 +115,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // is kept so the copy uses the same room; lastsync describes the original's Drive sync.
         $data->eventid = null;
         $data->lastsync = null;
+        // A backup can carry any text as the room: keep only what the activity form would store.
+        $data->url = \mod_googlemeet\local\room_entry::clear_url($data->url ?? '') ?? '';
         // Cron acts as the creator with their Google token, and a backup can carry any user id or
         // e-mail (user mapping matches on values an .mbz can be edited to hold). So the restoring user
         // must be allowed to name the creator, as in the add form: a mapped creator (restore with
@@ -197,6 +199,11 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
 
         $data->googlemeetid = $this->get_new_parentid('googlemeet');
         $data->timemodified = $this->apply_date_offset($data->timemodified);
+        // A backup can carry any text here: keep a Google Drive address and the values the plugin writes.
+        $data->webviewlink = \mod_googlemeet\local\recording_media::drive_url($data->webviewlink ?? '');
+        $data->visible = empty($data->visible) ? 0 : 1;
+        $extra = \mod_googlemeet\local\recording_locator::PLACEMENT_EXTRA;
+        $data->placement = ($data->placement ?? '') === $extra ? $extra : \mod_googlemeet\local\recording_locator::PLACEMENT_MAIN;
         // Not backed up: recompute durationseconds from the text duration (NULL when it cannot be parsed).
         require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
         $data->durationseconds = \mod_googlemeet\local\recording_format::recording_duration_to_seconds($data->duration ?? '')

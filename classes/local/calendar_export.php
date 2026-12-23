@@ -102,6 +102,7 @@ class calendar_export {
             )),
             'X-WR-TIMEZONE:' . self::escape_text($timezone),
         ];
+        $roomurl = room_entry::room_url($googlemeet);
         foreach ($events as $event) {
             $lines[] = 'BEGIN:VEVENT';
             $lines[] = 'UID:googlemeet-' . (int)$event->id . '@' . $host;
@@ -110,8 +111,8 @@ class calendar_export {
             $lines[] = 'DTEND:' . self::utc((int)$event->eventdate + max(0, (int)$event->duration));
             $lines[] = 'SUMMARY:' . self::escape_text($name);
             $lines[] = 'DESCRIPTION:' . self::escape_text($description);
-            if (!empty($googlemeet->url)) {
-                $lines[] = 'LOCATION:' . self::escape_text((string)$googlemeet->url);
+            if ($roomurl !== null) {
+                $lines[] = 'LOCATION:' . self::escape_text($roomurl);
             }
             $lines[] = 'URL:' . $activityurl;
             $lines[] = 'STATUS:CONFIRMED';
@@ -142,8 +143,9 @@ class calendar_export {
                 self::utc((int)$event->eventdate + max(0, (int)$event->duration)),
             'details' => self::description($googlemeet, $cmid),
         ];
-        if (!empty($googlemeet->url)) {
-            $params['location'] = (string)$googlemeet->url;
+        $roomurl = room_entry::room_url($googlemeet);
+        if ($roomurl !== null) {
+            $params['location'] = $roomurl;
         }
         return 'https://calendar.google.com/calendar/render?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     }
@@ -186,8 +188,9 @@ class calendar_export {
      */
     protected static function description(stdClass $googlemeet, int $cmid): string {
         $parts = [];
-        if (!empty($googlemeet->url)) {
-            $parts[] = get_string('calendar_ics_join', 'googlemeet', (string)$googlemeet->url);
+        $roomurl = room_entry::room_url($googlemeet);
+        if ($roomurl !== null) {
+            $parts[] = get_string('calendar_ics_join', 'googlemeet', $roomurl);
         }
         $parts[] = get_string(
             'calendar_ics_activity',
