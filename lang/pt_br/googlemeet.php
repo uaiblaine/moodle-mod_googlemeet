@@ -468,6 +468,8 @@ $string['isnotcreatoremail'] = 'Entre com a conta do organizador ou altere o e-m
 $string['issuerid'] = 'Serviço OAuth';
 $string['issuerid_desc'] = '<a href="https://github.com/ronefel/moodle-mod_googlemeet/wiki/Como-criar-o-ID-do-cliente-e-a-Chave-secreta-do-cliente" target="_blank">Como configurar um Serviço OAuth</a>';
 $string['lastsync'] = 'Última sincronização:';
+$string['length_hours'] = '{$a} h';
+$string['length_hoursminutes'] = '{$a->hours} h {$a->minutes} min';
 $string['lesson_has_test'] = 'Teste de prática';
 $string['list_action_aipanel'] = 'Ver ou gerar análise de IA';
 $string['list_action_editai'] = 'Editar análise de IA';
@@ -881,6 +883,7 @@ $string['roomurlexpanded_desc'] = 'Mostrar as configurações de "URL da sala" e
 $string['schedule_next_badge'] = 'Próxima';
 $string['schedule_sync_note'] = 'Cronograma definido pela equipe docente.';
 $string['schedule_title'] = 'Cronograma das aulas';
+$string['scheduletimezone'] = 'As datas e os horários desta atividade estão no fuso horário dela, {$a->schedule}. O seu fuso horário é {$a->yours}.';
 $string['search_match_notes'] = 'Encontrado nas anotações';
 $string['search_match_summary'] = 'Encontrado no resumo';
 $string['search_match_topics'] = 'Encontrado nos tópicos';

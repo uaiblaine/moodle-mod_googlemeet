@@ -355,7 +355,7 @@ final class attendance_test extends \advanced_testcase {
     }
 
     /**
-     * Changing the schedule never drops a past session that has attendance.
+     * Changing the schedule never drops a session that took place, nor the attendance it has.
      */
     public function test_schedule_change_keeps_sessions_with_attendance(): void {
         global $DB;
@@ -371,7 +371,7 @@ final class attendance_test extends \advanced_testcase {
 
         $this->assertTrue($DB->record_exists('googlemeet_events', ['id' => $this->eventid]));
         $this->assertTrue($DB->record_exists('googlemeet_attendance', ['eventid' => $this->eventid]));
-        $this->assertFalse($DB->record_exists('googlemeet_events', ['id' => $empty]));
+        $this->assertTrue($DB->record_exists('googlemeet_events', ['id' => $empty]));
         $this->assertFalse($DB->record_exists('googlemeet_events', ['id' => $future]));
         $this->assertNotEmpty(service::get_sessions((int)$this->googlemeet->id, time()));
     }

@@ -161,6 +161,12 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
     unset($googlemeet->creatoruserid);
 
+    // The schedule is written in the timezone of who creates the activity, whoever edits it later. Set before the
+    // Google event is created, which is sent in it.
+    if (!\mod_googlemeet\local\schedule_zone::is_valid($googlemeet->timezone ?? null)) {
+        $googlemeet->timezone = \mod_googlemeet\local\schedule_zone::of_user();
+    }
+
     $client = new client();
 
     // Not logged in to Google: keep the Meet URL typed in the form, normalised.
@@ -280,7 +286,7 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
 
     $googlemeet->timemodified = time();
 
-    // Snapshot what the Google Calendar event mirrors before overwriting it.
+    // The stored organiser, which a new e-mail below is compared with.
     $calendarbefore = $DB->get_record('googlemeet', ['id' => $googlemeet->id]);
 
     // A new organiser e-mail names a new creator: the editor when it is their linked Google account
@@ -300,31 +306,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
         );
     }
 
-    $googlemeetupdated = $DB->update_record('googlemeet', $googlemeet);
-
-    // Push name/date/time/recurrence changes to Google Calendar in the background.
-    // Never let Google (or the queue) block saving the form.
-    try {
-        if ($calendarbefore && \mod_googlemeet\local\calendar_sync::needs_patch($calendarbefore, $googlemeet)) {
-            \mod_googlemeet\local\calendar_sync::queue_update($calendarbefore, (int)$GLOBALS['USER']->id);
-        }
-    } catch (\Throwable $e) {
-        debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);
-    }
-
-    // Save holiday periods.
-    schedule::save_holidays($googlemeet);
-
-    // Save cancelled dates.
-    schedule::save_cancelled($googlemeet);
-
-    if (isset($googlemeet->days)) {
-        $googlemeet->days = json_decode($googlemeet->days);
-    }
-    $events = schedule::construct_events_data_for_add($googlemeet);
-
-    // Merge instead of wipe-and-recreate, see schedule::merge_events().
-    schedule::merge_events($googlemeet, $events);
+    // The record, its dates and its sessions, and the Google Calendar patch when the edit asks for one.
+    $googlemeetupdated = schedule::save_edited($googlemeet);
 
     // Save teacher attachments (files for students to download).
     materials::save_attachments($googlemeet);
@@ -639,16 +622,20 @@ function googlemeet_reset_userdata($data) {
     // Shift may be negative too. The fields are the schedule dates the restore step offsets: keep the
     // two lists in step ({@see restore_googlemeet_activity_structure_step::process_googlemeet()}).
     if (!empty($data->timeshift)) {
-        $before = $DB->get_records('googlemeet', ['course' => $data->courseid]);
-        shift_course_mod_dates('googlemeet', ['eventdate', 'eventenddate'], $data->timeshift, $data->courseid);
-        \mod_googlemeet\local\schedule::shift_dates($ids, (int)$data->timeshift, time());
+        $before = [];
+        foreach ($ids as $id) {
+            \mod_googlemeet\local\schedule_zone::ensure((int)$id);
+            $before[$id] = \mod_googlemeet\local\calendar_sync::current_body($DB->get_record('googlemeet', ['id' => $id]));
+        }
+        schedule::shift_dates($ids, (int)$data->timeshift, time());
         // The organiser's Google Calendar event follows the new dates as after an edit: queued, never
         // called from the reset request, and patched by cron as the organiser from the shifted record
         // ({@see \mod_googlemeet\local\calendar_sync::apply_update()}). A failure to queue never fails the reset.
         foreach ($DB->get_records('googlemeet', ['course' => $data->courseid]) as $after) {
             try {
-                if (isset($before[$after->id]) && \mod_googlemeet\local\calendar_sync::needs_patch($before[$after->id], $after)) {
-                    \mod_googlemeet\local\calendar_sync::queue_update($before[$after->id], (int)($USER->id ?? 0));
+                $body = \mod_googlemeet\local\calendar_sync::current_body($after);
+                if (isset($before[$after->id]) && \mod_googlemeet\local\calendar_sync::needs_patch($before[$after->id], $body)) {
+                    \mod_googlemeet\local\calendar_sync::queue_update($after, (int)($USER->id ?? 0));
                 }
             } catch (\Throwable $e) {
                 debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);

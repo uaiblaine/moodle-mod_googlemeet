@@ -22,8 +22,9 @@ use mod_googlemeet\local\calendar_sync;
  * Adhoc task: push an activity edit to its Google Calendar event.
  *
  * Custom data: googlemeetid, editorid. The current activity record is read at run time, so
- * several quick edits converge on the latest values. Never throws: failures are logged and the
- * editor is notified (no automatic retry, which could overwrite later edits out of order).
+ * several quick edits converge on the latest values. A failure of Google is logged and the editor is
+ * notified, with no automatic retry; it only throws, and cron runs it again, when another patch of the
+ * same activity is still running.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones

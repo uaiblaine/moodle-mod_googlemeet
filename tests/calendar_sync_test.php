@@ -98,6 +98,7 @@ final class calendar_sync_test extends \advanced_testcase {
             'url' => $url !== '' ? $url
                 : 'https://meet.google.com/q' . chr(97 + intdiv($n, 26) % 26) . chr(97 + $n % 26) . '-defg-hij',
             'name' => 'Derecho administrativo',
+            'timezone' => 'Europe/Madrid',
             'eventdate' => make_timestamp(2026, 3, 2, 0, 0, 0, 'Europe/Madrid'),
             'starthour' => 18, 'startminute' => 30, 'endhour' => 20, 'endminute' => 0,
         ]);
@@ -160,10 +161,9 @@ final class calendar_sync_test extends \advanced_testcase {
         // 30 June 23:59:59 CEST = 21:59:59 UTC.
         $this->assertSame(['RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=20260630T215959Z;BYDAY=MO,WE'], $body['recurrence']);
 
-        // Same instant in another zone: the wall-clock moves with the zone (never the server's).
+        // Neither the server's timezone nor the reader's takes part.
         $this->setTimezone('Australia/Perth');
-        $body = calendar_sync::build_event_body($gm, 'America/New_York');
-        $this->assertSame(['dateTime' => '2026-03-02T12:30:00', 'timeZone' => 'America/New_York'], $body['start']);
+        $this->assertSame($body, calendar_sync::build_event_body($gm, 'Europe/Madrid'));
 
         // Single session: no recurrence.
         $gm->addmultiply = 0;
@@ -177,13 +177,17 @@ final class calendar_sync_test extends \advanced_testcase {
     public function test_needs_patch(): void {
         $old = (object)['name' => 'A', 'eventdate' => 100, 'eventenddate' => 200, 'starthour' => 10, 'startminute' => 0,
             'endhour' => 11, 'endminute' => 0, 'addmultiply' => 1, 'days' => '{"Mon":"1"}', 'period' => 1, 'intro' => 'x'];
-        $this->assertFalse(calendar_sync::needs_patch($old, (object)((array)$old + [])));
-        $this->assertFalse(calendar_sync::needs_patch($old, (object)(['intro' => 'changed'] + (array)$old)));
-        $this->assertTrue(calendar_sync::needs_patch($old, (object)(['name' => 'B'] + (array)$old)));
-        $this->assertTrue(calendar_sync::needs_patch($old, (object)(['days' => '{"Tue":"1"}'] + (array)$old)));
-        $this->assertFalse(calendar_sync::needs_patch($old, (object)(['days' => (object)['Mon' => 1]] + (array)$old)));
-        $this->assertTrue(calendar_sync::needs_patch($old, (object)(['starthour' => 9] + (array)$old)));
-        $this->assertTrue(calendar_sync::needs_patch($old, (object)(['addmultiply' => 0, 'days' => null] + (array)$old)));
+        $needspatch = static fn(array $changes): bool => calendar_sync::needs_patch(
+            calendar_sync::build_event_body($old, 'Europe/Madrid'),
+            calendar_sync::build_event_body((object)($changes + (array)$old), 'Europe/Madrid')
+        );
+        $this->assertFalse($needspatch([]));
+        $this->assertFalse($needspatch(['intro' => 'changed']));
+        $this->assertTrue($needspatch(['name' => 'B']));
+        $this->assertTrue($needspatch(['days' => '{"Tue":"1"}']));
+        $this->assertFalse($needspatch(['days' => (object)['Mon' => 1]]));
+        $this->assertTrue($needspatch(['starthour' => 9]));
+        $this->assertTrue($needspatch(['addmultiply' => 0, 'days' => null]));
     }
 
     /**

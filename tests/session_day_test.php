@@ -17,6 +17,7 @@
 namespace mod_googlemeet;
 
 use mod_googlemeet\local\schedule;
+use mod_googlemeet\local\schedule_zone;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 defined('MOODLE_INTERNAL') || die();
@@ -25,9 +26,9 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
 
 /**
- * The site timezone decides the day of a session for every viewer and for cron.
+ * The timezone of the schedule decides the day of a session for every viewer and for cron.
  *
- * The site runs on Europe/London; the viewer lives in Asia/Tokyo, where a session at 23:30 London
+ * The schedule is in Europe/London, the site's timezone; the viewer lives in Asia/Tokyo, where a session at 23:30 London
  * time already falls on the next day.
  *
  * @package     mod_googlemeet
@@ -85,8 +86,9 @@ final class session_day_test extends \advanced_testcase {
             usergetmidnight($this->lateevening, 'Europe/London'),
             usergetmidnight($this->midnight, 'Europe/London')
         );
-        $this->assertSame(schedule::session_day($this->midnight), schedule::session_day($this->lateevening));
-        $this->assertNotSame(schedule::session_day($this->lateevening), schedule::session_day($this->lateevening + HOURSECS));
+        $day = static fn(int $time): string => schedule_zone::day($time, 'Europe/London');
+        $this->assertSame($day($this->midnight), $day($this->lateevening));
+        $this->assertNotSame($day($this->lateevening), $day($this->lateevening + HOURSECS));
     }
 
     /**
