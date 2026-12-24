@@ -134,6 +134,9 @@ final class reset_dates_test extends \advanced_testcase {
         $oldstart = $now - 400 * DAYSECS;
         $shift = 370 * DAYSECS;
         [$course, $gmid, $sessions] = $this->build($oldstart, $now);
+        // The empty row of an erased person is no attendance: the class to come is read, that person included.
+        $DB->insert_record('googlemeet_attendance', (object)['googlemeetid' => $gmid, 'eventid' => $sessions['future'],
+            'userid' => 0, 'googleuserid' => 'erased:x', 'matchedby' => 'erased']);
         [, $othergmid] = $this->build($oldstart, $now);
         $before = $this->dates($gmid);
         $otherbefore = $this->dates($othergmid);
@@ -160,6 +163,8 @@ final class reset_dates_test extends \advanced_testcase {
         $this->assertTrue($DB->record_exists('googlemeet_attendance_sync', ['eventid' => $sessions['past']]));
         $this->assertFalse($DB->record_exists('googlemeet_attendance_sync', ['eventid' => $sessions['future']]));
         $this->assertTrue($DB->record_exists('googlemeet_attendance_sync', ['eventid' => $sessions['read']]));
+        $this->assertFalse($DB->record_exists('googlemeet_attendance', ['eventid' => $sessions['future']]));
+        $this->assertTrue($DB->record_exists('googlemeet_attendance', ['eventid' => $sessions['read']]));
 
         $component = get_string('modulenameplural', 'googlemeet');
         $items = array_filter($status, static fn(array $row): bool => $row['component'] === $component);

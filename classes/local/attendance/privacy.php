@@ -111,8 +111,8 @@ class privacy {
             return;
         }
         [$csql, $cparams] = $DB->get_in_or_equal($contextids, SQL_PARAMS_NAMED);
-        $sql = "SELECT ga.id, cm.id AS cmid, ge.eventdate, ga.displayname, ga.email, ga.timejoined, ga.timeleft,
-                       ga.durationseconds, ga.sessions
+        $sql = "SELECT ga.id, cm.id AS cmid, ge.eventdate, ga.displayname, ga.email, ga.googleuserid, ga.participanttype,
+                       ga.matchedby, ga.timejoined, ga.timeleft, ga.durationseconds, ga.sessions, ga.timecreated, ga.timemodified
                   FROM {context} c
                   JOIN {course_modules} cm ON cm.id = c.instanceid AND c.contextlevel = :contextlevel
                   JOIN {modules} m ON m.id = cm.module AND m.name = :modname
@@ -129,10 +129,15 @@ class privacy {
                 'session' => $row->eventdate ? transform::datetime($row->eventdate) : '',
                 'meetname' => $row->displayname,
                 'email' => $row->email,
+                'googleuserid' => $row->googleuserid,
+                'participanttype' => report::participanttype_label((string)$row->participanttype),
+                'matchedby' => report::matchedby_label((string)$row->matchedby),
                 'timejoined' => transform::datetime($row->timejoined),
                 'timeleft' => transform::datetime($row->timeleft),
                 'durationseconds' => (int)$row->durationseconds,
                 'sessions' => (int)$row->sessions,
+                'timecreated' => transform::datetime($row->timecreated),
+                'timemodified' => transform::datetime($row->timemodified),
             ];
         }
         foreach ($grouped as $cmid => $sessions) {
@@ -164,32 +169,77 @@ class privacy {
     /**
      * Delete attendance of an activity, optionally only for some users.
      *
+     * An erased participant leaves an empty row ({@see service::MATCH_ERASED}): no user, name, e-mail,
+     * Google id or time, only a keyed hash of what identified them in the session, so that a later read
+     * of that session, which a teacher asks without knowing about the erasure, does not store them
+     * again ({@see service::store()}). Those rows go with the activity only.
+     *
      * For everyone, the unmatched participants (userid 0) go too, and the fetch state is marked
-     * done and emptied as course reset does ({@see \mod_googlemeet\local\recording_cleanup::delete_user_data()}),
-     * so the task does not read the deleted sessions from Google again.
+     * done and emptied, so the task does not read the deleted sessions from Google again; a teacher who
+     * asks for one decides to have it back.
      *
      * @param int $googlemeetid Activity id.
      * @param int[]|null $userids Users, or null for everyone.
-     * @return void
+     * @return int Participants deleted.
+     * @throws \moodle_exception attendance_busy when the activity's attendance stays locked.
      */
-    public static function delete(int $googlemeetid, ?array $userids = null): void {
-        global $DB;
+    public static function delete(int $googlemeetid, ?array $userids = null): int {
+        return service::with_lock($googlemeetid, static function () use ($googlemeetid, $userids): int {
+            global $DB;
 
-        if ($userids === null) {
-            $DB->delete_records('googlemeet_attendance', ['googlemeetid' => $googlemeetid]);
-            $DB->execute(
-                "UPDATE {googlemeet_attendance_sync}
-                    SET status = :done, participants = 0, matched = 0, message = NULL, nextattempt = 0
-                  WHERE googlemeetid = :googlemeetid",
-                ['done' => service::STATUS_DONE, 'googlemeetid' => $googlemeetid]
+            if ($userids === null) {
+                $select = 'googlemeetid = :googlemeetid AND matchedby <> :erased';
+                $params = ['googlemeetid' => $googlemeetid, 'erased' => service::MATCH_ERASED];
+                $count = $DB->count_records_select('googlemeet_attendance', $select, $params);
+                $DB->delete_records_select('googlemeet_attendance', $select, $params);
+                $DB->execute(
+                    "UPDATE {googlemeet_attendance_sync}
+                        SET status = :done, participants = 0, matched = 0, message = NULL, nextattempt = 0
+                      WHERE googlemeetid = :googlemeetid",
+                    ['done' => service::STATUS_DONE, 'googlemeetid' => $googlemeetid]
+                );
+                return $count;
+            }
+            // Zero is every unmatched participant, never a user.
+            $userids = array_filter(array_map('intval', $userids));
+            if (!$userids) {
+                return 0;
+            }
+            [$usql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
+            $rows = $DB->get_records_select(
+                'googlemeet_attendance',
+                "googlemeetid = :googlemeetid AND userid $usql",
+                ['googlemeetid' => $googlemeetid] + $params
             );
-            return;
-        }
-        if (!$userids) {
-            return;
-        }
-        [$usql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
-        $params['googlemeetid'] = $googlemeetid;
-        $DB->delete_records_select('googlemeet_attendance', "googlemeetid = :googlemeetid AND userid $usql", $params);
+            foreach ($rows as $row) {
+                $DB->update_record('googlemeet_attendance', (object)[
+                    'id' => $row->id,
+                    'userid' => 0,
+                    'email' => null,
+                    'displayname' => null,
+                    'googleuserid' => self::erased_id(service::person_key((array)$row)),
+                    'participanttype' => 'signedin',
+                    'matchedby' => service::MATCH_ERASED,
+                    'timejoined' => 0,
+                    'timeleft' => 0,
+                    'durationseconds' => 0,
+                    'sessions' => 0,
+                    'timecreated' => 0,
+                    'timemodified' => 0,
+                ]);
+            }
+            service::recount($googlemeetid);
+            return count($rows);
+        });
+    }
+
+    /**
+     * What an erased participant's row keeps in place of their Google id: a hash only this site can compute.
+     *
+     * @param string $personkey Identity in the session ({@see service::person_key()}).
+     * @return string
+     */
+    public static function erased_id(string $personkey): string {
+        return 'erased:' . hash_hmac('sha256', $personkey, get_site_identifier());
     }
 }

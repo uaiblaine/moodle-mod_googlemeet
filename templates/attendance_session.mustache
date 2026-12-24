@@ -17,45 +17,99 @@
 {{!
     @template mod_googlemeet/attendance_session
 
-    One session of attendance.php: fetch status, refetch button, export selector and the participants.
+    One session of attendance.php: fetch status, refetch button, export selector, the staff section
+    and the participants, or the pairing view (mod_googlemeet/attendance_pairing) in their place.
     A row carries a link form (unmatched participant) or an unlink form (matched one) only when the
     viewer may manage attendance; both post action=link with the sesskey, the unlink one with userid 0.
+    The staff rows (organiser first) carry the unlink form on a present row under the same rule.
 
-    refetchhtml and downloadselector are core renderer output; every other value is plain text. The
-    unlink form stays on one line: any whitespace before its button would render as a space after the
-    student's name.
+    An unmatched participant has a name in Meet and no student yet, so the row says it in that column only.
+    On a phone each row of people stands alone and its cells carry their column's name (data-label).
+
+    refetchhtml and downloadselector are core renderer output; every other value is plain text.
 
     Example context (json):
     {
         "heading": "Session of 9 October 2025, 4:53 PM", "statuslabel": "Error reading attendance",
-        "haserror": true, "errormessage": "Quota exceeded", "hasrefetch": true,
+        "statusclass": "googlemeet-status--danger", "haserror": true, "errormessage": "Quota exceeded", "hasrefetch": true,
         "refetchhtml": "<button type=\"submit\" class=\"btn btn-secondary\">Read attendance again</button>",
         "hasrows": true, "downloadselector": "", "formaction": "#", "cmid": 3, "sessionid": 7,
         "sesskey": "abc123",
         "options": [{"value": 0, "label": "Choose a student", "selected": true},
                     {"value": 12, "label": "Ana Pérez", "selected": false}],
         "rows": [
-            {"name": "Bruno Silva", "canlink": false, "canunlink": true, "attendanceid": 41,
+            {"name": "Bruno Silva", "unmatched": false, "canlink": false, "canunlink": true, "attendanceid": 41,
              "selectid": "googlemeet-attendance-link-41", "linklabel": "",
              "unlinktitle": "Undo the match of \"Bruno\" with this student", "kindlabel": "Attended",
              "hasmatchedby": true, "matchedby": "by e-mail", "meetname": "Bruno", "joined": "4:53 PM",
              "left": "5:23 PM", "minutes": "31", "last": false},
-            {"name": "Visitor", "canlink": true, "canunlink": false, "attendanceid": 42,
+            {"name": "Visitor", "unmatched": true, "canlink": true, "canunlink": false, "attendanceid": 42,
              "selectid": "googlemeet-attendance-link-42", "linklabel": "Student for participant Visitor",
              "unlinktitle": "", "kindlabel": "Not matched", "hasmatchedby": false, "matchedby": "",
              "meetname": "Visitor", "joined": "4:55 PM", "left": "5:20 PM", "minutes": "25", "last": true}
-        ]
+        ],
+        "hasstaff": true,
+        "staff": [
+            {"name": "Olga Organiser", "organiser": true, "roles": "Teacher", "canunlink": true, "attendanceid": 40,
+             "unlinktitle": "Undo the match of \"Olga\" with this student", "kindlabel": "Attended",
+             "joined": "4:58 PM", "left": "5:53 PM", "minutes": "55", "minuteslate": "5", "last": false},
+            {"name": "Tito Tutor", "organiser": false, "roles": "Non-editing teacher", "canunlink": false,
+             "attendanceid": 0, "unlinktitle": "", "kindlabel": "Did not attend", "joined": "", "left": "",
+             "minutes": "", "minuteslate": "", "last": true}
+        ],
+        "canpair": true, "pairurl": "#", "pairview": false, "pairing": null
     }
 }}
 <h3>{{heading}}</h3>
-<p>{{statuslabel}}{{#haserror}} · {{errormessage}}{{/haserror}}</p>
-{{#hasrefetch}}
-<div class="mb-3">{{{refetchhtml}}}</div>
-{{/hasrefetch}}
-{{#hasrows}}
+{{#pairview}}
+{{#pairing}}
+{{> mod_googlemeet/attendance_pairing }}
+{{/pairing}}
+{{/pairview}}
+{{^pairview}}
+<p class="googlemeet-attendance-status"><span class="googlemeet-status {{statusclass}}">{{statuslabel}}</span>{{#haserror}} {{errormessage}}{{/haserror}} <a href="#googlemeet-attendance-list">{{#str}} attendance_all_sessions, mod_googlemeet {{/str}}</a></p>
+<div class="googlemeet-attendance-actions">
+{{#canpair}}
+<a class="btn btn-secondary googlemeet-attendance-pairlink" href="{{pairurl}}">{{#str}} attendance_pair, mod_googlemeet {{/str}}</a>
+{{/canpair}}
+{{{refetchhtml}}}
 {{{downloadselector}}}
+</div>
+{{#hasstaff}}
+<h4 class="h5 googlemeet-attendance-heading">{{#str}} attendance_staff, mod_googlemeet {{/str}}</h4>
 <div class="table-responsive">
-    <table class="generaltable googlemeet-attendance-table">
+    <table class="generaltable googlemeet-people googlemeet-attendance-staff">
+        <thead>
+            <tr>
+                <th class="header c0" scope="col">{{#str}} attendance_col_name, mod_googlemeet {{/str}}</th>
+                <th class="header c1" scope="col">{{#str}} attendance_col_role, mod_googlemeet {{/str}}</th>
+                <th class="header c2" scope="col">{{#str}} attendance_col_status, mod_googlemeet {{/str}}</th>
+                <th class="header c3" scope="col">{{#str}} attendance_col_joined, mod_googlemeet {{/str}}</th>
+                <th class="header c4" scope="col">{{#str}} attendance_col_left, mod_googlemeet {{/str}}</th>
+                <th class="header c5" scope="col">{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}</th>
+                <th class="header c6 lastcol" scope="col">{{#str}} attendance_col_minuteslate, mod_googlemeet {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#staff}}
+            <tr{{#last}} class="lastrow"{{/last}}>
+                <td class="cell c0"><span class="googlemeet-people-name">{{name}}</span>{{#organiser}} <span class="googlemeet-status">{{#str}} attendance_organiser, mod_googlemeet {{/str}}</span>{{/organiser}}{{#canunlink}} <form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unlink"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-outline-secondary btn-sm" title="{{unlinktitle}}">{{#str}} attendance_unlink, mod_googlemeet {{/str}}</button></form>{{/canunlink}}</td>
+                <td class="cell c1" data-label="{{#str}} attendance_col_role, mod_googlemeet {{/str}}">{{roles}}</td>
+                <td class="cell c2" data-label="{{#str}} attendance_col_status, mod_googlemeet {{/str}}">{{kindlabel}}</td>
+                <td class="cell c3" data-label="{{#str}} attendance_col_joined, mod_googlemeet {{/str}}">{{joined}}</td>
+                <td class="cell c4" data-label="{{#str}} attendance_col_left, mod_googlemeet {{/str}}">{{left}}</td>
+                <td class="cell c5" data-label="{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}">{{minutes}}</td>
+                <td class="cell c6 lastcol" data-label="{{#str}} attendance_col_minuteslate, mod_googlemeet {{/str}}">{{minuteslate}}</td>
+            </tr>
+            {{/staff}}
+        </tbody>
+    </table>
+</div>
+{{/hasstaff}}
+{{#hasrows}}
+<h4 class="h5 googlemeet-attendance-heading">{{#str}} attendance_students, mod_googlemeet {{/str}}</h4>
+<div class="table-responsive">
+    <table class="generaltable googlemeet-people googlemeet-attendance-table">
         <thead>
             <tr>
                 <th class="header c0" scope="col">{{#str}} attendance_col_student, mod_googlemeet {{/str}}</th>
@@ -68,10 +122,10 @@
         </thead>
         <tbody>
             {{#rows}}
-            <tr{{#last}} class="lastrow"{{/last}}>
-                <td class="cell c0">{{name}}{{#canunlink}}<form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unlink"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-link btn-sm p-0 ms-2" title="{{unlinktitle}}">{{#str}} attendance_unlink, mod_googlemeet {{/str}}</button></form>{{/canunlink}}
+            <tr class="{{#unmatched}}googlemeet-people-unmatched{{/unmatched}}{{#last}} lastrow{{/last}}">
+                <td class="cell c0">{{^unmatched}}<span class="googlemeet-people-name">{{name}}</span>{{/unmatched}}{{#canunlink}} <form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unlink"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-outline-secondary btn-sm" title="{{unlinktitle}}">{{#str}} attendance_unlink, mod_googlemeet {{/str}}</button></form>{{/canunlink}}
                     {{#canlink}}
-                    <form method="post" action="{{formaction}}" class="d-flex flex-wrap gap-1 mt-1 googlemeet-attendance-link">
+                    <form method="post" action="{{formaction}}" class="d-flex flex-wrap gap-1 googlemeet-attendance-link">
                         <input type="hidden" name="id" value="{{cmid}}">
                         <input type="hidden" name="session" value="{{sessionid}}">
                         <input type="hidden" name="action" value="link">
@@ -87,14 +141,15 @@
                     </form>
                     {{/canlink}}
                 </td>
-                <td class="cell c1">{{kindlabel}}{{#hasmatchedby}}<small class="text-muted"> ({{matchedby}})</small>{{/hasmatchedby}}</td>
-                <td class="cell c2">{{meetname}}</td>
-                <td class="cell c3">{{joined}}</td>
-                <td class="cell c4">{{left}}</td>
-                <td class="cell c5 lastcol">{{minutes}}</td>
+                <td class="cell c1" data-label="{{#str}} attendance_col_status, mod_googlemeet {{/str}}">{{kindlabel}}{{#hasmatchedby}}<small class="text-muted"> ({{matchedby}})</small>{{/hasmatchedby}}</td>
+                <td class="cell c2" data-label="{{#str}} attendance_col_meetname, mod_googlemeet {{/str}}">{{meetname}}</td>
+                <td class="cell c3" data-label="{{#str}} attendance_col_joined, mod_googlemeet {{/str}}">{{joined}}</td>
+                <td class="cell c4" data-label="{{#str}} attendance_col_left, mod_googlemeet {{/str}}">{{left}}</td>
+                <td class="cell c5 lastcol" data-label="{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}">{{minutes}}</td>
             </tr>
             {{/rows}}
         </tbody>
     </table>
 </div>
 {{/hasrows}}
+{{/pairview}}

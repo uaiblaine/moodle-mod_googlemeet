@@ -32,6 +32,15 @@ use stdClass;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class recordings {
+    /** @var int Seconds after a recording was made during which its notes and transcript are still looked for. */
+    public const LATE_DOCUMENTS_AGE = 14 * DAYSECS;
+
+    /** @var int[] Seconds before each look for the documents of a new recording that came without them. */
+    private const LATE_DOCUMENTS_DELAYS = [3 * HOURSECS, 12 * HOURSECS, 36 * HOURSECS];
+
+    /** @var int Recordings of one activity whose late documents are looked for in one run. */
+    private const LATE_DOCUMENTS_LIMIT = 50;
+
     /**
      * List recordings with their display, AI and status fields for the templates.
      *
@@ -60,7 +69,7 @@ class recordings {
             'googlemeet_recordings',
             $params,
             'createdtime ' . $order,
-            'id,googlemeetid,name,createdtime,duration,webviewlink,visible',
+            'id,googlemeetid,name,createdtime,duration,webviewlink,visible,placement,sessionid,recordingstart,recordingend',
             $offset,
             $limit
         );
@@ -87,13 +96,11 @@ class recordings {
 
         $formattedrecordings = [];
         foreach ($recordings as $recording) {
+            $recording->webviewlink = recording_media::drive_url($recording->webviewlink);
             $recording->originalname = $recording->name;
             $recording->displayname = self::display_name((string)$recording->name);
             $recording->createdtimeformatted = userdate($recording->createdtime);
-            // Card date chip only; full timestamps (createdtimeformatted) stay as userdate() returns them.
-            $recording->createddateshort = recording_format::format_date_chip(
-                userdate($recording->createdtime, get_string('strftimedm', 'googlemeet'))
-            );
+            $recording->createddateshort = recording_format::short_date((int)$recording->createdtime, 'strftimedmy');
             $recording->isnew = recording_format::recording_is_new((int)$recording->createdtime, time(), 7);
             $recording->dategroup = recording_format::recording_date_group((int)$recording->createdtime);
 
@@ -141,7 +148,7 @@ class recordings {
                 $recording->aitopicsvisible = $tp['visible'];
                 $recording->aitopicsoverflow = $tp['overflow'];
                 $recording->aimodel = $ai->aimodel;
-                $recording->aidate = userdate($ai->timemodified, get_string('strftimedmy', 'googlemeet'));
+                $recording->aidate = recording_format::short_date((int)$ai->timemodified, 'strftimedmy');
             } else {
                 $recording->hasai = false;
                 $recording->aisummary = '';
@@ -180,21 +187,33 @@ class recordings {
     /**
      * Synchronizes Google Drive recordings with the database.
      *
-     * New Drive files are inserted, trashed rows that reappear are restored, and active rows missing
-     * from Drive are moved to the trash. Requires mod/googlemeet:syncgoogledrive in the module context.
+     * New Drive files are inserted, and trashed rows that reappear are restored when the sync itself had
+     * trashed them ({@see recording_cleanup::sync_may_restore()}). An active row the
+     * search did not return is moved to the trash only when $gonefilter confirms its Drive file is
+     * gone (deleted or in the Drive trash): absence from a search is not a fact about the file, and a
+     * change in how recordings are searched must not empty an activity. Each new row gets its
+     * placement ({@see recording_locator::placement()}); an extra starts hidden from students, and so does a
+     * file found only by a name the organiser never saved (->unvouched). A row
+     * whose session or recorded span this sync fills gets its placement recomputed, unless a teacher
+     * placed it. Requires mod/googlemeet:syncgoogledrive in the module context.
      *
      * @param int $googlemeetid the googlemeet ID
      * @param array $files Drive recording objects (recordingId, name, createdTime, duration, webViewLink, optional
-     *     notestext/transcripttext); entries with ->unprocessed set are neither inserted nor restored.
+     *     notestext/notesdocid, transcripttext/transcriptfileid, and the lookup fields source, sessionid,
+     *     conferencerecord, recordingstart, recordingend); entries with ->unprocessed set are neither inserted nor
+     *     restored. The lookup fields of an existing row are refreshed by {@see self::lookup_fields_update()}.
      * @param bool $deferenrichment Queue one process_recording_enrichment task for the new and restored recordings
      *     instead of queuing AI analysis and new-recording notifications here.
-     * @return array 'recordings' list, 'stats' (inserted, updated, deleted, trashed, restored counts),
-     *     'newrecordingids' and 'restoredrecordingids'.
+     * @param callable|null $gonefilter Receives the Drive ids of active rows missing from $files and returns those
+     *     whose file is gone ({@see \mod_googlemeet\client::drive_files_gone()}); null trashes nothing.
+     * @return array 'recordings' list, 'stats' (inserted, updated (rows given notes or lookup fields), trashed,
+     *     restored counts, and 'missing': active rows the search did not return but kept), 'newrecordingids' and
+     *     'restoredrecordingids'.
      * @throws \dml_exception
      * @throws \required_capability_exception
      * @throws \moodle_exception
      */
-    public static function sync_recordings($googlemeetid, $files, bool $deferenrichment = false) {
+    public static function sync_recordings($googlemeetid, $files, bool $deferenrichment = false, ?callable $gonefilter = null) {
         global $DB;
 
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeetid, 0, false, MUST_EXIST);
@@ -202,6 +221,10 @@ class recordings {
         require_capability('mod/googlemeet:syncgoogledrive', $context);
 
         $googlemeetrecordings = $DB->get_records('googlemeet_recordings', ['googlemeetid' => $googlemeetid]);
+
+        // Scheduled sessions and the shortest class recording, for the placement rule.
+        $sessions = self::sessions_by_id((int)$googlemeetid);
+        $extraminutes = recording_locator::extra_minutes();
 
         // Lookup maps keyed by the Drive recording id.
         $recordingsbyid = [];
@@ -230,7 +253,7 @@ class recordings {
                 $insertrecordings[] = $file;
                 continue;
             }
-            if (!empty($recordingsbyid[$file->recordingId]->deleted)) {
+            if (recording_cleanup::sync_may_restore($recordingsbyid[$file->recordingId])) {
                 $restorerecordings[] = $file;
             }
         }
@@ -241,14 +264,17 @@ class recordings {
             'updated' => 0,
             'trashed' => 0,
             'restored' => 0,
+            'missing' => 0,
         ];
 
+        // Drive id => row id of active rows the search did not return.
+        $missing = [];
         $updatednotes = 0;
         foreach ($googlemeetrecordings as $googlemeetrecording) {
             if (!isset($fileidsmap[$googlemeetrecording->recordingid])) {
                 if (empty($googlemeetrecording->deleted)) {
-                    // Active recording no longer in Drive: trashed below.
-                    $trashrecordings[] = $googlemeetrecording->id;
+                    // Not returned by the search: trashed below only if Drive confirms the file is gone.
+                    $missing[$googlemeetrecording->recordingid] = $googlemeetrecording->id;
                 }
                 continue;
             }
@@ -258,25 +284,53 @@ class recordings {
             }
 
             // Backfill notes for an active recording that just received them (Gemini notes are often
-            // published after the recording first synced). Notes are the only field refreshed on
-            // active rows; their Drive metadata is not updated.
-            if (
-                empty($googlemeetrecording->notestext)
-                    && !empty($fileidsmap[$googlemeetrecording->recordingid])
-            ) {
-                $incoming = $filesbyid[$googlemeetrecording->recordingid] ?? null;
-                if ($incoming && !empty($incoming->notestext)) {
-                    $DB->update_record('googlemeet_recordings', (object)[
-                        'id' => $googlemeetrecording->id,
-                        'notestext' => $incoming->notestext,
-                        'notesdocid' => $incoming->notesdocid ?? null,
-                        'timemodified' => time(),
-                    ]);
-                    $updatednotes++;
+            // published after the recording first synced), and the session and recorded times a later
+            // source found. The Drive metadata of an active row is not updated.
+            $incoming = $filesbyid[$googlemeetrecording->recordingid] ?? null;
+            if (!$incoming || isset($incoming->unprocessed)) {
+                continue;
+            }
+            $update = self::lookup_fields_update($googlemeetrecording, $incoming);
+            $update += self::placement_update($googlemeetrecording, $update, $sessions, $extraminutes);
+            if (empty($googlemeetrecording->notestext) && !empty($incoming->notestext)) {
+                $update += recording_notes::new_content($incoming->notestext, $incoming->notesdocid ?? null);
+            }
+            if (empty($googlemeetrecording->transcripttext) && !empty($incoming->transcripttext)) {
+                $update['transcripttext'] = $incoming->transcripttext;
+                $update['transcriptfileid'] = $incoming->transcriptfileid ?? null;
+            }
+            // Documents Meet named after the recording was stored: the enrichment task reads them.
+            foreach (['notesdocid' => 'notestext', 'transcriptfileid' => 'transcripttext'] as $docfield => $textfield) {
+                if (
+                    empty($googlemeetrecording->$textfield) && empty($googlemeetrecording->$docfield)
+                        && !empty($incoming->$docfield) && !isset($update[$docfield])
+                ) {
+                    $update[$docfield] = $incoming->$docfield;
+                }
+            }
+            $update = erased_texts::drop((int)$googlemeetrecording->id, $update);
+            if ($update) {
+                $DB->update_record('googlemeet_recordings', (object)($update + [
+                    'id' => $googlemeetrecording->id,
+                    'timemodified' => time(),
+                ]));
+                $updatednotes++;
+                if (($update['placement'] ?? '') === recording_locator::PLACEMENT_MAIN) {
+                    \mod_googlemeet\ai_service::queue_automatically([(int)$googlemeetrecording->id]);
                 }
             }
         }
         $stats['updated'] = $updatednotes;
+
+        if ($missing) {
+            $gone = $gonefilter !== null ? array_flip(($gonefilter)(array_map('strval', array_keys($missing)))) : [];
+            foreach ($missing as $driveid => $rowid) {
+                if (isset($gone[(string)$driveid])) {
+                    $trashrecordings[] = $rowid;
+                }
+            }
+            $stats['missing'] = count($missing) - count($trashrecordings);
+        }
 
         if ($trashrecordings) {
             [$insql, $inparams] = $DB->get_in_or_equal($trashrecordings, SQL_PARAMS_NAMED);
@@ -292,14 +346,21 @@ class recordings {
                                  timedeleted = :timedeleted,
                                  trashreason = :trashreason,
                                  timemodified = :timemodified
-                           WHERE id $insql", $params);
+                           WHERE id $insql AND deleted = 0", $params);
             $stats['trashed'] = count($trashrecordings);
         }
 
         if ($restorerecordings) {
             $restoredrecordingids = [];
             foreach ($restorerecordings as $restorerecording) {
-                $existing = $recordingsbyid[$restorerecording->recordingId];
+                // Read again: Drive was asked about other files since, time enough for a teacher to delete it.
+                $existing = $DB->get_record(
+                    'googlemeet_recordings',
+                    ['id' => $recordingsbyid[$restorerecording->recordingId]->id]
+                );
+                if (!$existing || !recording_cleanup::sync_may_restore($existing)) {
+                    continue;
+                }
                 $restoredrecordingids[] = (int)$existing->id;
                 $update = (object)[
                     'id' => $existing->id,
@@ -314,12 +375,19 @@ class recordings {
                     'timemodified' => time(),
                 ];
                 if (empty($existing->notestext) && !empty($restorerecording->notestext)) {
-                    $update->notestext = $restorerecording->notestext;
-                    $update->notesdocid = $restorerecording->notesdocid ?? null;
+                    $notes = recording_notes::new_content($restorerecording->notestext, $restorerecording->notesdocid ?? null);
+                    foreach ($notes as $field => $value) {
+                        $update->$field = $value;
+                    }
                 }
-                $DB->update_record('googlemeet_recordings', $update);
+                $lookup = self::lookup_fields_update($existing, $restorerecording);
+                $lookup += self::placement_update($existing, $lookup, $sessions, $extraminutes);
+                foreach ($lookup as $field => $value) {
+                    $update->$field = $value;
+                }
+                $DB->update_record('googlemeet_recordings', (object)erased_texts::drop((int)$existing->id, (array)$update));
             }
-            $stats['restored'] = count($restorerecordings);
+            $stats['restored'] = count($restoredrecordingids);
         } else {
             $restoredrecordingids = [];
         }
@@ -338,32 +406,37 @@ class recordings {
                 $recording->deleted = 0;
                 $recording->timedeleted = 0;
                 $recording->timemodified = time();
-
-                // Add transcript if available.
-                if (!empty($insertrecording->transcripttext)) {
-                    $recording->transcripttext = $insertrecording->transcripttext;
-                    $recording->transcriptfileid = $insertrecording->transcriptfileid ?? null;
+                $recording->source = (string)($insertrecording->source ?? '') ?: recording_locator::SOURCE_DRIVESEARCH;
+                $recording->sessionid = (int)($insertrecording->sessionid ?? 0) ?: null;
+                $recording->conferencerecord = (string)($insertrecording->conferencerecord ?? '') ?: null;
+                $recording->recordingstart = (int)($insertrecording->recordingstart ?? 0);
+                $recording->recordingend = (int)($insertrecording->recordingend ?? 0);
+                // An extra (outside the schedule or too short) waits hidden until a teacher shows it.
+                $recording->placement = recording_locator::placement_of($recording, $sessions, $extraminutes);
+                if ($recording->placement === recording_locator::PLACEMENT_EXTRA || !empty($insertrecording->unvouched)) {
+                    $recording->visible = 0;
                 }
 
-                // Add notes if available.
+                // Add transcript if available. A document id alone (a Meet transcript a deferred sync has
+                // not read yet) is kept for the enrichment task.
+                if (!empty($insertrecording->transcripttext)) {
+                    $recording->transcripttext = $insertrecording->transcripttext;
+                }
+                if (!empty($insertrecording->transcriptfileid)) {
+                    $recording->transcriptfileid = $insertrecording->transcriptfileid;
+                }
+
+                // Add notes if available, or the notes document Meet named for the enrichment task.
                 if (!empty($insertrecording->notestext)) {
                     $recording->notestext = $insertrecording->notestext;
-                    $recording->notesdocid = $insertrecording->notesdocid ?? null;
+                }
+                if (!empty($insertrecording->notesdocid)) {
+                    $recording->notesdocid = $insertrecording->notesdocid;
                 }
 
                 $newrecordingids[] = $DB->insert_record('googlemeet_recordings', $recording);
             }
             $stats['inserted'] = count($insertrecordings);
-
-            $aiautogenerate = !$deferenrichment && !empty(get_config('googlemeet', 'ai_autogenerate'));
-            if ($aiautogenerate) {
-                $aiservice = new \mod_googlemeet\ai_service();
-                if ($aiservice->is_available()) {
-                    foreach ($newrecordingids as $recordingid) {
-                        $aiservice->queue_for_analysis($recordingid);
-                    }
-                }
-            }
 
             if (!$deferenrichment && $DB->record_exists('googlemeet_recording_subs', ['googlemeetid' => $googlemeetid])) {
                 $task = new \mod_googlemeet\task\notify_new_recordings();
@@ -376,17 +449,24 @@ class recordings {
             }
         }
 
+        if (!$deferenrichment) {
+            \mod_googlemeet\ai_service::queue_automatically(array_merge($newrecordingids, $restoredrecordingids));
+        }
+
         if ($deferenrichment) {
-            $enrichmentids = array_values(array_unique(array_merge($newrecordingids, $restoredrecordingids)));
+            $enrichmentids = array_values(array_unique(array_merge(
+                $newrecordingids,
+                $restoredrecordingids,
+                array_keys(self::missing_documents((int)$googlemeetid))
+            )));
             if (!empty($enrichmentids)) {
                 $task = new \mod_googlemeet\task\process_recording_enrichment();
                 $task->set_custom_data([
                     'googlemeetid' => $googlemeetid,
                     'recordingids' => $enrichmentids,
-                    // Restored recordings get their empty fields refilled but must not retrigger AI
-                    // analysis or "new recording" notifications (as without $deferenrichment, which
-                    // queues those for inserts only).
+                    // Only inserts are announced to the subscribers, as without $deferenrichment.
                     'newrecordingids' => $newrecordingids,
+                    'restoredrecordingids' => $restoredrecordingids,
                 ]);
                 \core\task\manager::queue_adhoc_task($task, true);
             }
@@ -401,6 +481,141 @@ class recordings {
             'newrecordingids' => $newrecordingids,
             'restoredrecordingids' => $restoredrecordingids,
         ];
+    }
+
+    /**
+     * Recent active recordings of an activity that still lack their Gemini notes or their transcript.
+     *
+     * One whose texts were erased lacks nothing ({@see erased_texts}).
+     *
+     * @param int $googlemeetid Activity id.
+     * @return stdClass[] Row id => id, recordingid, source, lacksnotes and lackstranscript (0 or 1), newest first.
+     */
+    public static function missing_documents(int $googlemeetid): array {
+        global $DB;
+
+        $nonotes = '(notestext IS NULL OR ' . $DB->sql_isempty('googlemeet_recordings', 'notestext', true, true) . ')';
+        $notranscript = '(transcripttext IS NULL OR '
+            . $DB->sql_isempty('googlemeet_recordings', 'transcripttext', true, true) . ')';
+        return $DB->get_records_select(
+            'googlemeet_recordings',
+            "googlemeetid = :googlemeetid AND deleted = 0 AND createdtime > :since AND ($nonotes OR $notranscript)
+                AND " . erased_texts::not_erased_sql(),
+            ['googlemeetid' => $googlemeetid, 'since' => time() - self::LATE_DOCUMENTS_AGE],
+            'createdtime DESC, id DESC',
+            "id, recordingid, source, CASE WHEN $nonotes THEN 1 ELSE 0 END AS lacksnotes,
+                CASE WHEN $notranscript THEN 1 ELSE 0 END AS lackstranscript",
+            0,
+            self::LATE_DOCUMENTS_LIMIT
+        );
+    }
+
+    /**
+     * Queue a later look for documents Google had not published when the recording was stored.
+     *
+     * No other sync may come: the session is closed, and it can be the last one or have no auto-sync.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $round 1 for the first look; past the last one nothing is queued.
+     * @return bool Whether a look is queued.
+     */
+    public static function queue_late_documents(int $googlemeetid, int $round): bool {
+        $delay = self::LATE_DOCUMENTS_DELAYS[$round - 1] ?? 0;
+        if (!$delay || !self::missing_documents($googlemeetid)) {
+            return false;
+        }
+        $task = new \mod_googlemeet\task\process_recording_enrichment();
+        $task->set_custom_data(['googlemeetid' => $googlemeetid, 'lateround' => $round]);
+        $task->set_next_run_time(time() + $delay);
+        \core\task\manager::queue_adhoc_task($task, true);
+        return true;
+    }
+
+    /**
+     * The lookup fields of an existing row that an incoming file changes.
+     *
+     * A Meet REST API match is authoritative: it sets the session and recorded times whatever an
+     * earlier source stored. Any other source only fills fields that are still empty. A row a teacher
+     * linked by hand or placed by hand is never rewritten, and no field is ever blanked.
+     *
+     * @param stdClass $existing Stored googlemeet_recordings row.
+     * @param stdClass $incoming Drive file of the sync (source, sessionid, conferencerecord, recordingstart,
+     *     recordingend).
+     * @return array Field => new value, empty when nothing changes.
+     */
+    public static function lookup_fields_update(stdClass $existing, stdClass $incoming): array {
+        if (($existing->source ?? '') === recording_locator::SOURCE_MANUAL || !empty($existing->placementmanual)) {
+            return [];
+        }
+        $source = (string)($incoming->source ?? '') ?: recording_locator::SOURCE_DRIVESEARCH;
+        $authoritative = $source === recording_locator::SOURCE_MEETAPI;
+        $values = [
+            'source' => $source,
+            'sessionid' => (int)($incoming->sessionid ?? 0),
+            'conferencerecord' => (string)($incoming->conferencerecord ?? ''),
+            'recordingstart' => (int)($incoming->recordingstart ?? 0),
+            'recordingend' => (int)($incoming->recordingend ?? 0),
+        ];
+        $changes = [];
+        foreach ($values as $field => $value) {
+            if ($value === 0 || $value === '') {
+                continue;
+            }
+            $current = $existing->$field ?? null;
+            // The source column is never empty (default drivesearch): only a Meet match changes it.
+            $empty = $field !== 'source' && empty($current);
+            if (($authoritative || $empty) && (string)$current !== (string)$value) {
+                $changes[$field] = $value;
+            }
+        }
+        return $changes;
+    }
+
+    /**
+     * The placement change a lookup-field update implies for an existing row.
+     *
+     * The placement is recomputed only when the update fills the session or the recorded span, and
+     * never on a row a teacher placed by hand. Visibility is left as it is: only a row the sync
+     * inserts as an extra starts hidden.
+     *
+     * @param stdClass $existing Stored googlemeet_recordings row.
+     * @param array $update Lookup fields about to be written ({@see self::lookup_fields_update()}).
+     * @param array $sessions Sessions of the activity keyed by id ({@see self::sessions_by_id()}).
+     * @param int $extraminutes Shortest class recording in minutes.
+     * @return array ['placement' => string] when it changes, else empty.
+     */
+    public static function placement_update(stdClass $existing, array $update, array $sessions, int $extraminutes): array {
+        if (!empty($existing->placementmanual)) {
+            return [];
+        }
+        if (!array_intersect_key($update, array_flip(['sessionid', 'recordingstart', 'recordingend']))) {
+            return [];
+        }
+        $merged = (object)($update + (array)$existing);
+        $placement = recording_locator::placement_of($merged, $sessions, $extraminutes);
+        if ($placement === (string)($existing->placement ?? recording_locator::PLACEMENT_MAIN)) {
+            return [];
+        }
+        return ['placement' => $placement];
+    }
+
+    /**
+     * Scheduled sessions of an activity keyed by id.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return array Session id => ['start' => int, 'end' => int].
+     */
+    public static function sessions_by_id(int $googlemeetid): array {
+        global $DB;
+        $sessions = [];
+        $records = $DB->get_records('googlemeet_events', ['googlemeetid' => $googlemeetid], '', 'id, eventdate, duration');
+        foreach ($records as $record) {
+            $sessions[(int)$record->id] = [
+                'start' => (int)$record->eventdate,
+                'end' => (int)$record->eventdate + (int)$record->duration,
+            ];
+        }
+        return $sessions;
     }
 
     /**
@@ -564,9 +779,10 @@ class recordings {
      * @param object $googlemeet Activity record.
      * @param context_module $context Activity context.
      * @param int $recordingid Recording id.
+     * @param int|null $userid User who asks, the current one when null.
      * @return object|false
      */
-    public static function get_accessible_recording($googlemeet, $context, int $recordingid) {
+    public static function get_accessible_recording($googlemeet, $context, int $recordingid, ?int $userid = null) {
         global $DB;
 
         $recording = $DB->get_record(
@@ -576,7 +792,7 @@ class recordings {
         if (!$recording) {
             return false;
         }
-        if (empty($recording->visible) && !has_capability('mod/googlemeet:editrecording', $context)) {
+        if (empty($recording->visible) && !has_capability('mod/googlemeet:editrecording', $context, $userid)) {
             return false;
         }
         return $recording;

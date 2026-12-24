@@ -33,6 +33,124 @@ use stdClass;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class creator {
+    /** @var string Problem: the activity names no organiser. */
+    public const PROBLEM_NONE = 'noorganiser';
+
+    /** @var string Problem: the organiser is deleted or suspended, or no single user has the organiser e-mail. */
+    public const PROBLEM_GONE = 'gone';
+
+    /** @var string Problem: the organiser has no active place in the course any more. */
+    public const PROBLEM_LEFT = 'left';
+
+    /** @var string Problem: the organiser may not sync recordings in the activity. */
+    public const PROBLEM_CAPABILITY = 'nocapability';
+
+    /** @var string Problem: the user linked a Google account that is not the organiser's. */
+    public const PROBLEM_ACCOUNT = 'otheraccount';
+
+    /**
+     * Why $user may not sync the activity, as far as Moodle alone can tell.
+     *
+     * A capability names a role, not somebody who may still enter: a suspended enrolment keeps the role, so
+     * an active enrolment (or the right to enter without one) is asked too.
+     *
+     * @param stdClass $googlemeet Activity record.
+     * @param stdClass|null $user The organiser ({@see self::resolve()}), or who acts with their Google account.
+     * @return string A PROBLEM_* reason, '' when nothing is wrong.
+     */
+    public static function problem(stdClass $googlemeet, ?stdClass $user): string {
+        if (trim((string)($googlemeet->creatoremail ?? '')) === '') {
+            return self::PROBLEM_NONE;
+        }
+        if ($user === null) {
+            return self::PROBLEM_GONE;
+        }
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, IGNORE_MISSING);
+        $context = $cm ? \context_module::instance($cm->id, IGNORE_MISSING) : null;
+        if (
+            !$context
+                || (!is_enrolled($context, $user, '', true) && !has_capability('moodle/course:view', $context, $user))
+        ) {
+            return self::PROBLEM_LEFT;
+        }
+        return has_capability('mod/googlemeet:syncgoogledrive', $context, $user) ? '' : self::PROBLEM_CAPABILITY;
+    }
+
+    /**
+     * Throw unless $user may sync the activity with the Google account they have linked.
+     *
+     * The account comes before the place in the course: a caller that only takes back what the plugin gave
+     * on Drive may go on when nothing but that place is missing.
+     *
+     * @param stdClass $googlemeet Activity record.
+     * @param stdClass $user User acting.
+     * @param string $linkedemail Their Google account, '' when Google did not say.
+     * @return void
+     * @throws organiser_exception When something is wrong that a retry does not change.
+     * @throws \core\oauth2\rest_exception When the account is not known now.
+     */
+    public static function require_organiser(stdClass $googlemeet, stdClass $user, string $linkedemail): void {
+        $problem = self::problem($googlemeet, $user);
+        if ($problem === self::PROBLEM_NONE) {
+            throw new organiser_exception($problem);
+        }
+        if (trim($linkedemail) === '') {
+            throw new \core\oauth2\rest_exception('503: Google did not say which account is linked');
+        }
+        if (!self::same_email($linkedemail, (string)$googlemeet->creatoremail)) {
+            throw new organiser_exception(self::PROBLEM_ACCOUNT);
+        }
+        if ($problem !== '') {
+            throw new organiser_exception($problem);
+        }
+    }
+
+    /**
+     * The fields among $posted that decide what the organiser's Drive is searched for and that the current
+     * user may not change.
+     *
+     * An activity with an organiser is searched with that person's Google account, so only they or a site
+     * administrator change its recording filter and its room. An organiser e-mail nobody matches yet counts:
+     * its user may appear later. A save that names the editor as the new organiser searches the editor's
+     * own Drive; whether they may is decided by {@see self::may_change_to_email()}.
+     *
+     * @param stdClass $stored Activity record before the save.
+     * @param array $posted Fields being saved (recordingfilter, url, creatoremail; absent = unchanged).
+     * @return string[] Refused field names, empty when the save may go on.
+     */
+    public static function denied_source_changes(stdClass $stored, array $posted): array {
+        if (self::may_change_source($stored)) {
+            return [];
+        }
+        if (isset($posted['creatoremail']) && !self::same_email((string)$posted['creatoremail'], (string)$stored->creatoremail)) {
+            return [];
+        }
+        $denied = [];
+        if (
+            array_key_exists('recordingfilter', $posted)
+                && trim((string)$posted['recordingfilter']) !== trim((string)$stored->recordingfilter)
+        ) {
+            $denied[] = 'recordingfilter';
+        }
+        $room = static fn($url): string => (string)(room_entry::clear_url($url) ?? trim((string)$url));
+        if (array_key_exists('url', $posted) && $room($posted['url']) !== $room($stored->url)) {
+            $denied[] = 'url';
+        }
+        return $denied;
+    }
+
+    /**
+     * Whether the current user decides what the sync of an activity searches for.
+     *
+     * @param stdClass $googlemeet Activity record (id, creatoremail, creatoruserid).
+     * @return bool True for the organiser, a site administrator, and anybody while there is no organiser.
+     */
+    public static function may_change_source(stdClass $googlemeet): bool {
+        global $USER;
+        $hasorganiser = (int)($googlemeet->creatoruserid ?? 0) > 0 || trim((string)($googlemeet->creatoremail ?? '')) !== '';
+        return !$hasorganiser || self::may_name_any_email() || self::is_creator($googlemeet, $USER);
+    }
+
     /**
      * The active Moodle user who acts for the activity, or null when there is none.
      *

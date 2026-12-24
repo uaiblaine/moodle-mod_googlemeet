@@ -212,6 +212,7 @@ final class creator_identity_test extends \advanced_testcase {
         $gm = $this->make_activity([
             'creatoremail' => 'organiser@example.com', 'creatoruserid' => $owner->id, 'attendanceenabled' => 1,
         ]);
+        $this->getDataGenerator()->enrol_user($owner->id, $gm->course, 'editingteacher');
         $DB->insert_record('googlemeet_events', (object)[
             'googlemeetid' => $gm->id, 'eventdate' => time() - 3 * HOURSECS, 'duration' => HOURSECS, 'timemodified' => time(),
         ]);
@@ -231,9 +232,10 @@ final class creator_identity_test extends \advanced_testcase {
             /**
              * Record which user the task runs as and return the double.
              *
+             * @param \stdClass $googlemeet Activity record.
              * @return \mod_googlemeet\local\attendance\source|null
              */
-            protected function get_source(): ?\mod_googlemeet\local\attendance\source {
+            protected function get_source(\stdClass $googlemeet): ?\mod_googlemeet\local\attendance\source {
                 global $USER;
                 $this->runas = (int)$USER->id;
                 return $this->source;
@@ -316,6 +318,7 @@ final class creator_identity_test extends \advanced_testcase {
         $gm = $this->make_activity([
             'creatoremail' => 'profe@example.com', 'creatoruserid' => $owner->id, 'autosynchours' => 1,
         ]);
+        $this->getDataGenerator()->enrol_user($owner->id, $gm->course, 'editingteacher');
         $DB->insert_record('googlemeet_events', (object)[
             'googlemeetid' => $gm->id, 'eventdate' => time() - 5 * HOURSECS, 'duration' => HOURSECS,
             'timemodified' => time(), 'autosynced' => 0, 'syncattempts' => 0, 'nextsyncattempt' => 0,

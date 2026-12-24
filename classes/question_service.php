@@ -17,6 +17,7 @@
 namespace mod_googlemeet;
 
 use core_question\local\bank\question_version_status;
+use mod_googlemeet\local\sync_log;
 use moodle_exception;
 use moodle_url;
 use question_bank;
@@ -189,6 +190,9 @@ class question_service {
     /**
      * Get or create this activity's module-context question category.
      *
+     * Creating takes a lock and looks again under it, so two tasks end with one category. Call it with $create
+     * before opening a transaction: the lock ends here, and the other task must then see the row.
+     *
      * @param stdClass $googlemeet Activity record.
      * @param stdClass $cm Course-module record.
      * @param \context_module $context Module context.
@@ -199,16 +203,38 @@ class question_service {
         global $DB;
 
         $idnumber = self::category_idnumber((int)$cm->id);
-        $category = $DB->get_record('question_categories', [
-            'contextid' => $context->id,
-            'idnumber' => $idnumber,
-        ]);
+        $conditions = ['contextid' => $context->id, 'idnumber' => $idnumber];
+        $category = $DB->get_record('question_categories', $conditions);
         if (!$category) {
             $category = $this->adopt_stale_category($context, $idnumber);
         }
         if ($category || !$create) {
             return $category ?: null;
         }
+
+        $factory = \core\lock\lock_config::get_lock_factory('mod_googlemeet');
+        $lock = $factory->get_lock('question_category_' . $context->id, 10);
+        if (!$lock) {
+            throw new gemini_transient_exception('The question category is being created by another task');
+        }
+        try {
+            return $DB->get_record('question_categories', $conditions)
+                ?: $this->create_category($googlemeet, $context, $idnumber);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Create the activity's question category. The caller holds the lock and has checked that there is none.
+     *
+     * @param stdClass $googlemeet Activity record.
+     * @param \context_module $context Module context.
+     * @param string $idnumber Its idnumber.
+     * @return stdClass
+     */
+    private function create_category(stdClass $googlemeet, \context_module $context, string $idnumber): stdClass {
+        global $DB;
 
         $topcategory = question_get_top_category($context->id, true);
         if (!$topcategory) {
@@ -398,14 +424,10 @@ class question_service {
               ORDER BY q.id DESC";
 
         $records = $DB->get_records_sql($sql, $params);
+        $allanswers = self::answers_by_question(array_keys($records));
         $questions = [];
         foreach ($records as $record) {
-            $answers = $DB->get_records(
-                'question_answers',
-                ['question' => $record->id],
-                'id ASC',
-                'id, answer, answerformat, fraction'
-            );
+            $answers = $allanswers[(int)$record->id] ?? [];
             $answerdata = [];
             $correctindex = 0;
             $index = 0;
@@ -485,6 +507,64 @@ class question_service {
         }
 
         return $practicequestions;
+    }
+
+    /**
+     * The given questions as the practice player shows them, without correctness data, in two queries.
+     *
+     * It checks nothing: the ids come from {@see local\practice_attempts::get_ready_question_map()}.
+     *
+     * @param int[] $questionids Question ids.
+     * @param \context_module $context Module context.
+     * @return array[] Question id => ['questionid', 'stem', 'options'], in the order of the ids; a question that
+     *     no longer exists is left out.
+     */
+    public function load_practice_questions(array $questionids, \context_module $context): array {
+        global $DB;
+
+        $records = $DB->get_records_list('question', 'id', $questionids, '', 'id, questiontext, questiontextformat');
+        $answers = self::answers_by_question(array_keys($records));
+        $questions = [];
+        foreach ($questionids as $questionid) {
+            $record = $records[$questionid] ?? null;
+            if (!$record) {
+                continue;
+            }
+            $questions[(int)$questionid] = [
+                'questionid' => (int)$questionid,
+                'stem' => format_text($record->questiontext, $record->questiontextformat, ['context' => $context]),
+                'options' => array_map(static function (stdClass $answer) use ($context): array {
+                    return [
+                        'answerid' => (int)$answer->id,
+                        'text' => format_text($answer->answer, $answer->answerformat, ['context' => $context]),
+                    ];
+                }, array_values($answers[(int)$questionid] ?? [])),
+            ];
+        }
+        return $questions;
+    }
+
+    /**
+     * The answers of several questions, in one query.
+     *
+     * @param int[] $questionids Question ids.
+     * @return stdClass[][] Question id => answer rows in id order.
+     */
+    private static function answers_by_question(array $questionids): array {
+        global $DB;
+
+        $answers = [];
+        $rows = $DB->get_records_list(
+            'question_answers',
+            'question',
+            $questionids,
+            'id ASC',
+            'id, question, answer, answerformat, fraction'
+        );
+        foreach ($rows as $row) {
+            $answers[(int)$row->question][] = $row;
+        }
+        return $answers;
     }
 
     /**
@@ -622,8 +702,8 @@ class question_service {
      * Load the optional local_questions leak-check library (fugaslib) if it is installed.
      *
      * The leak check lives in local_questions; this plugin must keep working when that
-     * plugin is missing or its API changes. In that case the check is skipped and a
-     * debugging notice is emitted (once per request) instead of a fatal error.
+     * plugin is missing or its API changes. In both cases the check is skipped; a changed API
+     * is told with a debugging notice (once per request) instead of a fatal error.
      *
      * @param string[] $functions Functions that must exist after loading the library.
      * @return bool True if the library is loaded and all required functions exist.
@@ -633,9 +713,11 @@ class question_service {
         static $warned = false;
 
         $path = $CFG->dirroot . '/local/questions/fugaslib.php';
-        if (file_exists($path)) {
-            require_once($path);
+        if (!file_exists($path)) {
+            // A site without that plugin has nothing to be told about.
+            return false;
         }
+        require_once($path);
         $missing = array_filter($functions, static function (string $fn): bool {
             return !function_exists($fn);
         });
@@ -675,7 +757,8 @@ class question_service {
      * Draft questions of the whole activity, grouped by recording.
      *
      * Only questions in this activity's own category, tagged with one of its
-     * non-deleted recordings, and in draft status are returned.
+     * non-deleted recordings, and in draft status are returned. The hidden recordings the
+     * current user cannot open are left out ({@see local\recordings::get_accessible_recording()}).
      *
      * @param stdClass $googlemeet Activity record.
      * @param stdClass $cm Course-module record.
@@ -689,12 +772,11 @@ class question_service {
         if (!$category) {
             return [];
         }
-        $recordings = $DB->get_records(
-            'googlemeet_recordings',
-            ['googlemeetid' => $googlemeet->id, 'deleted' => 0],
-            'createdtime ASC, id ASC',
-            'id, name'
-        );
+        $conditions = ['googlemeetid' => $googlemeet->id, 'deleted' => 0];
+        if (!has_capability('mod/googlemeet:editrecording', $context)) {
+            $conditions['visible'] = 1;
+        }
+        $recordings = $DB->get_records('googlemeet_recordings', $conditions, 'createdtime ASC, id ASC', 'id, name');
         if (!$recordings) {
             return [];
         }
@@ -940,7 +1022,7 @@ class question_service {
      * Check whether a generation adhoc task is currently queued for this recording.
      *
      * The LIKE only narrows the candidates: '"recordingid":1' is also a prefix of 12, 100, ... so
-     * the decoded custom data decides.
+     * the decoded custom data decides. A task without attempts left never runs again; core only keeps its row.
      *
      * @param int $recordingid Recording id.
      * @return bool
@@ -951,7 +1033,9 @@ class question_service {
         $candidates = $DB->get_fieldset_select(
             'task_adhoc',
             'customdata',
-            "(classname = :classname OR classname = :classname2) AND " . $DB->sql_like('customdata', ':needle', false, false),
+            "(classname = :classname OR classname = :classname2)
+                AND (attemptsavailable > 0 OR attemptsavailable IS NULL)
+                AND " . $DB->sql_like('customdata', ':needle', false, false),
             [
                 'classname' => '\\mod_googlemeet\\task\\generate_questions',
                 'classname2' => 'mod_googlemeet\\task\\generate_questions',
@@ -965,6 +1049,49 @@ class question_service {
             }
         }
         return false;
+    }
+
+    /**
+     * Record how the generation of questions of a recording ended, in the activity's operational log.
+     *
+     * @param int $googlemeetid Activity instance id.
+     * @param int $recordingid Recording id.
+     * @param string $error Reason shown to teachers, or '' when it worked.
+     * @return void
+     */
+    public function record_generation(int $googlemeetid, int $recordingid, string $error): void {
+        $id = sync_log::start($googlemeetid, sync_log::KIND_QUESTIONS, sync_log::STATUS_RUNNING);
+        sync_log::finish(
+            $id,
+            $error === '' ? sync_log::STATUS_SUCCESS : sync_log::STATUS_ERROR,
+            ['recordingid' => $recordingid],
+            $error
+        );
+    }
+
+    /**
+     * Why the last generation of questions of a recording failed.
+     *
+     * @param int $googlemeetid Activity instance id.
+     * @param int $recordingid Recording id.
+     * @return string Plain text; '' when it worked, or none ended within the log's retention.
+     */
+    public function last_generation_error(int $googlemeetid, int $recordingid): string {
+        global $DB;
+
+        $rows = $DB->get_records(
+            sync_log::TABLE,
+            ['googlemeetid' => $googlemeetid, 'kind' => sync_log::KIND_QUESTIONS],
+            'id DESC',
+            'id, status, stats, message'
+        );
+        foreach ($rows as $row) {
+            $stats = json_decode((string)$row->stats);
+            if ((int)($stats->recordingid ?? 0) === $recordingid) {
+                return $row->status === sync_log::STATUS_ERROR ? (string)$row->message : '';
+            }
+        }
+        return '';
     }
 
     /**

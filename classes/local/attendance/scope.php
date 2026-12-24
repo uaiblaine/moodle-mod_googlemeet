@@ -17,12 +17,13 @@
 namespace mod_googlemeet\local\attendance;
 
 /**
- * Site switch and Google OAuth scope management for Meet attendance.
+ * Site switch for Meet attendance and Google OAuth scope management for the Meet REST API.
  *
- * The Meet REST API scope is only requested while the site setting is on. Turning it on does not
- * upgrade the tokens teachers already granted: Moodle keeps refreshing the old refresh token, so
- * the teacher who organises the meetings has to unlink and link the Google account again. We
- * remember that relink in a user preference and show a notice until it happens.
+ * The Meet REST API scope is requested while real attendance is on or the recording sync reads the
+ * Meet meeting records ({@see self::requested()}). Turning either on does not upgrade the tokens
+ * teachers already granted: Moodle keeps refreshing the old refresh token, so the teacher who
+ * organises the meetings has to unlink and link the Google account again. We remember that relink
+ * in a user preference and show a notice until it happens.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -42,6 +43,20 @@ class scope {
      */
     public static function site_enabled(): bool {
         return !empty(get_config('googlemeet', 'attendanceenabled'));
+    }
+
+    /**
+     * Whether the Meet REST API scope is requested from Google.
+     *
+     * Attendance and the recording sync's Meet source both read the Meet REST API with the
+     * organiser's token. {@see self::site_enabled()} keeps meaning "attendance is on": the attendance
+     * pages and tasks read it, this decides the OAuth request and the grant record.
+     *
+     * @return bool
+     */
+    public static function requested(): bool {
+        return self::site_enabled()
+            || \mod_googlemeet\local\recording_locator::source_enabled(\mod_googlemeet\local\recording_locator::SOURCE_MEETAPI);
     }
 
     /**
@@ -65,10 +80,30 @@ class scope {
     }
 
     /**
+     * Whether the user has a Google account linked: a stored refresh token, or a login of this session.
+     *
+     * Asks Google nothing, so it does not say that Google still accepts the link.
+     *
+     * @param int $userid User id (the session's login counts for the current user only).
+     * @return bool
+     */
+    public static function has_link(int $userid): bool {
+        global $DB, $SESSION, $USER;
+
+        $issuerid = (int)get_config('googlemeet', 'issuerid');
+        if ($issuerid <= 0) {
+            return false;
+        }
+        return ((int)$USER->id === $userid && !empty($SESSION->{'oauth2-state-' . $issuerid}))
+            || $DB->record_exists('oauth2_refresh_token', ['userid' => $userid, 'issuerid' => $issuerid]);
+    }
+
+    /**
      * Called from the OAuth callback after the user linked Google.
      *
-     * Records the grant (when the Meet scope was requested) and removes refresh tokens left from
-     * earlier links with other scopes: core looks the refresh token up by user and issuer only, so
+     * Records the grant (when the Meet scope was requested, {@see self::requested()}), brings back the
+     * sessions that could not be read without it in every activity the user organises, and removes
+     * refresh tokens left from earlier links with other scopes: core looks the refresh token up by user and issuer only, so
      * a stale row could be picked instead of the new one.
      *
      * @param int $userid User id.
@@ -96,8 +131,41 @@ class scope {
             }
         }
 
-        if (self::site_enabled()) {
+        if (self::requested()) {
             set_user_preference(self::PREF_GRANTED, time(), $userid);
+            self::retry_sessions($userid);
+        }
+    }
+
+    /**
+     * Read again the sessions that failed for lack of permission in the activities the user organises.
+     *
+     * An activity whose attendance somebody is writing right now is left as it is: its organiser keeps
+     * the notice, and a teacher can ask for each session again.
+     *
+     * @param int $userid User id.
+     * @return void
+     */
+    private static function retry_sessions(int $userid): void {
+        global $DB;
+
+        $activities = $DB->get_records_sql(
+            "SELECT gm.id, gm.creatoruserid, gm.creatoremail
+               FROM {googlemeet} gm
+              WHERE (gm.creatoruserid = :userid OR gm.creatoruserid = 0)
+                    AND EXISTS (SELECT 1 FROM {googlemeet_attendance_sync} s WHERE s.googlemeetid = gm.id AND s.status = :scope)",
+            ['userid' => $userid, 'scope' => service::STATUS_SCOPE]
+        );
+        foreach ($activities as $googlemeet) {
+            if (!self::is_organiser($googlemeet, (object)['id' => $userid])) {
+                continue;
+            }
+            try {
+                service::retry_without_permission((int)$googlemeet->id, time());
+            } catch (\moodle_exception $e) {
+                debugging('mod_googlemeet: could not queue the attendance of activity #' . $googlemeet->id . ' again: '
+                    . $e->getMessage(), DEBUG_DEVELOPER);
+            }
         }
     }
 
@@ -148,8 +216,10 @@ class scope {
     /**
      * Whether the "link your Google account again" notice applies to this user and activity.
      *
-     * Only the organiser can fix it (the fetch runs with the organiser's token), so only the
-     * organiser gets the notice with the action; other teachers get organiser_relink_pending().
+     * Only the organiser can fix it (the fetch and the recording sync run with the organiser's token),
+     * so only the organiser gets the notice with the action; other teachers get
+     * organiser_relink_pending(). It applies while attendance is on for the activity or the recording
+     * sync reads Meet meeting records: a grant recorded before either was on lacks the Meet scope.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
@@ -159,8 +229,13 @@ class scope {
     public static function needs_relink(\stdClass $googlemeet, \context_module $context, \stdClass $user): bool {
         global $DB;
 
+        $forattendance = self::activity_enabled($googlemeet);
+        $forrecordings = \mod_googlemeet\local\recording_locator::source_enabled(
+            \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI
+        ) && has_capability('mod/googlemeet:syncgoogledrive', $context, $user);
+        // The relink action lives on attendance.php, which requires viewreports.
         if (
-            !self::activity_enabled($googlemeet) || !has_capability('mod/googlemeet:viewreports', $context, $user)
+            !($forattendance || $forrecordings) || !has_capability('mod/googlemeet:viewreports', $context, $user)
                 || !self::is_organiser($googlemeet, $user)
         ) {
             return false;
@@ -168,7 +243,8 @@ class scope {
         if (!self::granted((int)$user->id)) {
             return true;
         }
-        return $DB->record_exists('googlemeet_attendance_sync', ['googlemeetid' => $googlemeet->id, 'status' => 'scope']);
+        return $forattendance
+            && $DB->record_exists('googlemeet_attendance_sync', ['googlemeetid' => $googlemeet->id, 'status' => 'scope']);
     }
 
     /**
@@ -191,7 +267,8 @@ class scope {
     }
 
     /**
-     * The relink notice HTML, or '' when it does not apply.
+     * The relink notice HTML, or '' when it does not apply, somebody with no linked account included: a login
+     * is all they need, and the panels of the page ask for it.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
@@ -211,10 +288,24 @@ class scope {
             }
             return '';
         }
+        if (!self::has_link((int)$USER->id)) {
+            // Nothing to unlink: the sync panel and attendance.php ask this person to log in.
+            return '';
+        }
         $url = new \moodle_url('/mod/googlemeet/attendance.php', ['id' => $context->instanceid, 'action' => 'relink',
             'sesskey' => sesskey()]);
+        if (self::activity_enabled($googlemeet) && self::granted((int)$USER->id)) {
+            // Google never refused this grant: the linked account is another one, or its link is gone.
+            return $OUTPUT->notification(get_string('attendance_relink_account', 'googlemeet', (object)[
+                'url' => $url->out(),
+                'email' => s((string)$googlemeet->creatoremail),
+            ]), \core\output\notification::NOTIFY_WARNING);
+        }
+        // Without attendance on this activity the grant is missing for the recording sync only: say so,
+        // not "to read real attendance".
+        $string = self::activity_enabled($googlemeet) ? 'attendance_relink_notice' : 'meetscope_relink_notice';
         return $OUTPUT->notification(
-            get_string('attendance_relink_notice', 'googlemeet', $url->out()),
+            get_string($string, 'googlemeet', $url->out()),
             \core\output\notification::NOTIFY_WARNING
         );
     }

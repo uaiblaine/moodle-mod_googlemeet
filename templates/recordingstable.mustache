@@ -28,14 +28,57 @@
         "duration": "1:00:00",
         "webviewlink": "https://drive.google.com/file/d/xxx/view",
         "visible": 1,
-        "createdtimeformatted": "Sunday, 23 April 2023, 1:47 PM"
+        "createdtimeformatted": "Sunday, 23 April 2023, 1:47 PM",
+        "createddateshort": "Sun. 23 Apr. 2023",
+        "showdategroup": true,
+        "dategroup": "April 2023",
+        "huburl": "https://example.com/mod/googlemeet/view.php?id=1919&recording=1",
+        "originalname": "Session recording",
+        "displayname": "Session recording",
+        "hasrecordedspan": true,
+        "recordedspanlabel": "Recorded 10:57–11:58",
+        "runspastendlabel": "",
+        "hasspanbar": true,
+        "spanscheduledstyle": "left: 4.92%; width: 95.08%;",
+        "spanrecordedstyle": "left: 0.00%; width: 100.00%;"
       }
     ],
     "hasrecordings": true,
+    "extras": [
+      {
+        "id": 2,
+        "isextra": true,
+        "name": "Session recording (1)",
+        "originalname": "Session recording (1)",
+        "displayname": "Session recording (1)",
+        "duration": "0:40",
+        "visible": 0,
+        "huburl": "https://example.com/mod/googlemeet/view.php?id=1919&recording=2",
+        "webviewlink": "https://drive.google.com/file/d/yyy/view",
+        "managematerialsurl": "https://example.com/mod/googlemeet/material.php?id=1919&recording=2",
+        "createdtimeformatted": "Sunday, 23 April 2023, 2:50 PM",
+        "hasrecordedspan": true,
+        "recordedspanlabel": "Recorded 14:50–14:50",
+        "runspastendlabel": "Recording continued 50 min after the scheduled end",
+        "hasspanbar": true,
+        "spanscheduledstyle": "left: 0.00%; width: 54.55%;",
+        "spanrecordedstyle": "left: 99.39%; width: 0.61%;"
+      }
+    ],
+    "hasextras": true,
+    "extracount": 1,
+    "extrashelp": "Recordings made outside the scheduled time or shorter than 2 minutes. They are hidden from students until you show them.",
     "coursemoduleid": 1919,
     "hascapability": 1,
     "aienabled": 1,
     "cangenerateai": 1,
+    "showfilterbar": true,
+    "isorderdesc": true,
+    "isorderasc": false,
+    "isviewcards": false,
+    "isviewlist": true,
+    "viewcardsurl": "https://example.com/mod/googlemeet/view.php?id=1919&rview=cards",
+    "viewlisturl": "https://example.com/mod/googlemeet/view.php?id=1919&rview=list",
     "sortdescurl": "https://example.com/mod/googlemeet/view.php?id=1919&rorder=DESC",
     "sortascurl": "https://example.com/mod/googlemeet/view.php?id=1919&rorder=ASC",
     "previouspageurl": "https://example.com/mod/googlemeet/view.php?id=1919&rorder=DESC&rpage=0",
@@ -47,10 +90,10 @@
 }}
 <div id="googlemeet_recordings_table" class="googlemeet-recordings-container">
   <div class="googlemeet-recordings-header d-flex justify-content-between align-items-center flex-wrap mb-3">
-    <h4 class="googlemeet-section-title mb-0">
+    <h2 id="googlemeet-recordings-title" class="googlemeet-section-title mb-0">
       {{# str }} classroom_lessons, mod_googlemeet {{/ str }}
-      {{#totalrecordings}}<span class="badge bg-secondary text-dark ms-2">{{totalrecordings}}</span>{{/totalrecordings}}
-    </h4>
+      {{#totalrecordings}}<span class="googlemeet-tab-count ms-2">{{totalrecordings}}</span>{{/totalrecordings}}
+    </h2>
 
     {{#cansubscriberecordings}}
     <form method="post" action="view.php" class="googlemeet-subscribe-form mb-0">
@@ -71,6 +114,7 @@
     </form>
     {{/cansubscriberecordings}}
   </div>
+  {{#hascapability}}<div class="visually-hidden" role="status" data-region="recordings-status"></div>{{/hascapability}}
 
   {{#hascapability}}{{#hasdeletedrecordings}}
   <details class="googlemeet-recordings-trash mb-3">
@@ -115,9 +159,9 @@
 
   {{#showprogresssummary}}
   <div class="googlemeet-progress-summary">
-    <div class="googlemeet-pending-toggle" role="group" aria-label="{{# str }} recordings_pending_filter_aria, mod_googlemeet {{/ str }}">
-      <a href="{{allfilterurl}}" class="googlemeet-pending-option {{^ispendingfilter}}active{{/ispendingfilter}}" {{^ispendingfilter}}aria-current="true"{{/ispendingfilter}}>{{# str }} recordings_filter_all, mod_googlemeet {{/ str }}</a>
-      <a href="{{pendingfilterurl}}" class="googlemeet-pending-option {{#ispendingfilter}}active{{/ispendingfilter}}" {{#ispendingfilter}}aria-current="true"{{/ispendingfilter}}>{{# str }} recordings_filter_pending, mod_googlemeet, {{pendingcount}} {{/ str }}</a>
+    <div class="googlemeet-seg" role="group" aria-label="{{# str }} recordings_pending_filter_aria, mod_googlemeet {{/ str }}">
+      <a href="{{allfilterurl}}" class="googlemeet-seg-cell" {{^ispendingfilter}}aria-current="true"{{/ispendingfilter}}>{{# str }} recordings_filter_all, mod_googlemeet {{/ str }}</a>
+      <a href="{{pendingfilterurl}}" class="googlemeet-seg-cell" {{#ispendingfilter}}aria-current="true"{{/ispendingfilter}}>{{# str }} recordings_filter_pending, mod_googlemeet, {{pendingcount}} {{/ str }}</a>
     </div>
   </div>
   {{/showprogresssummary}}
@@ -139,7 +183,7 @@
     <details class="googlemeet-filters-panel" open>
       <summary class="btn btn-outline-secondary btn-sm googlemeet-filters-summary">
         {{# str }} recordings_filters, mod_googlemeet {{/ str }}
-        {{#activefiltercount}}<span class="badge rounded-pill bg-primary text-white googlemeet-filters-count" aria-label="{{# str }} recordings_filters_active, mod_googlemeet, {{activefiltercount}} {{/ str }}">{{activefiltercount}}</span>{{/activefiltercount}}
+        {{#activefiltercount}}<span class="googlemeet-tab-count ms-1" aria-hidden="true">{{activefiltercount}}</span><span class="visually-hidden">{{# str }} recordings_filters_active, mod_googlemeet, {{activefiltercount}} {{/ str }}</span>{{/activefiltercount}}
       </summary>
       <div class="googlemeet-filters-body">
         {{#alltopics.0}}
@@ -155,14 +199,12 @@
           {{! Sort and page links are complete URLs built in PHP (moodle_url, so the search and the topic arrive
               URL-encoded and only HTML-escaped here). Sort links return to the first page. }}
           <span class="googlemeet-filters-label small text-muted">{{# str }} recordings_sort_by, mod_googlemeet {{/ str }}:</span>
-          <div class="btn-group btn-group-sm googlemeet-sort-toggle" role="group" aria-label="{{# str }} recordings_sort_by, mod_googlemeet {{/ str }}">
-            <a href="{{sortdescurl}}"
-               class="btn {{#isorderdesc}}btn-primary{{/isorderdesc}}{{^isorderdesc}}btn-outline-secondary{{/isorderdesc}}" {{#isorderdesc}}aria-current="true"{{/isorderdesc}}>
+          <div class="googlemeet-seg" role="group" aria-label="{{# str }} recordings_sort_by, mod_googlemeet {{/ str }}">
+            <a href="{{sortdescurl}}" class="googlemeet-seg-cell"{{#isorderdesc}} aria-current="true"{{/isorderdesc}}>
               <span class="googlemeet-sort-label-full">{{# str }} recordingsorder_desc, mod_googlemeet {{/ str }}</span>
               <span class="googlemeet-sort-label-short">{{# str }} recordingsorder_desc_short, mod_googlemeet {{/ str }}</span>
             </a>
-            <a href="{{sortascurl}}"
-               class="btn {{#isorderasc}}btn-primary{{/isorderasc}}{{^isorderasc}}btn-outline-secondary{{/isorderasc}}" {{#isorderasc}}aria-current="true"{{/isorderasc}}>
+            <a href="{{sortascurl}}" class="googlemeet-seg-cell"{{#isorderasc}} aria-current="true"{{/isorderasc}}>
               <span class="googlemeet-sort-label-full">{{# str }} recordingsorder_asc, mod_googlemeet {{/ str }}</span>
               <span class="googlemeet-sort-label-short">{{# str }} recordingsorder_asc_short, mod_googlemeet {{/ str }}</span>
             </a>
@@ -170,21 +212,9 @@
         </div>
         <div class="googlemeet-filters-group googlemeet-recordings-controls">
           <span class="googlemeet-filters-label small text-muted">{{# str }} recordings_view_label, mod_googlemeet {{/ str }}:</span>
-          <div class="btn-group btn-group-sm googlemeet-view-toggle" role="radiogroup" aria-label="{{# str }} recordings_view_label, mod_googlemeet {{/ str }}">
-            <a href="{{viewcardsurl}}" role="radio"
-               class="btn {{#isviewcards}}btn-primary active{{/isviewcards}}{{^isviewcards}}btn-outline-secondary{{/isviewcards}}"
-               aria-checked="{{#isviewcards}}true{{/isviewcards}}{{^isviewcards}}false{{/isviewcards}}"
-               {{#isviewcards}}aria-current="true"{{/isviewcards}}
-               aria-label="{{# str }} recordings_view_cards_aria, mod_googlemeet {{/ str }}">
-              {{# pix }} i/grades, core {{/ pix }} {{# str }} recordings_view_cards, mod_googlemeet {{/ str }}
-            </a>
-            <a href="{{viewlisturl}}" role="radio"
-               class="btn {{#isviewlist}}btn-primary active{{/isviewlist}}{{^isviewlist}}btn-outline-secondary{{/isviewlist}}"
-               aria-checked="{{#isviewlist}}true{{/isviewlist}}{{^isviewlist}}false{{/isviewlist}}"
-               {{#isviewlist}}aria-current="true"{{/isviewlist}}
-               aria-label="{{# str }} recordings_view_list_aria, mod_googlemeet {{/ str }}">
-              {{# pix }} i/menu, core {{/ pix }} {{# str }} recordings_view_list, mod_googlemeet {{/ str }}
-            </a>
+          <div class="googlemeet-seg" role="group" aria-label="{{# str }} recordings_view_label, mod_googlemeet {{/ str }}">
+            <a href="{{viewcardsurl}}" class="googlemeet-seg-cell"{{#isviewcards}} aria-current="true"{{/isviewcards}}>{{# pix }} a/view_icon_active, core {{/ pix }}{{# str }} recordings_view_cards, mod_googlemeet {{/ str }}</a>
+            <a href="{{viewlisturl}}" class="googlemeet-seg-cell"{{#isviewlist}} aria-current="true"{{/isviewlist}}>{{# pix }} a/view_list_active, core {{/ pix }}{{# str }} recordings_view_list, mod_googlemeet {{/ str }}</a>
           </div>
         </div>
       </div>
@@ -207,15 +237,18 @@
   {{/haspagination}}
   <div class="googlemeet-recordings-{{#isviewlist}}listview{{/isviewlist}}{{#isviewcards}}grid{{/isviewcards}}">
     {{#recordings}}
-        {{#showdategroup}}<h5 class="googlemeet-recordings-group w-100">{{dategroup}}</h5>{{/showdategroup}}
+        {{#showdategroup}}<h3 class="googlemeet-recordings-group w-100">{{dategroup}}</h3>{{/showdategroup}}
         {{#isviewcards}}
         <div id="googlemeet-recording-{{id}}" class="googlemeet-recording-card {{^visible}}googlemeet-recording-hidden{{/visible}} {{#hasai}}googlemeet-recording-has-ai{{/hasai}}" data-recordingid="{{id}}">
+          {{! Always there for a teacher and shown by its hidden attribute, so the script that hides or shows the
+              class prints no markup of its own. }}
+          {{#hascapability}}<span class="googlemeet-status googlemeet-status--danger" data-region="hidden-label"{{#visible}} hidden{{/visible}}>{{# str }} recording_hidden, mod_googlemeet {{/ str }}</span>{{/hascapability}}
           <a href="{{huburl}}" class="googlemeet-card-media" title="{{originalname}}" aria-label="{{# str }} recording_play_aria, mod_googlemeet {{/ str }}: {{displayname}}">
             <span class="googlemeet-card-play" aria-hidden="true">{{# pix }} play, mod_googlemeet {{/ pix }}</span>
             <span class="googlemeet-card-date" aria-hidden="true">{{createddateshort}}</span>
             <span class="googlemeet-card-badges">
-              {{#isnew}}<span class="googlemeet-card-newbadge">{{# str }} recording_new, mod_googlemeet {{/ str }}</span>{{/isnew}}
-              {{#hasai}}<span class="googlemeet-card-aibadge" title="{{# str }} ai_analysis_available, mod_googlemeet {{/ str }}">{{# str }} ai_badge_label, mod_googlemeet {{/ str }}</span>{{/hasai}}{{#aipendingreview}}<span class="googlemeet-ai-review-chip">{{# str }} aireview_chip, mod_googlemeet {{/ str }}</span>{{/aipendingreview}}
+              {{#isnew}}<span class="googlemeet-status googlemeet-status--success">{{# str }} recording_new, mod_googlemeet {{/ str }}</span>{{/isnew}}
+              {{#hasai}}<span class="googlemeet-status googlemeet-status--brand googlemeet-ai-label" title="{{# str }} ai_analysis_available, mod_googlemeet {{/ str }}">{{# str }} ai_badge_label, mod_googlemeet {{/ str }}</span>{{/hasai}}{{#aipendingreview}}<span class="googlemeet-status googlemeet-status--warning">{{# str }} aireview_chip, mod_googlemeet {{/ str }}</span>{{/aipendingreview}}
             </span>
             <span class="googlemeet-card-duration">{{duration}}</span>
           </a>
@@ -226,23 +259,17 @@
             <div class="googlemeet-card-meta">
               <span class="googlemeet-recording-date visually-hidden">{{createdtimeformatted}}</span>
               {{#hasai}}<span class="googlemeet-ai-keypoints-count">{{aikeypointslabel}}</span>{{/hasai}}
-              {{#haspublishedquestions}}<span class="googlemeet-lesson-test-badge">{{# str }} lesson_has_test, mod_googlemeet {{/ str }}</span>{{/haspublishedquestions}}
-              {{^hasai}}
-                {{#aistatusisprocessing}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-processing">{{# str }} ai_status_chip_processing, mod_googlemeet {{/ str }}</span>{{/aistatusisprocessing}}{{#aistatusisstuck}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-failed">{{# str }} ai_status_chip_stuck, mod_googlemeet {{/ str }}</span>{{/aistatusisstuck}}
-                {{#aistatusispending}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-pending">{{# str }} ai_status_chip_pending, mod_googlemeet {{/ str }}</span>{{/aistatusispending}}
-                {{#aistatusisfailed}}
-                  {{#hascapability}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-failed">{{# str }} ai_status_chip_failed_teacher, mod_googlemeet {{/ str }}</span>{{/hascapability}}
-                  {{^hascapability}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-muted">{{# str }} ai_status_chip_failed_student, mod_googlemeet {{/ str }}</span>{{/hascapability}}
-                {{/aistatusisfailed}}
-              {{/hasai}}
+              {{#haspublishedquestions}}<span class="googlemeet-status googlemeet-status--brand">{{# str }} lesson_has_test, mod_googlemeet {{/ str }}</span>{{/haspublishedquestions}}
+              {{> mod_googlemeet/local/ai_status_label }}
             </div>
+            {{> mod_googlemeet/local/recording_span }}
             {{#hasai}}
             <p class="googlemeet-card-summary">{{aisummarypreview}}</p>
-            {{#aitopicsvisible.0}}<div class="googlemeet-card-topics">{{#aitopicsvisible}}<span class="googlemeet-ai-topic-tag">{{.}}</span>{{/aitopicsvisible}}{{#aitopicsoverflow}}<span class="googlemeet-ai-topic-tag googlemeet-topic-overflow" title="{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}" aria-label="{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}">+{{aitopicsoverflow}}</span>{{/aitopicsoverflow}}</div>{{/aitopicsvisible.0}}
+            {{#aitopicsvisible.0}}<div class="googlemeet-card-topics">{{#aitopicsvisible}}<span class="googlemeet-status googlemeet-ai-topic-tag">{{.}}</span>{{/aitopicsvisible}}{{#aitopicsoverflow}}<span class="googlemeet-status googlemeet-ai-topic-tag googlemeet-topic-overflow" title="{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}"><span aria-hidden="true">+{{aitopicsoverflow}}</span><span class="visually-hidden">{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}</span></span>{{/aitopicsoverflow}}</div>{{/aitopicsvisible.0}}
             {{/hasai}}
             {{#matchsource}}
             <div class="googlemeet-search-match">
-              <span class="googlemeet-search-match-source">{{matchsource}}</span>
+              <span class="googlemeet-status">{{matchsource}}</span>
               {{#matchsnippet}}<span class="googlemeet-search-match-snippet">{{matchsnippet}}</span>{{/matchsnippet}}
             </div>
             {{/matchsource}}
@@ -250,26 +277,12 @@
             <div class="googlemeet-card-progress googlemeet-teacher-stats">{{> mod_googlemeet/local/recording_teacher_stats }}</div>
             {{/hascapability}}
             {{^hascapability}}
-            <div class="googlemeet-card-progress" data-region="recording-progress" aria-label="{{progressarialabel}}">
-              <span class="googlemeet-progress-badge {{#progresscompleted}}googlemeet-progress-badge-completed{{/progresscompleted}}{{#progresspartial}}googlemeet-progress-badge-partial{{/progresspartial}}{{#progressunseen}}googlemeet-progress-badge-unseen{{/progressunseen}}">
-                {{#progresscompleted}}<span aria-hidden="true">&#10003;</span>{{/progresscompleted}}
-                {{#progressunseen}}<span aria-hidden="true">&#9675;</span>{{/progressunseen}}
-                <span class="googlemeet-progress-status-text">{{progressstatuslabel}}</span>
-              </span>
-              {{#showprogressbar}}
-                <div class="googlemeet-progress-line">
-                  <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
-                    <div class="progress-bar" style="{{progressbarstyle}}"></div>
-                  </div>
-                  <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
-                </div>
-              {{/showprogressbar}}
-            </div>
+            <div class="googlemeet-card-progress" data-region="recording-progress">{{> mod_googlemeet/local/viewing_progress }}</div>
             {{/hascapability}}
             <div class="googlemeet-card-footer">
               <a href="{{huburl}}" class="btn btn-primary btn-sm googlemeet-card-cta">{{# str }} recording_watch_cta, mod_googlemeet {{/ str }}</a>
               <div class="googlemeet-card-actions googlemeet-recording-actions">
-                {{^hascapability}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/hascapability}}
+                {{^hascapability}}{{#webviewlink}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/webviewlink}}{{/hascapability}}
                 {{#hascapability}}{{> mod_googlemeet/local/recording_row_actions }}{{/hascapability}}
               </div>
             </div>
@@ -343,29 +356,23 @@
           <div class="googlemeet-listitem-main">
             <div class="googlemeet-listitem-title googlemeet-card-title">
               <a href="{{huburl}}" class="recording-name-text" title="{{originalname}}" data-originalname="{{originalname}}">{{displayname}}</a>
-              {{#isnew}}<span class="googlemeet-card-newbadge">{{# str }} recording_new, mod_googlemeet {{/ str }}</span>{{/isnew}}
-              {{#hascapability}}{{^visible}}<span class="googlemeet-listitem-hidden-tag">{{# str }} recording_hidden, mod_googlemeet {{/ str }}</span>{{/visible}}{{/hascapability}}
-              {{#hasai}}<span class="googlemeet-card-aibadge" title="{{# str }} ai_analysis_available, mod_googlemeet {{/ str }}">{{# str }} ai_badge_label, mod_googlemeet {{/ str }}</span>{{/hasai}}{{#aipendingreview}}<span class="googlemeet-ai-review-chip">{{# str }} aireview_chip, mod_googlemeet {{/ str }}</span>{{/aipendingreview}}
+              {{#isnew}}<span class="googlemeet-status googlemeet-status--success">{{# str }} recording_new, mod_googlemeet {{/ str }}</span>{{/isnew}}
+              {{#hascapability}}<span class="googlemeet-status googlemeet-status--danger" data-region="hidden-label"{{#visible}} hidden{{/visible}}>{{# str }} recording_hidden, mod_googlemeet {{/ str }}</span>{{/hascapability}}
+              {{#hasai}}<span class="googlemeet-status googlemeet-status--brand googlemeet-ai-label" title="{{# str }} ai_analysis_available, mod_googlemeet {{/ str }}">{{# str }} ai_badge_label, mod_googlemeet {{/ str }}</span>{{/hasai}}{{#aipendingreview}}<span class="googlemeet-status googlemeet-status--warning">{{# str }} aireview_chip, mod_googlemeet {{/ str }}</span>{{/aipendingreview}}
               <span class="googlemeet-recording-date visually-hidden">{{createdtimeformatted}}</span>
             </div>
             <div class="googlemeet-listitem-meta googlemeet-card-meta">
               <span class="googlemeet-listitem-duration">{{duration}}</span>
               {{#hasai}}<span class="googlemeet-ai-keypoints-count">{{aikeypointslabel}}</span>{{/hasai}}
-              {{#haspublishedquestions}}<span class="googlemeet-lesson-test-badge">{{# str }} lesson_has_test, mod_googlemeet {{/ str }}</span>{{/haspublishedquestions}}
-              {{^hasai}}
-                {{#aistatusisprocessing}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-processing">{{# str }} ai_status_chip_processing, mod_googlemeet {{/ str }}</span>{{/aistatusisprocessing}}{{#aistatusisstuck}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-failed">{{# str }} ai_status_chip_stuck, mod_googlemeet {{/ str }}</span>{{/aistatusisstuck}}
-                {{#aistatusispending}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-pending">{{# str }} ai_status_chip_pending, mod_googlemeet {{/ str }}</span>{{/aistatusispending}}
-                {{#aistatusisfailed}}
-                  {{#hascapability}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-failed">{{# str }} ai_status_chip_failed_teacher, mod_googlemeet {{/ str }}</span>{{/hascapability}}
-                  {{^hascapability}}<span class="googlemeet-ai-statuschip googlemeet-ai-statuschip-muted">{{# str }} ai_status_chip_failed_student, mod_googlemeet {{/ str }}</span>{{/hascapability}}
-                {{/aistatusisfailed}}
-              {{/hasai}}
-              {{#aitopicsvisible.0}}{{#aitopicsvisible}}<span class="googlemeet-ai-topic-tag">{{.}}</span>{{/aitopicsvisible}}{{#aitopicsoverflow}}<span class="googlemeet-ai-topic-tag googlemeet-topic-overflow" title="{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}" aria-label="{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}">+{{aitopicsoverflow}}</span>{{/aitopicsoverflow}}{{/aitopicsvisible.0}}
+              {{#haspublishedquestions}}<span class="googlemeet-status googlemeet-status--brand">{{# str }} lesson_has_test, mod_googlemeet {{/ str }}</span>{{/haspublishedquestions}}
+              {{> mod_googlemeet/local/ai_status_label }}
+              {{#aitopicsvisible.0}}{{#aitopicsvisible}}<span class="googlemeet-status googlemeet-ai-topic-tag">{{.}}</span>{{/aitopicsvisible}}{{#aitopicsoverflow}}<span class="googlemeet-status googlemeet-ai-topic-tag googlemeet-topic-overflow" title="{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}"><span aria-hidden="true">+{{aitopicsoverflow}}</span><span class="visually-hidden">{{# str }} recordings_topics_overflow_aria, mod_googlemeet, {{aitopicsoverflow}} {{/ str }}</span></span>{{/aitopicsoverflow}}{{/aitopicsvisible.0}}
             </div>
+            {{> mod_googlemeet/local/recording_span }}
             {{#hasai}}{{#aisummarypreview}}<p class="googlemeet-listitem-summary">{{aisummarypreview}}</p>{{/aisummarypreview}}{{/hasai}}
             {{#matchsource}}
             <div class="googlemeet-search-match">
-              <span class="googlemeet-search-match-source">{{matchsource}}</span>
+              <span class="googlemeet-status">{{matchsource}}</span>
               {{#matchsnippet}}<span class="googlemeet-search-match-snippet">{{matchsnippet}}</span>{{/matchsnippet}}
             </div>
             {{/matchsource}}
@@ -416,25 +423,11 @@
           <div class="googlemeet-listitem-progress googlemeet-teacher-stats">{{> mod_googlemeet/local/recording_teacher_stats }}</div>
           {{/hascapability}}
           {{^hascapability}}
-          <div class="googlemeet-listitem-progress" data-region="recording-progress" aria-label="{{progressarialabel}}">
-            <span class="googlemeet-progress-badge {{#progresscompleted}}googlemeet-progress-badge-completed{{/progresscompleted}}{{#progresspartial}}googlemeet-progress-badge-partial{{/progresspartial}}{{#progressunseen}}googlemeet-progress-badge-unseen{{/progressunseen}}">
-              {{#progresscompleted}}<span aria-hidden="true">&#10003;</span>{{/progresscompleted}}
-              {{#progressunseen}}<span aria-hidden="true">&#9675;</span>{{/progressunseen}}
-              <span class="googlemeet-progress-status-text">{{progressstatuslabel}}</span>
-            </span>
-            {{#showprogressbar}}
-              <div class="googlemeet-progress-line">
-                <div class="progress googlemeet-progress-meter" role="progressbar" aria-label="{{# str }} recording_progress_meter, mod_googlemeet {{/ str }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresspct}}">
-                  <div class="progress-bar" style="{{progressbarstyle}}"></div>
-                </div>
-                <span class="googlemeet-progress-percent">{{progresspcttext}}</span>
-              </div>
-            {{/showprogressbar}}
-          </div>
+          <div class="googlemeet-listitem-progress" data-region="recording-progress">{{> mod_googlemeet/local/viewing_progress }}</div>
           {{/hascapability}}
           <div class="googlemeet-listitem-actions googlemeet-recording-actions">
             <a href="{{huburl}}" class="btn btn-primary btn-sm googlemeet-card-cta">{{# str }} recording_watch_cta, mod_googlemeet {{/ str }}</a>
-            {{^hascapability}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/hascapability}}
+            {{^hascapability}}{{#webviewlink}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/webviewlink}}{{/hascapability}}
             {{#hascapability}}{{> mod_googlemeet/local/recording_row_actions }}{{/hascapability}}
             {{#aienabled}}{{^hascapability}}
               {{#hasai}}<a href="{{huburl}}" class="googlemeet-card-summarylink">{{# str }} recording_view_summary, mod_googlemeet {{/ str }} ›</a>{{/hasai}}
@@ -450,22 +443,24 @@
         }}
         {{#aienabled}}
             {{#hascapability}}
+            {{! Outside the panel, which is not rendered while closed: a run started there ends after it was closed too. }}
+            <div class="visually-hidden" role="status" data-region="ai-status" data-recordingid="{{id}}"></div>
             <div class="googlemeet-ai-panel-row" data-recordingid="{{id}}">
             <div class="googlemeet-ai-panel" id="googlemeet-ai-panel-{{id}}" data-recordingid="{{id}}" style="display: none;">
             <div class="googlemeet-ai-header">
-              <h5>{{# str }} ai_analysis, mod_googlemeet {{/ str }}</h5>
+              <h4 class="googlemeet-ai-title">{{# str }} ai_analysis, mod_googlemeet {{/ str }}</h4>
               <div class="googlemeet-ai-header-actions">
                 {{#hasai}}
                   <span class="googlemeet-ai-generated-date">{{# str }} ai_generated_on, mod_googlemeet {{/ str }} {{aidate}}</span>
                 {{/hasai}}
                 {{#cangenerateai}}
-                <button class="btn btn-sm btn-primary googlemeet-ai-generate-btn" data-id="{{id}}">
+                <button type="button" class="btn btn-sm btn-primary googlemeet-ai-generate-btn" data-id="{{id}}">
                   {{#hasai}}{{# str }} ai_regenerate, mod_googlemeet {{/ str }}{{/hasai}}
                   {{^hasai}}{{# str }} ai_generate, mod_googlemeet {{/ str }}{{/hasai}}
                 </button>
                 {{/cangenerateai}}
                 {{#hascapability}}
-                <button class="btn btn-sm btn-outline-secondary googlemeet-ai-edit-btn ms-1" data-id="{{id}}" data-recordingname="{{originalname}}" title="{{# str }} ai_edit_manual, mod_googlemeet {{/ str }}">
+                <button type="button" class="btn btn-sm btn-outline-secondary googlemeet-ai-edit-btn ms-1" data-id="{{id}}" data-recordingname="{{originalname}}" title="{{# str }} ai_edit_manual, mod_googlemeet {{/ str }}">
                   {{# pix }} i/edit, core {{/ pix }}
                   {{# str }} ai_edit_manual, mod_googlemeet {{/ str }}
                 </button>
@@ -473,27 +468,41 @@
               </div>
             </div>
             <div class="googlemeet-ai-content" data-recordingid="{{id}}" data-hasai="{{#hasai}}1{{/hasai}}{{^hasai}}0{{/hasai}}">
-              <div class="googlemeet-ai-loading" style="display: none;">
-                <div class="googlemeet-ai-loading-spinner"></div>
-                <p>{{# str }} ai_generating, mod_googlemeet {{/ str }}</p>
+              <div class="googlemeet-ai-loading googlemeet-wait" style="display: none;">
+                <span class="spinner-border spinner-border-sm googlemeet-wait-spinner" aria-hidden="true"></span>
+                <p class="googlemeet-wait-line">{{# str }} ai_generating, mod_googlemeet {{/ str }}</p>
+                <span class="googlemeet-wait-elapsed" aria-hidden="true"></span>
               </div>
-              {{^hasai}}
-              <div class="googlemeet-ai-nodata">
-                <div class="googlemeet-ai-nodata-icon">
-                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 2L14.09 8.26L20.5 8.27L15.21 12.14L17.29 18.39L12 14.53L6.71 18.39L8.79 12.14L3.5 8.27L9.91 8.26L12 2Z" fill="currentColor" opacity="0.3"/>
-                  </svg>
+              {{#cangenerateai}}
+              <div class="googlemeet-ai-processing alert alert-info" style="display: none;">
+                <div class="googlemeet-wait">
+                  <span class="spinner-border spinner-border-sm googlemeet-wait-spinner" aria-hidden="true"></span>
+                  <div>
+                    <strong>{{# str }} ai_processing_background, mod_googlemeet {{/ str }}</strong>
+                    <div class="small">{{# str }} ai_processing_background_hint, mod_googlemeet {{/ str }}</div>
+                  </div>
                 </div>
-                <p>{{# str }} ai_noanalysis, mod_googlemeet {{/ str }}</p>
+                <div class="googlemeet-ai-queued-since small mt-1" hidden></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-2 googlemeet-ai-refresh-btn" data-id="{{id}}">{{# str }} ai_check_status, mod_googlemeet {{/ str }}</button>
+              </div>
+              {{/cangenerateai}}
+              {{^hasai}}
+              <div class="googlemeet-ai-nodata googlemeet-empty">
+                <span class="googlemeet-empty-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L14.09 8.26L20.5 8.27L15.21 12.14L17.29 18.39L12 14.53L6.71 18.39L8.79 12.14L3.5 8.27L9.91 8.26L12 2Z" fill="currentColor"/>
+                  </svg>
+                </span>
+                <p class="googlemeet-empty-title">{{# str }} ai_noanalysis, mod_googlemeet {{/ str }}</p>
                 {{#cangenerateai}}
-                <p class="googlemeet-ai-nodata-hint">{{# str }} ai_noanalysis_hint, mod_googlemeet {{/ str }}</p>
+                <p class="googlemeet-empty-text">{{# str }} ai_noanalysis_hint, mod_googlemeet {{/ str }}</p>
                 {{/cangenerateai}}
               </div>
               {{/hasai}}
               {{#hasai}}
               {{> mod_googlemeet/local/ai_result }}
               {{/hasai}}
-              <div class="googlemeet-ai-error" role="alert" style="display: none;">
+              <div class="googlemeet-ai-error" style="display: none;">
                 <div class="alert alert-danger"></div>
               </div>
             </div>
@@ -549,28 +558,57 @@
   {{/hasrecordings}}
 
   {{^hasrecordings}}
-    <div class="googlemeet-no-recordings">
-      <div class="googlemeet-no-recordings-icon">
-        {{# pix }} i/empty, core {{/ pix }}
-      </div>
+    <div class="googlemeet-empty">
       {{#hasactivefilters}}
-        {{#ispendingfilter}}{{#progresssummarydone}}<p class="fw-bold">{{# str }} recordings_pending_none, mod_googlemeet {{/ str }}</p>{{/progresssummarydone}}{{/ispendingfilter}}
-        {{#recordingquery}}<p>{{# str }} recordings_no_query_results, mod_googlemeet, {{recordingquery}} {{/ str }}</p>{{/recordingquery}}
-        {{^recordingquery}}<p>{{# str }} recordings_no_filter_results, mod_googlemeet {{/ str }}</p>{{/recordingquery}}
-        <a href="{{clearfiltersurl}}" class="btn btn-sm btn-link">{{# str }} recordings_filter_clear, mod_googlemeet {{/ str }}</a>
+        <span class="googlemeet-empty-icon">{{# pix }} i/search, core {{/ pix }}</span>
+        {{#ispendingfilter}}{{#progresssummarydone}}<p class="googlemeet-empty-title">{{# str }} recordings_pending_none, mod_googlemeet {{/ str }}</p>{{/progresssummarydone}}{{/ispendingfilter}}
+        {{#recordingquery}}<p class="googlemeet-empty-title">{{# str }} recordings_no_query_results, mod_googlemeet, {{recordingquery}} {{/ str }}</p>{{/recordingquery}}
+        {{^recordingquery}}<p class="googlemeet-empty-text">{{# str }} recordings_no_filter_results, mod_googlemeet {{/ str }}</p>{{/recordingquery}}
+        <a href="{{clearfiltersurl}}" class="btn btn-sm btn-outline-secondary">{{# str }} recordings_filter_clear, mod_googlemeet {{/ str }}</a>
       {{/hasactivefilters}}
       {{^hasactivefilters}}
-        <p>{{# str }} thereisnorecordingtoshow, mod_googlemeet {{/ str }}</p>
+        <span class="googlemeet-empty-icon">{{# pix }} e/insert_edit_video, core {{/ pix }}</span>
+        <p class="googlemeet-empty-title">{{# str }} thereisnorecordingtoshow, mod_googlemeet {{/ str }}</p>
       {{/hasactivefilters}}
     </div>
   {{/hasrecordings}}
 
-  {{#hascapability}}
-  <template id="googlemeet-inline-loading-template"><span class="googlemeet-inline-loading">{{# pix }} i/processing16, googlemeet, {{# str }} loading, mod_googlemeet {{/ str }} {{/ pix }}</span></template>
-  {{/hascapability}}
+  {{! Other videos of the meeting (outside the schedule, too short, or moved here by a teacher): one
+      compact list for both views, collapsed, not paginated with the class recordings. Students only
+      get the extras a teacher showed; with none, the section is absent. }}
+  {{#hasextras}}
+  <details class="googlemeet-recording-extras mt-3" data-region="recording-extras">
+    <summary class="googlemeet-recording-extras-summary">
+      {{# str }} recordingextras, mod_googlemeet {{/ str }}
+      <span class="googlemeet-tab-count ms-1">{{extracount}}</span>
+    </summary>
+    {{#hascapability}}<p class="googlemeet-recording-extras-help text-muted mb-2">{{extrashelp}}</p>{{/hascapability}}
+    <ul class="googlemeet-recording-extras-list list-unstyled mb-0">
+      {{#extras}}
+      <li id="googlemeet-recording-{{id}}" class="googlemeet-recording-extra {{^visible}}googlemeet-recording-hidden{{/visible}}" data-recordingid="{{id}}">
+        <div class="googlemeet-recording-extra-main">
+          <div class="googlemeet-listitem-title googlemeet-card-title">
+            <a href="{{huburl}}" class="recording-name-text" title="{{originalname}}" data-originalname="{{originalname}}">{{displayname}}</a>
+            {{#hascapability}}<span class="googlemeet-status googlemeet-status--danger" data-region="hidden-label"{{#visible}} hidden{{/visible}}>{{# str }} recording_hidden, mod_googlemeet {{/ str }}</span>{{/hascapability}}
+            <span class="googlemeet-recording-date visually-hidden">{{createdtimeformatted}}</span>
+          </div>
+          <div class="googlemeet-recording-extra-meta text-muted">
+            <span class="googlemeet-listitem-duration">{{duration}}</span>
+          </div>
+          {{> mod_googlemeet/local/recording_span }}
+        </div>
+        <div class="googlemeet-recording-extra-actions googlemeet-recording-actions">
+          {{^hascapability}}{{#webviewlink}}<a href="{{webviewlink}}" target="_blank" rel="noopener" class="googlemeet-drive-link" title="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{originalname}}" aria-label="{{# str }} openindrive, mod_googlemeet {{/ str }}: {{displayname}}">{{# pix }} i/externallink, core {{/ pix }}</a>{{/webviewlink}}{{/hascapability}}
+          {{#hascapability}}{{> mod_googlemeet/local/recording_row_actions }}{{/hascapability}}
+        </div>
+      </li>
+      {{/extras}}
+    </ul>
+  </details>
+  {{/hasextras}}
 
   <div id="googlemeet_syncimg" class="googlemeet-loading-overlay">
-    {{# pix }} i/processing64, googlemeet, {{# str }} loading, mod_googlemeet {{/ str }} {{/ pix }}
+    <span class="spinner-border googlemeet-wait-spinner" role="status"><span class="visually-hidden">{{# str }} loading, mod_googlemeet {{/ str }}</span></span>
   </div>
 
   {{! Modal for manual AI analysis editing }}
@@ -641,7 +679,12 @@ require(['mod_googlemeet/recordings_table'], function(m) {
     strings: {
       {{#hascapability}}
       renamelabel: {{# quote }}{{# str }} list_action_rename, mod_googlemeet {{/ str }}{{/ quote }},
+      save: {{# quote }}{{# str }} save, core {{/ str }}{{/ quote }},
+      cancel: {{# quote }}{{# str }} cancel, core {{/ str }}{{/ quote }},
+      saving: {{# quote }}{{# str }} ai_edit_saving, mod_googlemeet {{/ str }}{{/ quote }},
+      renamed: {{# quote }}{{# str }} recording_renamed, mod_googlemeet {{/ str }}{{/ quote }},
       hidden: {{# quote }}{{# str }} recording_hidden, mod_googlemeet {{/ str }}{{/ quote }},
+      shown: {{# quote }}{{# str }} recording_shown, mod_googlemeet {{/ str }}{{/ quote }},
       purge: {{# quote }}{{# str }} recording_purge, mod_googlemeet {{/ str }}{{/ quote }},
       purgeconfirm: {{# quote }}{{# str }} recording_purge_confirm, mod_googlemeet {{/ str }}{{/ quote }},
       trash: {{# quote }}{{# str }} recording_trash, mod_googlemeet {{/ str }}{{/ quote }},

@@ -202,6 +202,50 @@ class behat_mod_googlemeet extends behat_base {
     }
 
     /**
+     * Create a session of an activity that ended two hours ago, with its attendance read from Google Meet
+     * and one signed-in participant nobody was matched to; attendance is switched on for the activity.
+     *
+     * @Given /^the googlemeet "(?P<name_string>[^"]*)" has a read session with the unmatched participant "(?P<participant_string>[^"]*)"$/
+     * @param string $name Activity name.
+     * @param string $participant Meet display name of the participant.
+     */
+    public function the_googlemeet_has_a_read_session_with_an_unmatched_participant(string $name, string $participant): void {
+        global $DB;
+        $instance = $DB->get_record('googlemeet', ['name' => $name], '*', MUST_EXIST);
+        $DB->set_field('googlemeet', 'attendanceenabled', 1, ['id' => $instance->id]);
+        $start = time() - 3 * HOURSECS;
+        $eventid = $DB->insert_record('googlemeet_events', (object)[
+            'googlemeetid' => $instance->id,
+            'eventdate' => $start,
+            'duration' => HOURSECS,
+            'timemodified' => time(),
+        ]);
+        $DB->insert_record('googlemeet_attendance_sync', (object)[
+            'googlemeetid' => $instance->id,
+            'eventid' => $eventid,
+            'status' => \mod_googlemeet\local\attendance\service::STATUS_DONE,
+            'participants' => 1,
+            'matched' => 0,
+            'timemodified' => time(),
+        ]);
+        $DB->insert_record('googlemeet_attendance', (object)[
+            'googlemeetid' => $instance->id,
+            'eventid' => $eventid,
+            'userid' => 0,
+            'displayname' => $participant,
+            'googleuserid' => 'users/behat-' . $eventid,
+            'participanttype' => 'signedin',
+            'matchedby' => '',
+            'timejoined' => $start + 60,
+            'timeleft' => $start + 3000,
+            'durationseconds' => 2940,
+            'sessions' => 1,
+            'timecreated' => time(),
+            'timemodified' => time(),
+        ]);
+    }
+
+    /**
      * Replace navigator.clipboard.writeText in the open page, so the copy feedback does not depend on the browser's permission.
      *
      * @Given /^the browser clipboard (?P<outcome_string>accepts|refuses) writes$/

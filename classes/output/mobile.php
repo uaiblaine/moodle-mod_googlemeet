@@ -21,9 +21,12 @@
  * @copyright   2023 Rone Santos <ronefel@hotmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 namespace mod_googlemeet\output;
 
+use mod_googlemeet\local\class_recordings;
 use mod_googlemeet\local\recording_format;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_media;
 use mod_googlemeet\local\recordings;
 use mod_googlemeet\local\schedule;
@@ -108,7 +111,8 @@ class mobile {
     }
 
     /**
-     * One page of visible classes with display titles and the user's watched flag.
+     * One page of class recordings with display titles and the user's watched flag, and the other
+     * videos of the meeting a teacher showed, apart and outside the pages.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
@@ -118,17 +122,26 @@ class mobile {
     public static function recordings_page(\stdClass $googlemeet, \context_module $context, int $page): array {
         global $DB, $USER;
 
-        $params = ['googlemeetid' => $googlemeet->id, 'visible' => 1];
-        $total = recordings::count_recordings($params + ['deleted' => 0]);
+        $params = class_recordings::conditions((int)$googlemeet->id);
+        $total = recordings::count_recordings($params);
         $pages = max(1, (int)ceil($total / self::PERPAGE));
         $page = min($page, $pages - 1);
         $order = ($googlemeet->recordingsorder ?? 'DESC') === 'ASC' ? 'ASC' : 'DESC';
         $recordings = recordings::list_recordings($params, false, $order, self::PERPAGE, $page * self::PERPAGE);
 
+        $extras = recordings::list_recordings(
+            ['placement' => recording_locator::PLACEMENT_EXTRA] + $params,
+            false,
+            $order
+        );
+
         $titles = recordings::get_lesson_titles($googlemeet, false);
         $watched = [];
-        if ($recordings) {
-            [$insql, $inparams] = $DB->get_in_or_equal(array_column($recordings, 'id'), SQL_PARAMS_NAMED);
+        if ($recordings || $extras) {
+            [$insql, $inparams] = $DB->get_in_or_equal(
+                array_column(array_merge($recordings, $extras), 'id'),
+                SQL_PARAMS_NAMED
+            );
             $watched = $DB->get_records_select_menu(
                 'googlemeet_recording_progress',
                 "userid = :userid AND (completed = 1 OR markedviewed = 1) AND recordingid $insql",
@@ -139,10 +152,9 @@ class mobile {
         }
 
         // Text goes to the app templates in its plain spelling: their <% %> double stashes escape it once.
-        $items = [];
-        foreach ($recordings as $recording) {
+        $item = static function (\stdClass $recording) use ($titles, $watched, $context): array {
             $title = $titles[$recording->id]['title'] ?? $recording->displayname;
-            $items[] = [
+            return [
                 'id' => (int)$recording->id,
                 'title' => format_string($title, true, ['context' => $context, 'escape' => false]),
                 'subtitle' => !empty($titles[$recording->id]['hassubtitle'])
@@ -151,11 +163,14 @@ class mobile {
                 'duration' => (string)$recording->duration,
                 'watched' => !empty($watched[$recording->id]),
             ];
-        }
+        };
+        $items = array_map($item, $recordings);
 
         return [
             'hasrecordings' => !empty($items),
             'recordings' => $items,
+            'hasextras' => !empty($extras),
+            'extras' => array_map($item, $extras),
             'total' => $total,
             'page' => $page,
             'haspages' => $pages > 1,
@@ -318,9 +333,11 @@ class mobile {
         }
         $materials = self::materials($context, (int)$recording->id);
 
+        $driveurl = recording_media::drive_url($recording->webviewlink);
         $data = [
             'cmid' => (int)$cm->id,
             'id' => (int)$recording->id,
+            'hasdrivelink' => $driveurl !== '',
             'title' => format_string($title, true, ['context' => $context, 'escape' => false]),
             'subtitle' => !empty($titles[$recording->id]['hassubtitle'])
                 ? format_string($titles[$recording->id]['subtitle'], true, ['context' => $context, 'escape' => false]) : '',
@@ -353,7 +370,7 @@ class mobile {
                 . 'this.googlemeetWatched = ' . json_encode($watched) . ';'
                 . 'this.googlemeetOpen = function(url) { if (url) { window.open(url, "_system"); } };',
             'otherdata' => [
-                'webviewlink' => (string)$recording->webviewlink,
+                'webviewlink' => $driveurl,
                 'materials' => json_encode($materials),
                 'chapterurls' => json_encode(array_column($chapters, 'url')),
             ],

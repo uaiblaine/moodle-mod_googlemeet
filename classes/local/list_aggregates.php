@@ -154,9 +154,10 @@ class list_aggregates {
      * Chronologically previous and next recordings of the hub, with two LIMIT 1 queries.
      *
      * Previous = the latest recording created before this one; next = the earliest created after
-     * it (ties broken by id), whatever the list order: the hub navigates in time order.
+     * it (ties broken by id), whatever the list order: the hub navigates in time order. A class
+     * recording leads to class recordings and an extra to extras, as they are listed apart.
      *
-     * @param stdClass $recording Current recording (id, googlemeetid, createdtime).
+     * @param stdClass $recording Current recording (id, googlemeetid, createdtime, placement).
      * @param bool $visibleonly Students only navigate visible recordings.
      * @return array [?stdClass $previous, ?stdClass $next] rows with id, name, createdtime.
      */
@@ -168,8 +169,10 @@ class list_aggregates {
             'created1' => (int)$recording->createdtime,
             'created2' => (int)$recording->createdtime,
             'id' => (int)$recording->id,
+            'placement' => $recording->placement,
         ];
-        $where = 'googlemeetid = :googlemeetid AND deleted = 0' . ($visibleonly ? ' AND visible = 1' : '');
+        $where = 'googlemeetid = :googlemeetid AND deleted = 0 AND placement = :placement'
+            . ($visibleonly ? ' AND visible = 1' : '');
         $fields = 'id, googlemeetid, name, createdtime';
 
         $previous = $DB->get_records_select(

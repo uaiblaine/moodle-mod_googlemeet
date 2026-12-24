@@ -19,6 +19,7 @@ declare(strict_types=1);
 namespace mod_googlemeet\completion;
 
 use core_completion\activity_custom_completion;
+use mod_googlemeet\local\class_recordings;
 
 /**
  * Custom completion rules of mod_googlemeet.
@@ -29,7 +30,8 @@ use core_completion\activity_custom_completion;
  *
  * "Watched" is the per-recording progress flag (googlemeet_recording_progress.completed),
  * which with the Google Drive player is an approximation (visible-page heartbeats or "mark as
- * watched"), not real playback time. Only visible recordings that are not in the trash count.
+ * watched"), not real playback time. Only class recordings students can see count
+ * ({@see class_recordings}): not the other videos of the meeting, nor what is hidden or in the trash.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -66,7 +68,7 @@ class custom_completion extends activity_custom_completion {
     }
 
     /**
-     * Number of visible, non-trashed recordings of the activity the user has watched.
+     * Number of class recordings students can see that the user has watched.
      *
      * @param int $googlemeetid Activity instance id.
      * @param int $userid User id.
@@ -80,8 +82,7 @@ class custom_completion extends activity_custom_completion {
                FROM {googlemeet_recording_progress} p
                JOIN {googlemeet_recordings} r ON r.id = p.recordingid
               WHERE r.googlemeetid = :googlemeetid
-                AND r.visible = 1
-                AND r.deleted = 0
+                AND " . class_recordings::sql('r') . "
                 AND p.userid = :userid
                 AND p.completed = 1",
             ['googlemeetid' => $googlemeetid, 'userid' => $userid]
@@ -89,7 +90,7 @@ class custom_completion extends activity_custom_completion {
     }
 
     /**
-     * Number of recordings students can see (visible and not in the trash).
+     * Number of class recordings students can see.
      *
      * @param int $googlemeetid Activity instance id.
      * @return int
@@ -97,7 +98,7 @@ class custom_completion extends activity_custom_completion {
     public static function count_visible(int $googlemeetid): int {
         global $DB;
 
-        return $DB->count_records('googlemeet_recordings', ['googlemeetid' => $googlemeetid, 'visible' => 1, 'deleted' => 0]);
+        return $DB->count_records('googlemeet_recordings', class_recordings::conditions($googlemeetid));
     }
 
     /**
@@ -120,7 +121,11 @@ class custom_completion extends activity_custom_completion {
     }
 
     /**
-     * Number of distinct practice questions the user has answered (right or wrong).
+     * Number of distinct practice questions of class recordings the user has answered (right or wrong).
+     *
+     * An edit in the question bank makes a new question that is the next version of the same bank entry, so the
+     * entries are counted. A question deleted since has none and counts by its own id, negative so that it cannot
+     * equal an entry's.
      *
      * @param int $googlemeetid Activity instance id.
      * @param int $userid User id.
@@ -130,10 +135,13 @@ class custom_completion extends activity_custom_completion {
         global $DB;
 
         return (int)$DB->count_records_sql(
-            "SELECT COUNT(DISTINCT questionid)
-               FROM {googlemeet_practice_attempts}
-              WHERE googlemeetid = :googlemeetid
-                AND userid = :userid",
+            "SELECT COUNT(DISTINCT COALESCE(qv.questionbankentryid, -a.questionid))
+               FROM {googlemeet_practice_attempts} a
+               JOIN {googlemeet_recordings} r ON r.id = a.recordingid
+          LEFT JOIN {question_versions} qv ON qv.questionid = a.questionid
+              WHERE a.googlemeetid = :googlemeetid
+                AND " . class_recordings::sql('r') . "
+                AND a.userid = :userid",
             ['googlemeetid' => $googlemeetid, 'userid' => $userid]
         );
     }

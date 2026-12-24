@@ -12,7 +12,7 @@ vendor/
 package.json
 package-lock.json
 
-# PHPUnit cache from a local run with the bundled phpunit.xml
+# PHPUnit cache from a local run
 .phpunit.cache/
 
 # Editor and script leftovers

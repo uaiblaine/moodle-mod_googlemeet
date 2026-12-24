@@ -28,6 +28,7 @@ import Templates from 'core/templates';
 import {getString, getStrings} from 'core/str';
 // The 5.2 entry point of the Bootstrap API; 5.3 maps it onto the 'bootstrap' module (theme_boost hook_listener).
 import {Modal} from 'theme_boost/index';
+import {announce, focusOn, prefersReducedMotion, reloadWithFocus} from 'mod_googlemeet/ui';
 
 const COMPONENT = 'mod_googlemeet';
 const TEMPLATE_AI_RESULT = 'mod_googlemeet/local/ai_result';
@@ -51,8 +52,6 @@ const stringRequests = [
     {key: 'ai_transcribe_from_video', component: COMPONENT},
     {key: 'ai_transcribe_from_video_confirm', component: COMPONENT},
     {key: 'ai_processing_background', component: COMPONENT},
-    {key: 'ai_processing_background_hint', component: COMPONENT},
-    {key: 'ai_check_status', component: COMPONENT},
     {key: 'ai_status_processing', component: COMPONENT},
     {key: 'ai_edit_manual_title', component: COMPONENT},
     {key: 'ai_analyze_empty_transcript', component: COMPONENT},
@@ -75,9 +74,19 @@ let initialised = false;
 let settings = {};
 let strings = {};
 const loadedTranscripts = {};
-/** @type {{recordingid: string, hasanalysis: boolean, manual: boolean}} State of the analysis open in the edit modal. */
-let editState = {recordingid: '', hasanalysis: false, manual: false};
+/**
+ * What the edit modal shows. Every opening makes a new object, so an answer that arrives late compares the object
+ * it was asked for with this one and leaves another recording's form alone. "seen" is the version of the analysis
+ * in the form (its timemodified, 0 = none), and null until the content has loaded: nothing can be saved before that.
+ *
+ * @type {{recordingid: string, hasanalysis: boolean, manual: boolean, seen: ?number}}
+ */
+let editState = {recordingid: '', hasanalysis: false, manual: false, seen: null};
+/** @type {string} Markup of the idle "Analyze" button. */
+let analyzeButtonHtml = '';
 const pollingIntervals = {};
+/** @type {string} Markup of the ring shown while something waits; the words beside it say for what. */
+const SPINNER_HTML = '<span class="spinner-border spinner-border-sm googlemeet-wait-spinner" aria-hidden="true"></span>';
 /** @type {WeakMap<HTMLElement, {animation: Animation, complete: Function}>} Slide running on each panel. */
 const runningSlides = new WeakMap();
 
@@ -201,16 +210,16 @@ const setButton = (button, disabled, text) => {
 };
 
 /**
- * Parse an HTML string holding one element.
+ * Say where an analysis is, in the one status region of its panel.
  *
- * @param {string} html Markup.
- * @returns {HTMLElement}
+ * @param {number|string} recordingid Recording ID.
+ * @param {string} message Plain text.
+ * @returns {void}
  */
-const createElement = html => {
-    const holder = document.createElement('div');
-    holder.innerHTML = html;
-    return holder.firstElementChild;
-};
+const announceStatus = (recordingid, message) => announce(
+    document.querySelector('[data-region="ai-status"][data-recordingid="' + recordingid + '"]'),
+    message
+);
 
 /**
  * Value of a form control by id (undefined when it is absent).
@@ -259,7 +268,8 @@ const toggleEditModal = visible => {
 /**
  * Slide a panel open or closed, then run a callback.
  *
- * A slide started while another runs on the same element first completes the running one.
+ * A slide started while another runs on the same element first completes the running one, and a reader who
+ * asked for less motion gets the end of it at once.
  * Behat waits for the slide through core/pending.
  *
  * @param {HTMLElement|null} element Panel.
@@ -275,6 +285,14 @@ const slide = (element, open, done) => {
     if (running) {
         running.animation.cancel();
         running.complete();
+    }
+
+    if (prefersReducedMotion()) {
+        (open ? show : hide)(element);
+        if (done) {
+            done();
+        }
+        return;
     }
 
     const pending = new Pending('mod_googlemeet/ai_panel:slide');
@@ -454,7 +472,7 @@ const updateRecordingPreview = async(data, item, content) => {
         button.setAttribute('data-hasai', '1');
     });
 
-    findAll(metaContainer, '.googlemeet-ai-statuschip').forEach(chip => chip.remove());
+    findAll(metaContainer, '[data-region="ai-status-label"]').forEach(chip => chip.remove());
     if (metaContainer) {
         let keypointsElement = metaContainer.querySelector('.googlemeet-ai-keypoints-count');
         if (!keypointsElement) {
@@ -517,13 +535,24 @@ const updateCardPreview = async(item, data, topics) => {
         cardBadges.className = 'googlemeet-card-badges';
         cardMedia.append(cardBadges);
     }
-    if (!cardBadges.querySelector('.googlemeet-card-aibadge')) {
-        cardBadges.insertAdjacentHTML(
-            'beforeend',
-            '<span class="googlemeet-card-aibadge" title="' + escapeHtml(strings.ai_analysis_available) + '">' +
-            escapeHtml(strings.ai_badge_label) + '</span>'
-        );
+    addAiLabel(cardBadges);
+};
+
+/**
+ * Add the label of an analysed recording, as recordingstable.mustache draws it, unless it is there.
+ *
+ * @param {HTMLElement|null} container Where the labels of the recording are.
+ * @returns {void}
+ */
+const addAiLabel = container => {
+    if (!container || container.querySelector('.googlemeet-ai-label')) {
+        return;
     }
+    const label = document.createElement('span');
+    label.className = 'googlemeet-status googlemeet-status--brand googlemeet-ai-label';
+    label.title = strings.ai_analysis_available;
+    label.textContent = strings.ai_badge_label;
+    container.append(label);
 };
 
 /**
@@ -543,14 +572,7 @@ const updateListPreview = async(item, metaContainer, topics) => {
         }
     }
 
-    const listTitle = item.querySelector('.googlemeet-listitem-title');
-    if (listTitle && !listTitle.querySelector('.googlemeet-card-aibadge')) {
-        listTitle.insertAdjacentHTML(
-            'beforeend',
-            '<span class="googlemeet-card-aibadge" title="' + escapeHtml(strings.ai_analysis_available) + '">' +
-            escapeHtml(strings.ai_badge_label) + '</span>'
-        );
-    }
+    addAiLabel(item.querySelector('.googlemeet-listitem-title'));
 };
 
 /**
@@ -575,13 +597,14 @@ const cardTopicsHtml = async(topics) => {
 const topicChipsHtml = async(topics, overflow) => {
     let html = '';
     topics.forEach(topic => {
-        html += '<span class="googlemeet-ai-topic-tag">' + escapeHtml(topic) + '</span>';
+        html += '<span class="googlemeet-status googlemeet-ai-topic-tag">' + escapeHtml(topic) + '</span>';
     });
 
     if (overflow > 0) {
         const label = await topicOverflowLabel(overflow);
-        html += '<span class="googlemeet-ai-topic-tag googlemeet-topic-overflow" title="' + escapeHtml(label) +
-            '" aria-label="' + escapeHtml(label) + '">+' + overflow + '</span>';
+        html += '<span class="googlemeet-status googlemeet-ai-topic-tag googlemeet-topic-overflow" title="' + escapeHtml(label) +
+            '"><span aria-hidden="true">+' + overflow + '</span><span class="visually-hidden">' + escapeHtml(label) +
+            '</span></span>';
     }
 
     return html;
@@ -604,6 +627,7 @@ const displayAiAnalysis = async(recordingid, data, item, content) => {
     await renderAiResult(content, buildResultContext(recordingid, data));
     findAll(content, '.googlemeet-ai-result').forEach(show);
     loadedTranscripts[recordingid] = true;
+    announceStatus(recordingid, strings.ai_analysis_available);
 
     await updateRecordingPreview(data, item, content);
 };
@@ -666,20 +690,12 @@ const loadTranscript = recordingid => {
 };
 
 /**
- * Format elapsed seconds for the generation progress display.
+ * Format elapsed seconds as minutes and seconds ("1:05").
  *
  * @param {number} elapsed Elapsed seconds.
  * @returns {string}
  */
-const formatElapsed = elapsed => {
-    const minutes = Math.floor(elapsed / 60);
-    const seconds = elapsed % 60;
-    if (minutes > 0) {
-        return minutes + 'm ' + seconds + 's';
-    }
-
-    return seconds + 's';
-};
+const formatElapsed = elapsed => Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
 
 /**
  * Panel content of a recording.
@@ -698,6 +714,30 @@ const getContent = recordingid => document.querySelector('.googlemeet-ai-content
 const getGenerateButton = recordingid => document.querySelector('.googlemeet-ai-generate-btn[data-id="' + recordingid + '"]');
 
 /**
+ * Whether nobody has the focus: what held it was disabled or hidden, which browsers notice only later.
+ *
+ * @returns {boolean}
+ */
+const focusIsLost = () => {
+    const active = document.activeElement;
+    return !active || active === document.body || active.disabled === true || !isVisible(active);
+};
+
+/**
+ * Enable the generate button again, and give it back the focus it lost while it was disabled.
+ *
+ * @param {HTMLElement|null} button Generate button.
+ * @param {string} text Button text.
+ * @returns {void}
+ */
+const releaseGenerateButton = (button, text) => {
+    setButton(button, false, text);
+    if (isVisible(button) && focusIsLost()) {
+        focusOn(button, false);
+    }
+};
+
+/**
  * Generate an AI analysis.
  *
  * @param {number|string} recordingid Recording ID.
@@ -711,7 +751,6 @@ const generateAiAnalysis = (recordingid, regenerate, forcedownload) => {
     const item = getRecordingItem(recordingid);
     const loadingElements = findAll(content, '.googlemeet-ai-loading');
     const startTime = Date.now();
-    let progressDots = 0;
 
     forcedownload = !!forcedownload;
 
@@ -720,18 +759,16 @@ const generateAiAnalysis = (recordingid, regenerate, forcedownload) => {
     hideAll(content, '.googlemeet-ai-error');
     loadingElements.forEach(show);
     setButton(generateButton, true, strings.ai_generating);
+    announceStatus(recordingid, strings.ai_generating);
 
-    const progressInterval = setInterval(() => {
-        progressDots = (progressDots + 1) % 4;
-        const dots = '.'.repeat(progressDots);
-        const elapsed = Math.floor((Date.now() - startTime) / 1000);
-        loadingElements.forEach(loadingElement => {
-            loadingElement.querySelectorAll('p').forEach(paragraph => {
-                paragraph.innerHTML = escapeHtml(strings.ai_generating) + dots +
-                    '<br><small style="opacity: 0.7;">&#9201; ' + escapeHtml(formatElapsed(elapsed)) + '</small>';
-            });
+    const showElapsed = () => {
+        const elapsed = formatElapsed(Math.floor((Date.now() - startTime) / 1000));
+        findAll(content, '.googlemeet-wait-elapsed').forEach(element => {
+            element.textContent = elapsed;
         });
-    }, 500);
+    };
+    showElapsed();
+    const progressInterval = setInterval(showElapsed, 1000);
 
     call('mod_googlemeet_generate_ai_analysis', {
         recordingid: recordingid,
@@ -741,7 +778,7 @@ const generateAiAnalysis = (recordingid, regenerate, forcedownload) => {
     }).then(response => {
         clearInterval(progressInterval);
         hideAll(content, '.googlemeet-ai-loading');
-        setButton(generateButton, false, strings.ai_regenerate);
+        releaseGenerateButton(generateButton, strings.ai_regenerate);
 
         if (response.status === 'completed') {
             showAiAnalysis(recordingid, response, item, content);
@@ -756,7 +793,7 @@ const generateAiAnalysis = (recordingid, regenerate, forcedownload) => {
     }).catch(ex => {
         clearInterval(progressInterval);
         hideAll(content, '.googlemeet-ai-loading');
-        setButton(generateButton, false, strings.ai_generate);
+        releaseGenerateButton(generateButton, strings.ai_generate);
 
         let errorMessage = '';
         if (ex.message) {
@@ -783,10 +820,7 @@ const generateAiAnalysis = (recordingid, regenerate, forcedownload) => {
 const showAiError = (recordingid, message) => {
     const content = getContent(recordingid);
     const errorElements = findAll(content, '.googlemeet-ai-error');
-    errorElements.forEach(element => {
-        element.setAttribute('role', 'alert');
-        show(element);
-    });
+    errorElements.forEach(show);
     const alerts = [];
     errorElements.forEach(element => alerts.push(...element.querySelectorAll('.alert')));
 
@@ -795,6 +829,7 @@ const showAiError = (recordingid, message) => {
     hideAll(content, '.googlemeet-ai-result');
     hideAll(content, '.googlemeet-ai-processing');
 
+    announceStatus(recordingid, message === 'ai_subtitles_unavailable' ? strings.ai_subtitles_unavailable : message);
     if (message === 'ai_subtitles_unavailable') {
         alerts.forEach(alert => {
             const explain = document.createElement('div');
@@ -829,36 +864,22 @@ const showProcessingStatus = (recordingid, content, generateButton, queuedat) =>
     hideAll(content, '.googlemeet-ai-result');
     hideAll(content, '.googlemeet-ai-error');
 
-    let processingElement = find(content, '.googlemeet-ai-processing');
-    if (!processingElement && content) {
-        processingElement = createElement('<div class="googlemeet-ai-processing alert alert-info">' +
-            '<div class="d-flex align-items-center">' +
-            '<div class="spinner-border spinner-border-sm me-2" role="status"></div>' +
-            '<div><strong>' + escapeHtml(strings.ai_processing_background) + '</strong><br>' +
-            '<small>' + escapeHtml(strings.ai_processing_background_hint) + '</small></div>' +
-            '</div>' +
-            '<button class="btn btn-sm btn-outline-primary mt-2 googlemeet-ai-refresh-btn" data-id="' +
-            recordingid + '">' + escapeHtml(strings.ai_check_status) + '</button>' +
-            '</div>');
-        content.append(processingElement);
-    }
+    const processingElement = find(content, '.googlemeet-ai-processing');
     const since = parseInt(queuedat, 10);
     if (processingElement && since > 0) {
-        let sinceElement = processingElement.querySelector('.googlemeet-ai-queued-since');
-        if (!sinceElement) {
-            sinceElement = document.createElement('div');
-            sinceElement.className = 'googlemeet-ai-queued-since small mt-1';
-            const flex = processingElement.querySelector('.d-flex');
-            if (flex) {
-                flex.after(sinceElement);
-            }
-        }
+        const sinceElement = processingElement.querySelector('.googlemeet-ai-queued-since');
         const time = new Date(since * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
         sinceElement.textContent = strings.ai_queued_since.split('{$a}').join(time);
+        sinceElement.hidden = false;
     }
     show(processingElement);
+    announceStatus(recordingid, strings.ai_processing_background);
 
     setButton(generateButton, true, strings.ai_status_processing);
+    const refresh = find(processingElement, '.googlemeet-ai-refresh-btn');
+    if (isVisible(refresh) && focusIsLost()) {
+        focusOn(refresh, false);
+    }
 
     if (pollingIntervals[recordingid]) {
         clearInterval(pollingIntervals[recordingid]);
@@ -892,16 +913,16 @@ const checkAnalysisStatus = recordingid => {
 
         if (response.found && response.status === 'completed') {
             hideAll(content, '.googlemeet-ai-processing');
-            setButton(generateButton, false, strings.ai_regenerate);
+            releaseGenerateButton(generateButton, strings.ai_regenerate);
             showAiAnalysis(recordingid, response, item, content);
         } else if (response.found && response.status === 'failed') {
             hideAll(content, '.googlemeet-ai-processing');
-            setButton(generateButton, false, strings.ai_generate);
+            releaseGenerateButton(generateButton, strings.ai_generate);
             showAiError(recordingid, response.error || strings.ai_error_unknown);
         } else if (response.found && response.status === 'processing' && response.stuck) {
             // The worker died: stop polling and let the teacher retry (regenerate re-queues a stuck row).
             hideAll(content, '.googlemeet-ai-processing');
-            setButton(generateButton, false, strings.ai_regenerate);
+            releaseGenerateButton(generateButton, strings.ai_regenerate);
             showAiError(recordingid, strings.ai_status_stuck_panel);
             return 'stuck';
         }
@@ -1066,6 +1087,21 @@ const bindPanelEvents = () => {
 };
 
 /**
+ * Set the two buttons of the edit modal for the form just opened.
+ *
+ * @param {boolean} ready Whether the content of the form has loaded.
+ * @returns {void}
+ */
+const setEditReady = ready => {
+    setButton(document.getElementById('googlemeet-ai-edit-save'), !ready, strings.ai_edit_save);
+    const analyzeButton = document.getElementById('googlemeet-ai-analyze-transcript');
+    if (analyzeButton) {
+        analyzeButton.disabled = !ready;
+        analyzeButton.innerHTML = analyzeButtonHtml;
+    }
+};
+
+/**
  * Open the manual edit modal for a recording and load its stored analysis.
  *
  * @param {HTMLElement} button Edit button.
@@ -1075,7 +1111,9 @@ const openEditModal = button => {
     const recordingid = button.getAttribute('data-id');
     const recordingname = displayTitle(recordingid, button.getAttribute('data-recordingname') || '');
 
-    editState = {recordingid: recordingid, hasanalysis: false, manual: false};
+    const state = {recordingid: recordingid, hasanalysis: false, manual: false, seen: null};
+    editState = state;
+    setEditReady(false);
     setValue('googlemeet-ai-edit-recordingid', recordingid);
     setValue('googlemeet-ai-edit-summary', '');
     setValue('googlemeet-ai-edit-keypoints', '');
@@ -1090,14 +1128,20 @@ const openEditModal = button => {
         recordingid: recordingid,
         coursemoduleid: settings.cmid,
     }).then(response => {
-        if (response.found && response.status === 'completed' && editState.recordingid === recordingid) {
-            editState.hasanalysis = true;
-            editState.manual = response.aimodel === 'manual';
+        if (editState !== state) {
+            return;
+        }
+        state.seen = response.found ? response.timemodified : 0;
+        if (response.found) {
+            // A failed or running analysis still holds its previous text: show it, or a save would erase it unseen.
+            state.hasanalysis = response.status === 'completed';
+            state.manual = response.aimodel === 'manual';
             setValue('googlemeet-ai-edit-summary', response.summary || '');
             setValue('googlemeet-ai-edit-keypoints', (response.keypoints || []).join('\n'));
             setValue('googlemeet-ai-edit-topics', (response.topics || []).join(', '));
             setValue('googlemeet-ai-edit-transcript', response.transcript || '');
         }
+        setEditReady(true);
         return;
     }).catch(Notification.exception);
 
@@ -1112,21 +1156,25 @@ const openEditModal = button => {
  * @returns {void}
  */
 const analyzeTranscript = (button, transcript) => {
-    const recordingid = getValue('googlemeet-ai-edit-recordingid');
-    const originalText = button.innerHTML;
+    const state = editState;
     button.disabled = true;
-    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ' + escapeHtml(strings.ai_analyzing);
+    button.innerHTML = SPINNER_HTML + ' ' + escapeHtml(strings.ai_analyzing);
 
     call('mod_googlemeet_analyze_transcript', {
         transcript: transcript,
-        recordingid: parseInt(recordingid, 10),
+        recordingid: parseInt(state.recordingid, 10),
         coursemoduleid: settings.cmid,
+        seen: state.seen,
     }, 120000).then(response => {
-        button.disabled = false;
-        button.innerHTML = originalText;
+        // The server stored the answer under its own recording; the form may show another one by now.
+        if (editState !== state) {
+            return;
+        }
+        setEditReady(true);
         if (response.success) {
-            editState.hasanalysis = true;
-            editState.manual = false;
+            state.hasanalysis = true;
+            state.manual = false;
+            state.seen = response.timemodified;
             setValue('googlemeet-ai-edit-summary', response.summary || '');
             setValue('googlemeet-ai-edit-keypoints', (response.keypoints || []).join('\n'));
             setValue('googlemeet-ai-edit-topics', (response.topics || []).join(', '));
@@ -1142,8 +1190,9 @@ const analyzeTranscript = (button, transcript) => {
         }
         return;
     }).catch(ex => {
-        button.disabled = false;
-        button.innerHTML = originalText;
+        if (editState === state) {
+            setEditReady(true);
+        }
         Notification.exception(ex);
     });
 };
@@ -1185,17 +1234,25 @@ const requestTranscriptAnalysis = button => {
  * @returns {void}
  */
 const saveManualAnalysis = button => {
-    const recordingid = getValue('googlemeet-ai-edit-recordingid');
+    const state = editState;
+    if (state.seen === null) {
+        return;
+    }
 
     setButton(button, true, strings.ai_edit_saving);
     call('mod_googlemeet_save_ai_analysis', {
-        recordingid: parseInt(recordingid, 10),
+        recordingid: parseInt(state.recordingid, 10),
         coursemoduleid: settings.cmid,
+        seen: state.seen,
         summary: getValue('googlemeet-ai-edit-summary'),
         keypoints: getValue('googlemeet-ai-edit-keypoints'),
         topics: getValue('googlemeet-ai-edit-topics'),
         transcript: getValue('googlemeet-ai-edit-transcript'),
     }).then(response => {
+        // Stored, but another recording is being edited by now: closing its form and reloading would lose that text.
+        if (editState !== state) {
+            return;
+        }
         setButton(button, false, strings.ai_edit_save);
         if (response.success) {
             toggleEditModal(false);
@@ -1204,12 +1261,14 @@ const saveManualAnalysis = button => {
                 type: 'success',
             });
             setTimeout(() => {
-                window.location.reload();
+                reloadWithFocus(['#googlemeet-row-actions-' + state.recordingid, '#googlemeet-recordings-title']);
             }, 1000);
         }
         return;
     }).catch(ex => {
-        setButton(button, false, strings.ai_edit_save);
+        if (editState === state) {
+            setButton(button, false, strings.ai_edit_save);
+        }
         Notification.exception(ex);
     });
 };
@@ -1228,6 +1287,7 @@ const bindManualEditEvents = () => {
     // Bound directly, as before: the modal is rendered once with the page.
     const analyzeButton = document.getElementById('googlemeet-ai-analyze-transcript');
     if (analyzeButton) {
+        analyzeButtonHtml = analyzeButton.innerHTML;
         analyzeButton.addEventListener('click', () => requestTranscriptAnalysis(analyzeButton));
     }
     const saveButton = document.getElementById('googlemeet-ai-edit-save');

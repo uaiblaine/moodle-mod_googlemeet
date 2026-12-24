@@ -83,7 +83,7 @@ final class ops_status_test extends \advanced_testcase {
         $output = ob_get_clean();
 
         $this->assertMatchesRegularExpression(
-            '/mod_googlemeet autosync: activity=' . $gm->id . ' result=error .*permanent=[0-9]+.*detail="creator account missing"/',
+            '/mod_googlemeet autosync: activity=' . $gm->id . ' result=error .*permanent=[0-9]+.*detail="organiser problem: gone"/',
             $output
         );
         $row = sync_log::latest((int)$gm->id, sync_log::KIND_AUTO);

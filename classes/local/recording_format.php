@@ -229,20 +229,29 @@ class recording_format {
     }
 
     /**
-     * Normalize a compact card date chip: lowercase and strip trailing dots.
+     * userdate() with one of the plugin's short weekday/month formats, without doubled dots.
      *
-     * Abbreviated month names often end in a dot ("27 May." becomes "27 may"); dots inside the
-     * string, such as after an abbreviated weekday, are kept. For chips only, never full timestamps.
+     * The strftimedm* strings put a dot after %a and %b for languages whose abbreviations have none
+     * ("Wed. 21 Oct."); where the locale's abbreviation already ends in one (pt_BR "qua.", "out.") the
+     * result would read "qua.. 21 out..".
      *
-     * @param string $date Formatted short date string.
-     * @return string Lowercased, trailing-dot-trimmed date string.
+     * @param int $time Timestamp.
+     * @param string $stringid A googlemeet date format string id (strftimedmy, strftimedmyhm).
+     * @param float|int|string $timezone As userdate() takes it.
+     * @return string
      */
-    public static function format_date_chip(string $date): string {
-        $date = core_text::strtolower($date);
-        // Trim surrounding whitespace, then any trailing dot.
-        $date = trim($date);
-        $date = rtrim($date, '.');
-        return $date;
+    public static function short_date(int $time, string $stringid, $timezone = 99): string {
+        return self::collapse_dots(userdate($time, get_string($stringid, 'googlemeet'), $timezone));
+    }
+
+    /**
+     * Replace every run of two or more dots by one.
+     *
+     * @param string $text Formatted date.
+     * @return string
+     */
+    public static function collapse_dots(string $text): string {
+        return preg_replace('/\.{2,}/u', '.', $text);
     }
 
     /**

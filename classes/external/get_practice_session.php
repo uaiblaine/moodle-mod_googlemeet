@@ -79,13 +79,8 @@ class get_practice_session extends external_api {
             $context,
             (int)$USER->id,
             $params['mode'],
-            $params['topic'],
-            0
+            $params['topic']
         );
-        if ($params['mode'] === practice_attempts::MODE_TOPIC) {
-            shuffle($questions);
-        }
-        $questions = array_slice($questions, 0, practice_attempts::SESSION_LIMIT);
 
         return ['questions' => $questions];
     }

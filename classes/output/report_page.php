@@ -17,6 +17,7 @@
 namespace mod_googlemeet\output;
 
 use mod_googlemeet\local\practice_attempts;
+use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recordings;
 use moodle_url;
 use renderer_base;
@@ -80,8 +81,10 @@ class report_page implements \renderable, \templatable {
      * @return array
      */
     public function export_for_template(renderer_base $output): array {
-        $recordings = $this->data['recordings'];
-        $totalrec = count($recordings);
+        // The totals read the class recordings students can see; the hidden ones are only shown.
+        $totalrec = count($this->data['recordings']);
+        $recordings = $this->data['recordings'] + $this->data['hiddenrecordings'];
+        \core_collator::asort_objects_by_property($recordings, 'createdtime', \core_collator::SORT_NUMERIC);
         $students = $this->data['totalstudents'];
         $now = time();
 
@@ -120,16 +123,24 @@ class report_page implements \renderable, \templatable {
         foreach ($rowsslice as $row) {
             $cells = [];
             foreach ($recordings as $recording) {
-                $cell = $row['cells'][$recording->id];
+                $cell = $row['cells'][$recording->id] ?? $row['hiddencells'][$recording->id];
                 $state = $cell['completed'] ? 'completed' : ($cell['opened'] ? 'partial' : 'unseen');
+                $status = [match ($state) {
+                    'completed' => get_string('recording_progress_completed', 'googlemeet'),
+                    'partial' => get_string('recording_progress_partial', 'googlemeet'),
+                    default => get_string('recording_progress_unseen', 'googlemeet'),
+                }];
+                if ($state === 'partial') {
+                    $status[] = recording_progress::left_label($cell['leftseconds']);
+                }
                 $cells[] = [
-                    'pct' => $cell['pct'],
+                    'minutesleft' => (int)ceil($cell['leftseconds'] / MINSECS),
                     'state' => $state,
                     'iscompleted' => $state === 'completed',
                     'ispartial' => $state === 'partial',
                     'isunseen' => $state === 'unseen',
-                    'title' => get_string('report_cell_title', 'googlemeet', [
-                        'pct' => $cell['pct'],
+                    'title' => get_string('report_cell_status', 'googlemeet', [
+                        'status' => implode(', ', $status),
                         'date' => $cell['timemodified'] ? userdate(
                             $cell['timemodified'],
                             get_string('strftimedatetimeshort', 'langconfig')
@@ -169,7 +180,11 @@ class report_page implements \renderable, \templatable {
         $avgpct = ($students && $totalrec) ? (int)round($completedsum * 100 / ($students * $totalrec)) : 0;
 
         // Most failed questions per recording.
-        $failed = practice_attempts::get_most_failed_by_recording((int)$this->googlemeet->id, 5);
+        $failed = practice_attempts::get_most_failed_by_recording(
+            (int)$this->googlemeet->id,
+            5,
+            $this->data['studentids']
+        );
         $failedsections = [];
         foreach ($recordings as $recording) {
             if (empty($failed[$recording->id])) {
@@ -223,7 +238,7 @@ class report_page implements \renderable, \templatable {
             'recordingcount' => $totalrec,
             'avgpct' => $avgpct,
             'inactivecount' => $inactive,
-            'hasrecordings' => $totalrec > 0,
+            'hasrecordings' => !empty($recordings),
             'hasrows' => !empty($rows),
             'headers' => $headers,
             'identityheaders' => $identityheaders,

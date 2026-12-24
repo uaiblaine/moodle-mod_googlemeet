@@ -108,17 +108,19 @@ class practice_attempts {
     }
 
     /**
-     * Recordings the current user may practise: not trashed, visible unless the user edits recordings.
+     * Class recordings the current user may practise; the hidden ones too when the user edits recordings.
+     *
+     * The other videos of the meeting keep their questions on their own page.
      *
      * @param stdClass $googlemeet Activity record.
      * @param \context_module $context Module context.
      * @return stdClass[] Recordings (recordings::list_recordings() shape, with aitopics) keyed by id.
      */
     public static function get_practice_recordings(stdClass $googlemeet, \context_module $context): array {
-        $params = ['googlemeetid' => $googlemeet->id];
-        if (!has_capability('mod/googlemeet:editrecording', $context)) {
-            $params['visible'] = 1;
-        }
+        $params = class_recordings::conditions(
+            (int)$googlemeet->id,
+            has_capability('mod/googlemeet:editrecording', $context)
+        );
         $recordings = [];
         foreach (recordings::list_recordings($params, true, 'ASC') as $recording) {
             $recordings[(int)$recording->id] = $recording;
@@ -263,6 +265,10 @@ class practice_attempts {
     /**
      * Build the questions of an activity-wide practice session (no correctness data).
      *
+     * The questions are chosen by id and only the chosen ones are loaded, so the cost does not depend on how many the
+     * activity has. By topic the choice is a random draw over every published question of the topic, in random
+     * order; in failed mode it is the most recent failures, newest first.
+     *
      * Each question carries its recordingid, so the client can check answers with the existing
      * per-recording WS (mod_googlemeet_check_practice_answer), which also records the attempt.
      *
@@ -285,19 +291,15 @@ class practice_attempts {
         int $limit = self::SESSION_LIMIT
     ): array {
         $recordings = self::get_practice_recordings($googlemeet, $context);
+        $ready = self::get_ready_question_map($googlemeet, $cm, $context);
 
-        $wanted = null; // Null = every ready question of the selected recordings.
-        $order = [];
         if ($mode === self::MODE_FAILED) {
-            $refs = self::get_failed_question_refs((int)$googlemeet->id, $userid);
-            $wanted = [];
-            foreach ($refs as $questionid => $recordingid) {
-                if (isset($recordings[$recordingid])) {
-                    $wanted[$recordingid][$questionid] = true;
-                    $order[] = $questionid;
+            $chosen = [];
+            foreach (self::get_failed_question_refs((int)$googlemeet->id, $userid) as $questionid => $recordingid) {
+                if (($ready[$questionid] ?? 0) === $recordingid && isset($recordings[$recordingid])) {
+                    $chosen[] = $questionid;
                 }
             }
-            $recordingids = array_keys($wanted);
         } else if ($mode === self::MODE_TOPIC) {
             if (trim($topic) === '') {
                 return [];
@@ -305,44 +307,26 @@ class practice_attempts {
             $recordingids = array_map(static function ($r) {
                 return (int)$r->id;
             }, recording_search::filter_recordings_by_topic(array_values($recordings), $topic));
+            $chosen = array_keys(array_intersect($ready, $recordingids));
+            shuffle($chosen);
         } else {
             throw new \moodle_exception('invalidparameter', 'debug');
         }
-
-        $service = new question_service();
-        $byid = [];
-        foreach ($recordingids as $recordingid) {
-            foreach ($service->get_ready_practice_questions($googlemeet, $cm, $context, $recordingid) as $question) {
-                $qid = (int)$question['questionid'];
-                if ($wanted !== null && empty($wanted[$recordingid][$qid])) {
-                    continue;
-                }
-                $question['recordingid'] = $recordingid;
-                // Plain spelling: a PARAM_TEXT field that practice_session.js writes as textContent.
-                $question['recordingname'] = format_string(
-                    recordings::display_name((string)$recordings[$recordingid]->name),
-                    true,
-                    ['context' => $context, 'escape' => false]
-                );
-                $byid[$qid] = $question;
-            }
-        }
-
-        if ($order) {
-            // Failed mode: keep "most recently failed first".
-            $sorted = [];
-            foreach ($order as $qid) {
-                if (isset($byid[$qid])) {
-                    $sorted[] = $byid[$qid];
-                }
-            }
-            $questions = $sorted;
-        } else {
-            $questions = array_values($byid);
-        }
-
         if ($limit > 0) {
-            $questions = array_slice($questions, 0, $limit);
+            $chosen = array_slice($chosen, 0, $limit);
+        }
+
+        $names = [];
+        $questions = [];
+        foreach ((new question_service())->load_practice_questions($chosen, $context) as $questionid => $question) {
+            $recordingid = $ready[$questionid];
+            // Plain spelling: a PARAM_TEXT field that practice_session.js writes as textContent.
+            $names[$recordingid] ??= format_string(
+                recordings::display_name((string)$recordings[$recordingid]->name),
+                true,
+                ['context' => $context, 'escape' => false]
+            );
+            $questions[] = $question + ['recordingid' => $recordingid, 'recordingname' => $names[$recordingid]];
         }
         return $questions;
     }
@@ -350,18 +334,31 @@ class practice_attempts {
     /**
      * Per-question answer statistics for the teacher.
      *
+     * The callers pass the students the viewer may see, so a count never describes another group:
+     * {@see report_builder::build()} and {@see report_builder::get_fenced_student_ids()}.
+     *
      * @param int $googlemeetid Activity instance id.
      * @param int|null $recordingid Restrict to one recording.
+     * @param int[]|null $userids Restrict to these users (an empty array means nobody); null = everybody.
      * @return array questionid => ['questionid', 'recordingid', 'attempts', 'wrong', 'users', 'correctpct']
      */
-    public static function get_question_stats(int $googlemeetid, ?int $recordingid = null): array {
+    public static function get_question_stats(int $googlemeetid, ?int $recordingid = null, ?array $userids = null): array {
         global $DB;
+
+        if ($userids === []) {
+            return [];
+        }
 
         $params = ['googlemeetid' => $googlemeetid];
         $where = 'googlemeetid = :googlemeetid';
         if ($recordingid) {
             $where .= ' AND recordingid = :recordingid';
             $params['recordingid'] = $recordingid;
+        }
+        if ($userids !== null) {
+            [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'usr');
+            $where .= " AND userid {$usersql}";
+            $params += $userparams;
         }
         $sql = "SELECT questionid, recordingid,
                        COUNT(1) AS attempts,
@@ -397,13 +394,14 @@ class practice_attempts {
      *
      * @param int $googlemeetid Activity instance id.
      * @param int $limit Questions per recording.
+     * @param int[]|null $userids As in {@see self::get_question_stats()}.
      * @return array recordingid => list of stats rows (see get_question_stats()) with 'name' added.
      */
-    public static function get_most_failed_by_recording(int $googlemeetid, int $limit = 5): array {
+    public static function get_most_failed_by_recording(int $googlemeetid, int $limit = 5, ?array $userids = null): array {
         global $DB;
 
         $byrecording = [];
-        foreach (self::get_question_stats($googlemeetid) as $row) {
+        foreach (self::get_question_stats($googlemeetid, null, $userids) as $row) {
             if ($row['wrong'] > 0) {
                 $byrecording[$row['recordingid']][] = $row;
             }
@@ -452,7 +450,8 @@ class practice_attempts {
         if (has_capability('mod/googlemeet:managequestions', $context)) {
             return null;
         }
-        if (!self::get_ready_question_map($googlemeet, $cm, $context)) {
+        $ready = self::get_ready_question_map($googlemeet, $cm, $context);
+        if (!$ready || !array_intersect_key(array_flip($ready), self::get_practice_recordings($googlemeet, $context))) {
             return null;
         }
         $failed = self::count_failed_questions($googlemeet, $cm, $context, $userid);

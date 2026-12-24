@@ -22,11 +22,15 @@
  */
 
 import Ajax from 'core/ajax';
-import {getString} from 'core/str';
+import {getString, getStrings} from 'core/str';
 import Notification from 'core/notification';
+import {announce} from 'mod_googlemeet/ui';
 
 let initialised = false;
 let countdownTimer = null;
+
+/** @var {Object|null} Forms of a time left with its units; null until they load, and the server's text stays meanwhile. */
+let countdownForms = null;
 
 /** @var {WeakSet<HTMLFormElement>} Sync forms already submitted once. */
 const submittingForms = new WeakSet();
@@ -44,14 +48,11 @@ const formatCountdown = seconds => {
         const secs = seconds % 60;
         return minutes + ':' + String(secs).padStart(2, '0');
     }
-    if (seconds < 86400) {
-        const hours = Math.floor(seconds / 3600);
-        const minutes = Math.floor((seconds % 3600) / 60);
-        return hours + 'h ' + minutes + 'm';
-    }
-    const days = Math.floor(seconds / 86400);
-    const hours = Math.floor((seconds % 86400) / 3600);
-    return days + 'd ' + hours + 'h';
+    const [unit, form] = seconds < 86400 ? [3600, countdownForms.hours] : [86400, countdownForms.days];
+    const rest = seconds % unit;
+    return form.split('{$a->days}').join(Math.floor(seconds / unit))
+        .split('{$a->hours}').join(Math.floor(seconds < 86400 ? seconds / 3600 : rest / 3600))
+        .split('{$a->minutes}').join(Math.floor(rest / 60));
 };
 
 /**
@@ -86,18 +87,46 @@ const refreshRoomCtaOnLive = countdown => {
 };
 
 /**
+ * Turn the labels of a class that has just started into the live one, and say so once.
+ *
+ * @param {number} now Current time, in seconds.
+ * @returns {void}
+ */
+const refreshLiveLabels = now => {
+    const started = Array.from(document.querySelectorAll('[data-live-at]'))
+        .filter(label => parseInt(label.getAttribute('data-live-at'), 10) <= now);
+    if (!started.length) {
+        return;
+    }
+    started.forEach(label => {
+        const pulse = document.createElement('span');
+        pulse.className = 'googlemeet-pulse';
+        pulse.setAttribute('aria-hidden', 'true');
+        label.classList.remove('googlemeet-status--brand', 'googlemeet-status--warning');
+        label.classList.add('googlemeet-status--danger');
+        label.replaceChildren(pulse, label.getAttribute('data-live-label'));
+        label.removeAttribute('data-live-at');
+    });
+    document.querySelectorAll('[data-region="live-announcement"]').forEach(region => {
+        announce(region, region.getAttribute('data-message'));
+    });
+};
+
+/**
  * Refresh all countdown elements on the page.
  *
  * @returns {void}
  */
 const refreshCountdowns = () => {
+    const now = Math.floor(Date.now() / 1000);
+    refreshLiveLabels(now);
     document.querySelectorAll('[data-googlemeet-countdown]').forEach(element => {
         const target = parseInt(element.getAttribute('data-target-ts'), 10);
         if (!target) {
             return;
         }
 
-        const remaining = target - Math.floor(Date.now() / 1000);
+        const remaining = target - now;
         if (remaining <= 0) {
             if (element.classList.contains('googlemeet-room-cta-countdown')) {
                 refreshRoomCtaOnLive(element);
@@ -105,7 +134,7 @@ const refreshCountdowns = () => {
             }
 
             const expired = element.getAttribute('data-countdown-expired') || '';
-            if (expired !== '') {
+            if (expired !== '' && element.textContent !== expired) {
                 element.textContent = expired;
             }
             return;
@@ -127,10 +156,17 @@ const initCountdowns = () => {
         return;
     }
 
-    refreshCountdowns();
-    if (countdownTimer === null) {
-        countdownTimer = window.setInterval(refreshCountdowns, 1000);
-    }
+    getStrings([
+        {key: 'length_hoursminutes', component: 'mod_googlemeet'},
+        {key: 'length_dayshours', component: 'mod_googlemeet'},
+    ]).then(([hours, days]) => {
+        countdownForms = {hours, days};
+        refreshCountdowns();
+        if (countdownTimer === null) {
+            countdownTimer = window.setInterval(refreshCountdowns, 1000);
+        }
+        return;
+    }).catch(Notification.exception);
 };
 
 /**
@@ -215,8 +251,12 @@ const renderSyncStatus = status => {
         region.classList.toggle('alert-info', !!status.active);
         region.classList.toggle('alert-success', status.status === 'success');
         region.classList.toggle('alert-danger', status.status === 'error');
+        region.querySelectorAll('[data-region="googlemeet-sync-spinner"]').forEach(spinner => {
+            spinner.hidden = !status.active;
+        });
+        // The region around this is live: a poll that brings the same message writes nothing.
         region.querySelectorAll('[data-region="googlemeet-sync-progress-text"]').forEach(text => {
-            text.textContent = status.message;
+            announce(text, status.message);
         });
         region.querySelectorAll('[data-action="googlemeet-sync-reload"]').forEach(link => {
             link.hidden = !(status.status === 'success' && status.haschanges);
@@ -286,21 +326,18 @@ export const initSyncPanel = (cmid, active) => {
         setDisabled(true);
         getString('sync_status_requesting', 'mod_googlemeet').then(text => {
             renderSyncStatus({status: 'queued', active: true, message: text, haschanges: false, lastsync: ''});
-            return text;
-        }).catch(Notification.exception);
-
-        Ajax.call([{methodname: 'mod_googlemeet_request_sync', args: {coursemoduleid: cmid}}])[0]
-            .then(status => {
-                renderSyncStatus(status);
-                if (status.active) {
-                    pollTimer = window.setTimeout(() => pollSyncStatus(cmid), POLL_MS);
-                }
-                return status;
-            })
-            .catch(error => {
-                setDisabled(false);
-                Notification.exception(error);
-            });
+            return Ajax.call([{methodname: 'mod_googlemeet_request_sync', args: {coursemoduleid: cmid}}])[0];
+        }).then(status => {
+            renderSyncStatus(status);
+            if (status.active) {
+                pollTimer = window.setTimeout(() => pollSyncStatus(cmid), POLL_MS);
+            }
+            return status;
+        }).catch(error => {
+            setDisabled(false);
+            // In the panel, where the request was announced, and not in a dialogue as well.
+            renderSyncStatus({status: 'error', active: false, message: error.message, haschanges: false, lastsync: ''});
+        });
     });
 
     document.addEventListener('click', event => {

@@ -182,7 +182,9 @@ final class ws_contract_test extends \advanced_testcase {
         global $DB;
         set_config('enableai', 1, 'googlemeet');
         set_config('geminiapikey', 'test-key', 'googlemeet');
-        $recording = $this->generator->create_recording(['googlemeetid' => $this->cm->instance]);
+        $recording = $this->generator->create_recording([
+            'googlemeetid' => $this->cm->instance, 'transcripttext' => 'A transcript.',
+        ]);
         $args = ['recordingid' => $recording->id, 'coursemoduleid' => $this->cm->id, 'count' => 5];
 
         $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);

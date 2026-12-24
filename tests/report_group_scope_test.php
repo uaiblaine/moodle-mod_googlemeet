@@ -16,6 +16,7 @@
 
 namespace mod_googlemeet;
 
+use mod_googlemeet\local\practice_attempts;
 use mod_googlemeet\local\report_builder;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -23,6 +24,7 @@ defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
+require_once(__DIR__ . '/fixtures/offline_issuer.php');
 
 /**
  * Tests for the group fence of the teacher viewing report.
@@ -33,7 +35,11 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[CoversClass(\mod_googlemeet\local\report_builder::class)]
+#[CoversClass(practice_attempts::class)]
+#[CoversClass(\mod_googlemeet\output\recordings_list::class)]
 final class report_group_scope_test extends \advanced_testcase {
+    use offline_issuer;
+
     /**
      * Create a course with an activity, two groups of one student each and one student in no group.
      *
@@ -141,5 +147,103 @@ final class report_group_scope_test extends \advanced_testcase {
 
         $builder = new report_builder($googlemeet, $cm, $context);
         $this->assertSame(3, $builder->build(0)['totalstudents']);
+    }
+
+    /**
+     * Question statistics and the counts beside each recording describe the same students as the
+     * report's rows: a teacher fenced to group A reads nothing of group B, on any page.
+     */
+    public function test_question_statistics_follow_the_fence(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $this->configure_offline_issuer();
+        [$course, $cm, $googlemeet, $context, $groupa, $groupb, $studenta, $studentb] = $this->setup_site(SEPARATEGROUPS);
+        $gen = $this->getDataGenerator();
+        $plugingen = $gen->get_plugin_generator('mod_googlemeet');
+        $recording = $plugingen->create_recording(['googlemeetid' => $googlemeet->id]);
+        $question = $plugingen->create_practice_question(
+            ['recordingid' => $recording->id, 'stem' => 'Q', 'options' => 'A,B,C,D', 'correct' => 1]
+        );
+        $record = fn($user) => practice_attempts::record($googlemeet->id, $recording->id, $question->id, (int)$user->id, false);
+        $record($studenta);
+        $record($studentb);
+        $record($studentb);
+        foreach ([$studenta, $studentb] as $student) {
+            $DB->insert_record('googlemeet_recording_progress', (object)['recordingid' => $recording->id,
+                'userid' => $student->id, 'watchedseconds' => 600, 'completed' => 1, 'timecreated' => 1, 'timemodified' => 1]);
+        }
+
+        $fenced = $gen->create_and_enrol($course, 'teacher');
+        $gen->create_group_member(['groupid' => $groupa->id, 'userid' => $fenced->id]);
+        assign_capability('mod/googlemeet:managequestions', CAP_ALLOW, $this->role_id('teacher'), $context);
+        assign_capability('mod/googlemeet:editrecording', CAP_ALLOW, $this->role_id('teacher'), $context);
+        $groupless = $gen->create_and_enrol($course, 'teacher');
+        $editing = $gen->create_and_enrol($course, 'editingteacher');
+
+        $PAGE->set_url('/mod/googlemeet/report.php', ['id' => $cm->id]);
+        $attempts = function (int $groupid = 0) use ($googlemeet, $cm, $context): array {
+            $builder = new report_builder($googlemeet, $cm, $context);
+            $page = new output\report_page($builder->build($groupid), $googlemeet, $cm, $context, [
+                'groupid' => $groupid, 'groups' => [], 'inactive' => 0, 'page' => 0, 'perpage' => 50,
+            ], []);
+            $sections = $page->export_for_template($GLOBALS['PAGE']->get_renderer('core'))['failedsections'];
+            return array_column($sections[0]['items'] ?? [], 'detail');
+        };
+        $detail = fn(int $n, int $users) => get_string(
+            'report_failed_detail',
+            'googlemeet',
+            ['wrong' => $n, 'attempts' => $n, 'users' => $users]
+        );
+        $counts = function () use ($googlemeet, $cm, $context, $recording): array {
+            $PAGE = new \moodle_page();
+            $PAGE->set_url('/mod/googlemeet/view.php', ['id' => $cm->id]);
+            $PAGE->set_cm($cm);
+            $GLOBALS['PAGE'] = $PAGE;
+            ob_start();
+            output\recording_hub::print_recording_hub($googlemeet, $cm, $context, $recording);
+            $hub = ob_get_clean();
+            ob_start();
+            output\recordings_list::print_recordings($googlemeet, $cm, $context);
+            $list = ob_get_clean();
+            return [$hub, $list];
+        };
+        $label = fn(int $n, int $users) => s(get_string(
+            'question_practice_stats',
+            'googlemeet',
+            (object)['pct' => 0, 'attempts' => $n, 'users' => $users]
+        ));
+
+        $this->setUser($fenced);
+        $this->assertSame([$detail(1, 1)], $attempts());
+        $this->assertSame([], $attempts((int)$groupb->id), 'Asking for the other group shows nothing.');
+        [$hub, $list] = $counts();
+        $this->assertStringContainsString($label(1, 1), $hub);
+        $this->assertStringContainsString(get_string('list_teacherstats_opened_one', 'googlemeet', 1), $list);
+
+        $this->setUser($groupless);
+        $this->assertSame([], $attempts());
+        [$hub, $list] = $counts();
+        $this->assertStringNotContainsString($label(3, 2), $hub);
+        $this->assertStringContainsString(get_string('list_teacherstats_none', 'googlemeet'), $list);
+
+        // Control: a teacher with every group reads them all, or one group's when it is chosen.
+        $this->setUser($editing);
+        $this->assertSame([$detail(3, 2)], $attempts());
+        $this->assertSame([$detail(2, 1)], $attempts((int)$groupb->id));
+        [$hub, $list] = $counts();
+        $this->assertStringContainsString($label(3, 2), $hub);
+        $this->assertStringContainsString(get_string('list_teacherstats_opened', 'googlemeet', 2), $list);
+    }
+
+    /**
+     * Id of a role.
+     *
+     * @param string $shortname Role short name.
+     * @return int
+     */
+    private function role_id(string $shortname): int {
+        global $DB;
+        return (int)$DB->get_field('role', 'id', ['shortname' => $shortname], MUST_EXIST);
     }
 }

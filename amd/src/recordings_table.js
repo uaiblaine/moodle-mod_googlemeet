@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Recordings list of the activity page: live filter bar, scroll restore and the teacher row actions.
+ * Recordings list of the activity page: live filter bar, scroll to an anchor and the teacher row actions.
  *
  * Initialised from mod_googlemeet/recordingstable. The teacher strings arrive in the init call as
  * {{#quote}}-ed literals, so the template keeps owning their escaping.
@@ -26,6 +26,7 @@
 
 import Ajax from 'core/ajax';
 import Notification from 'core/notification';
+import {announce, focusOn, reloadWithFocus, restoreFocus} from 'mod_googlemeet/ui';
 
 /** @var {number} Pause after the last keystroke before the search is submitted (ms). */
 const SEARCH_DEBOUNCE_MS = 600;
@@ -46,10 +47,10 @@ const initFilterBar = cmid => {
     }
     const focuskey = 'mod_googlemeet_rq_focus_' + cmid;
     form.classList.add('googlemeet-filterbar-live');
-    // The search runs as you type: keep the submit button for keyboard and assistive technology users only.
+    // The search runs as you type and Enter still submits: without a button nobody sees in the tab order.
     const submitbutton = form.querySelector('.googlemeet-filter-submit');
     if (submitbutton) {
-        submitbutton.classList.add('visually-hidden');
+        submitbutton.hidden = true;
     }
 
     // The "Filters" panel: open on desktop, collapsed on phones (the count badge shows what is active).
@@ -110,42 +111,27 @@ const initFilterBar = cmid => {
     }
 };
 
+/** @var {string} Where the focus goes when the row acted on is not on the page any more. */
+const LIST_TITLE = '#googlemeet-recordings-title';
+
 /**
- * Bring the row a teacher acted on back into view after the reload that follows the action.
+ * Bring the anchor of the address into view: the list may still be growing when the browser goes to it.
  *
- * @param {string} scrollkey Session storage key of the remembered anchor.
  * @returns {void}
  */
-const restoreRecordingAnchor = scrollkey => {
-    let anchor = '';
-    let shouldrestore = false;
-    try {
-        anchor = sessionStorage.getItem(scrollkey) || '';
-        shouldrestore = anchor !== '';
-        sessionStorage.removeItem(scrollkey);
-    } catch (e) {
-        anchor = '';
-    }
-    if (!anchor && window.location.hash) {
-        anchor = window.location.hash.substring(1);
-        shouldrestore = anchor !== '';
-    }
-    if (!shouldrestore) {
+const revealAnchor = () => {
+    const anchor = window.location.hash.substring(1);
+    if (!anchor) {
         return;
     }
-    let target = anchor ? document.getElementById(anchor) : null;
-    if (!target) {
-        target = document.getElementById('googlemeet_recordings_table');
-    }
+    const target = document.getElementById(anchor) || document.getElementById('googlemeet_recordings_table');
     if (target) {
         setTimeout(() => {
             target.scrollIntoView({block: 'center'});
         }, 80);
     }
     // Drop the anchor from the URL so a later manual refresh does not jump again.
-    if (window.location.hash && window.history && window.history.replaceState) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
 };
 
 /**
@@ -173,151 +159,200 @@ const show = element => {
 };
 
 /**
- * Wire the teacher row actions: inline rename, show/hide, restore, purge and trash.
+ * Wire the teacher row actions: inline rename, show/hide, placement, restore, purge and trash.
  *
  * @param {number} cmid Course module id.
- * @param {Object} strings Lang strings (renamelabel, hidden, purge, purgeconfirm, trash, trashconfirm).
- * @param {Function} reloadRecordingList Reload keeping a recording in view.
+ * @param {Object} strings Lang strings, as recordingstable.mustache names them.
  * @returns {void}
  */
-const initManagement = (cmid, strings, reloadRecordingList) => {
-    /**
-     * Leave the inline editor without saving.
-     *
-     * @param {HTMLInputElement} element The editor input.
-     * @returns {void}
-     */
-    const recordingeditcancel = element => {
-        const card = element.closest('.googlemeet-card-title');
-        const text = card ? card.querySelector('.recording-name-text') : null;
-        element.remove();
-        show(text);
-    };
+const initManagement = (cmid, strings) => {
+    const status = document.querySelector('[data-region="recordings-status"]');
 
     /**
-     * Focus left the editor: drop it.
+     * The "Actions" button of a recording, the control that stays when its menu closes.
      *
-     * @param {FocusEvent} event The focusout event.
+     * @param {string} recordingid Recording id.
+     * @returns {string} CSS selector.
+     */
+    const actionsOf = recordingid => '#googlemeet-row-actions-' + recordingid;
+
+    /**
+     * Close the inline editor and show the title again.
+     *
+     * @param {HTMLElement} editor The editor.
+     * @param {boolean} takefocus Give the focus to the title; false when it already went elsewhere.
      * @returns {void}
      */
-    const recordingeditonfocusout = event => {
-        recordingeditcancel(event.currentTarget);
+    const closeRename = (editor, takefocus) => {
+        const text = editor.parentElement.querySelector('.recording-name-text');
+        editor.remove();
+        show(text);
+        if (takefocus && text) {
+            focusOn(text, false);
+        }
     };
 
     /**
      * Save the new name through the web service and update the row.
      *
-     * @param {HTMLInputElement} element The editor input.
+     * The editor waits, unseen, until the answer: a refused name comes back with the text as it was typed.
+     *
+     * @param {HTMLElement} editor The editor.
+     * @param {boolean} takefocus Give the focus to the title; false when it already went elsewhere.
      * @returns {void}
      */
-    const recordingeditperform = element => {
-        const card = element.closest('.googlemeet-card-title');
-        const text = card ? card.querySelector('.recording-name-text') : null;
-
-        // The spinner markup is rendered once into a <template> so the pix helper stays out of this script.
-        const loading = document.getElementById('googlemeet-inline-loading-template').content.firstElementChild.cloneNode(true);
-
-        if (text) {
-            text.textContent = element.value;
-            show(text);
+    const saveRename = (editor, takefocus) => {
+        const input = editor.querySelector('input');
+        const text = editor.parentElement.querySelector('.recording-name-text');
+        const name = input.value.trim();
+        if (editor.hidden) {
+            return;
         }
-        hide(element);
-        if (card) {
-            card.append(loading);
+        if (name === '' || name === input.defaultValue) {
+            if (name !== '' || !takefocus) {
+                closeRename(editor, takefocus);
+            }
+            return;
         }
+
+        const shown = text.textContent;
+        const recordingid = editor.dataset.recordingid;
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner-border spinner-border-sm googlemeet-wait-spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        editor.hidden = true;
+        editor.after(spinner);
+        text.textContent = name;
+        show(text);
+        if (takefocus) {
+            focusOn(text, false);
+        }
+        announce(status, strings.saving);
 
         Ajax.call([{
             methodname: 'mod_googlemeet_recording_edit_name',
             args: {
-                recordingid: element.getAttribute('id'),
-                name: element.value,
+                recordingid: recordingid,
+                name: name,
                 coursemoduleid: cmid,
             },
         }])[0].then(response => {
-            if (text) {
-                text.textContent = response.displayname || response.name;
-                show(text);
-                text.setAttribute('title', response.name);
-                text.setAttribute('data-originalname', response.name);
-            }
-            document.querySelectorAll('.googlemeet-ai-edit-btn[data-id="' + element.getAttribute('id') + '"]').forEach(btn => {
+            text.textContent = response.displayname || response.name;
+            text.setAttribute('title', response.name);
+            text.setAttribute('data-originalname', response.name);
+            document.querySelectorAll('.googlemeet-ai-edit-btn[data-id="' + recordingid + '"]').forEach(btn => {
                 btn.setAttribute('data-recordingname', response.name);
             });
-            element.remove();
-            loading.remove();
+            editor.remove();
+            spinner.remove();
+            announce(status, strings.renamed);
             return response;
         }).catch(error => {
+            spinner.remove();
+            text.textContent = shown;
+            hide(text);
+            editor.hidden = false;
+            announce(status, '');
             Notification.exception(error);
-            if (text) {
-                text.textContent = element.getAttribute('data-value');
-                show(text);
-            }
-            element.remove();
-            loading.remove();
         });
     };
 
     /**
-     * Enter saves, Escape cancels.
+     * A small button of the inline editor.
      *
-     * @param {KeyboardEvent} event The keydown event.
+     * @param {string} label Text.
+     * @param {string} style Bootstrap button class.
+     * @param {Function} action Click handler.
+     * @returns {HTMLButtonElement}
+     */
+    const renameButton = (label, style, action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm ' + style;
+        button.textContent = label;
+        // Some browsers give a clicked button no focus: the field keeps it, so the click is not taken for leaving.
+        button.addEventListener('mousedown', event => event.preventDefault());
+        button.addEventListener('click', action);
+        return button;
+    };
+
+    /**
+     * Edit the title of a recording in its row.
+     *
+     * Tab goes from the field to Save and Cancel. Leaving the three with a changed name saves it, so nothing
+     * typed is lost without a word; Cancel and Escape are the ways to discard, and a rename can be undone.
+     *
+     * @param {string} recordingid Recording id.
      * @returns {void}
      */
-    const recordingeditkeydown = event => {
-        const keyCode = event.which || event.keyCode;
-        if (keyCode === 13) {
-            event.preventDefault();
-            event.currentTarget.removeEventListener('focusout', recordingeditonfocusout);
-            recordingeditperform(event.currentTarget);
+    const openRename = recordingid => {
+        const row = document.getElementById('googlemeet-recording-' + recordingid);
+        const card = row ? row.querySelector('.googlemeet-card-title') : null;
+        const text = card ? card.querySelector('.recording-name-text') : null;
+        if (!text || card.querySelector('.googlemeet-rename')) {
             return;
         }
-        if (keyCode === 27) {
-            event.currentTarget.removeEventListener('focusout', recordingeditonfocusout);
-            recordingeditcancel(event.currentTarget);
-        }
+        const originalname = text.getAttribute('data-originalname') || text.textContent.trim();
+
+        const editor = document.createElement('span');
+        editor.className = 'googlemeet-rename';
+        editor.dataset.recordingid = recordingid;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'form-control form-control-sm googlemeet-edit-input';
+        input.setAttribute('aria-label', strings.renamelabel);
+        input.defaultValue = originalname;
+        editor.append(
+            input,
+            renameButton(strings.save, 'btn-primary', () => saveRename(editor, true)),
+            renameButton(strings.cancel, 'btn-outline-secondary', () => closeRename(editor, true))
+        );
+        editor.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.target === input && !event.isComposing) {
+                event.preventDefault();
+                saveRename(editor, true);
+            } else if (event.key === 'Escape') {
+                closeRename(editor, true);
+            }
+        });
+        editor.addEventListener('focusout', () => {
+            if (editor.hidden) {
+                // It is being saved, and a refusal may bring it back before the question below is asked.
+                return;
+            }
+            // Asked once the focus has moved. Going to another window is not leaving the editor.
+            setTimeout(() => {
+                if (editor.isConnected && document.hasFocus() && !editor.contains(document.activeElement)) {
+                    saveRename(editor, false);
+                }
+            }, 0);
+        });
+
+        hide(text);
+        text.after(editor);
+        input.focus();
+        input.select();
     };
 
     // Rename (from the row's Actions menu): edit the title inline in its row.
     document.querySelectorAll('.recordingeditname').forEach(button => {
-        button.addEventListener('click', () => {
-            const recordingid = button.getAttribute('data-id');
-            const row = document.getElementById('googlemeet-recording-' + recordingid);
-            const card = row ? row.querySelector('.googlemeet-card-title') : null;
-            if (!card) {
-                return;
-            }
-            const text = card.querySelector('.recording-name-text');
-            const originalname = (text && text.getAttribute('data-originalname')) || (text ? text.textContent.trim() : '');
-
-            hide(text);
-
-            const inputtext = document.createElement('input');
-            inputtext.type = 'text';
-            inputtext.className = 'form-control googlemeet-edit-input';
-            inputtext.setAttribute('aria-label', strings.renamelabel);
-            inputtext.id = recordingid;
-            inputtext.value = originalname;
-            inputtext.setAttribute('data-value', originalname);
-            inputtext.addEventListener('keydown', recordingeditkeydown);
-            inputtext.addEventListener('focusout', recordingeditonfocusout);
-
-            card.append(inputtext);
-            inputtext.focus();
-            inputtext.select();
-        });
+        button.addEventListener('click', () => openRename(button.getAttribute('data-id')));
     });
 
     // Toggle visibility.
     document.querySelectorAll('.recordinghowhide').forEach(btn => {
         btn.addEventListener('click', () => {
             const recordingid = btn.getAttribute('data-id');
-            // Works in both views: card grid (.googlemeet-recording-card) and
-            // list view (.googlemeet-recording-listitem).
-            const card = btn.closest('.googlemeet-recording-card, .googlemeet-recording-listitem');
+            const card = document.getElementById('googlemeet-recording-' + recordingid);
             const label = btn.querySelector('.googlemeet-action-label');
             const oldLabel = label ? label.textContent : '';
 
             btn.disabled = true;
+            // The menu closed with this click; its button is what stays.
+            const actions = document.querySelector(actionsOf(recordingid));
+            if (actions) {
+                focusOn(actions, false);
+            }
 
             Ajax.call([{
                 methodname: 'mod_googlemeet_showhide_recording',
@@ -329,37 +364,17 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
                 const visible = response.visible === true || response.visible === 1 ||
                     response.visible === '1' || response.visible === 'true';
                 const visibilityLabel = btn.getAttribute(visible ? 'data-label-hide' : 'data-label-show');
-                const isListRow = !!card && card.classList.contains('googlemeet-recording-listitem');
                 btn.disabled = false;
                 if (visibilityLabel && label) {
                     label.textContent = visibilityLabel;
                 }
-                if (!card) {
-                    return response;
+                if (card) {
+                    card.classList.toggle('googlemeet-recording-hidden', !visible);
+                    card.querySelectorAll('[data-region="hidden-label"]').forEach(tag => {
+                        tag.hidden = visible;
+                    });
                 }
-                if (visible) {
-                    card.classList.remove('googlemeet-recording-hidden');
-                    const selector = isListRow ? '.googlemeet-listitem-hidden-tag' : '.googlemeet-recording-hidden-badge';
-                    card.querySelectorAll(selector).forEach(tag => tag.remove());
-                } else {
-                    card.classList.add('googlemeet-recording-hidden');
-                    if (isListRow) {
-                        if (!card.querySelector('.googlemeet-listitem-hidden-tag')) {
-                            const title = card.querySelector('.googlemeet-listitem-title');
-                            if (title) {
-                                const hiddentag = document.createElement('span');
-                                hiddentag.className = 'googlemeet-listitem-hidden-tag';
-                                hiddentag.textContent = strings.hidden;
-                                title.prepend(hiddentag);
-                            }
-                        }
-                    } else if (!card.querySelector('.googlemeet-recording-hidden-badge')) {
-                        const badge = document.createElement('div');
-                        badge.className = 'googlemeet-recording-hidden-badge';
-                        badge.textContent = strings.hidden;
-                        card.prepend(badge);
-                    }
-                }
+                announce(status, visible ? strings.shown : strings.hidden);
                 return response;
             }).catch(error => {
                 Notification.exception(error);
@@ -367,6 +382,30 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
                 if (label) {
                     label.textContent = oldLabel;
                 }
+            });
+        });
+    });
+
+    /** @var {string} The trash, as a control. */
+    const trash = '.googlemeet-recordings-trash > summary';
+
+    // Placement: the row moves between the class recordings and the other videos, so reload to redraw both lists.
+    document.querySelectorAll('.googlemeet-recording-placement').forEach(btn => {
+        btn.addEventListener('click', () => {
+            btn.disabled = true;
+            Ajax.call([{
+                methodname: 'mod_googlemeet_set_recording_placement',
+                args: {
+                    coursemoduleid: cmid,
+                    recordingid: btn.getAttribute('data-id'),
+                    placement: btn.getAttribute('data-placement'),
+                },
+            }])[0].then(() => {
+                reloadWithFocus([actionsOf(btn.getAttribute('data-id')), LIST_TITLE]);
+                return true;
+            }).catch(ex => {
+                btn.disabled = false;
+                Notification.exception(ex);
             });
         });
     });
@@ -381,7 +420,7 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
                     coursemoduleid: cmid,
                 },
             }])[0].then(() => {
-                reloadRecordingList(btn.getAttribute('data-id'));
+                reloadWithFocus([actionsOf(btn.getAttribute('data-id')), LIST_TITLE]);
                 return true;
             }).catch(ex => {
                 btn.disabled = false;
@@ -416,7 +455,8 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
                         },
                     }])[0];
                 }).then(() => {
-                    reloadRecordingList(btn.getAttribute('data-id'));
+                    // The recording is gone from here: the trash is where it went, or where the others are.
+                    reloadWithFocus([trash, LIST_TITLE]);
                     return true;
                 }).catch(ex => {
                     if (confirmed) {
@@ -445,27 +485,10 @@ const initManagement = (cmid, strings, reloadRecordingList) => {
  */
 export const init = ({cmid, canmanage, strings}) => {
     initFilterBar(cmid);
-
-    const recordingsScrollKey = 'mod_googlemeet_recordings_anchor_' + cmid;
-
-    const rememberRecordingAnchor = recordingid => {
-        const anchor = recordingid ? 'googlemeet-recording-' + recordingid : 'googlemeet_recordings_table';
-        try {
-            sessionStorage.setItem(recordingsScrollKey, anchor);
-        } catch (e) {
-            // Ignore storage failures; the hash still gives the browser a best-effort anchor.
-        }
-        window.location.hash = anchor;
-    };
-
-    const reloadRecordingList = recordingid => {
-        rememberRecordingAnchor(recordingid);
-        window.location.reload();
-    };
-
-    restoreRecordingAnchor(recordingsScrollKey);
+    revealAnchor();
+    restoreFocus();
 
     if (canmanage) {
-        initManagement(cmid, strings || {}, reloadRecordingList);
+        initManagement(cmid, strings || {});
     }
 };

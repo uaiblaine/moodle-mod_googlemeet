@@ -57,11 +57,14 @@
         {{/isloggedcreatoremail}}
       </div>
 
-      {{! Background sync progress and result, filled in by mod_googlemeet/sync initSyncPanel(). }}
-      <div class="googlemeet-sync-progress alert alert-info" data-region="googlemeet-sync-progress"
-           role="status" aria-live="polite" {{^syncactive}}hidden{{/syncactive}}>
-        <span class="googlemeet-sync-progress-text" data-region="googlemeet-sync-progress-text">{{syncstatusmessage}}</span>
-        <a href="#" class="googlemeet-sync-progress-reload" data-action="googlemeet-sync-reload" hidden>{{# str }} sync_reload, mod_googlemeet {{/ str }}</a>
+      {{! The panel's one status region. It stays on the page, empty of anything shown, so that what
+          mod_googlemeet/sync puts in it is announced. }}
+      <div role="status" data-region="googlemeet-sync-status">
+        <div class="googlemeet-sync-progress alert alert-info" data-region="googlemeet-sync-progress"{{^syncactive}} hidden{{/syncactive}}>
+          <span class="spinner-border spinner-border-sm googlemeet-wait-spinner" aria-hidden="true" data-region="googlemeet-sync-spinner"></span>
+          <span class="googlemeet-sync-progress-text" data-region="googlemeet-sync-progress-text">{{syncstatusmessage}}</span>
+          <a href="#" class="googlemeet-sync-progress-reload" data-action="googlemeet-sync-reload" hidden>{{# str }} sync_reload, mod_googlemeet {{/ str }}</a>
+        </div>
       </div>
 
       <details class="googlemeet-sync-details">

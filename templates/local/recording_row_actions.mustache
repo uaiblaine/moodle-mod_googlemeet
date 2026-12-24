@@ -20,27 +20,30 @@
   Teacher-only "Actions" menu of a recording row (list and card views). Every action has a
   visible text label; the destructive one is last, separated and in danger style.
   The item classes keep the hooks used by mod_googlemeet/recordings_table and mod_googlemeet/ai_panel
-  (.recordingeditname, .recordinghowhide, .googlemeet-ai-toggle-btn, .googlemeet-ai-edit-btn,
-  .googlemeet-trash-recording).
+  (.recordingeditname, .recordinghowhide, .googlemeet-recording-placement, .googlemeet-ai-toggle-btn,
+  .googlemeet-ai-edit-btn, .googlemeet-trash-recording). An extra (isextra) has no AI panel row, so
+  it gets no panel toggle, and its placement item promotes it instead of demoting it.
 
   Example context (json):
   {
     "id": 1,
     "visible": 1,
     "displayname": "Ley General Sanidad",
+    "actionslabel": "Actions for \"Ley General Sanidad\"",
     "originalname": "Clases - 2026/06/25 16:41 CEST - Recording",
     "webviewlink": "https://drive.google.com/file/d/xxx/view",
     "managematerialsurl": "https://example.com/mod/googlemeet/material.php?id=1&recording=1",
     "materialcount": 2,
     "hasai": true,
-    "aienabled": true
+    "aienabled": true,
+    "isextra": false
   }
 }}
 <div class="dropdown googlemeet-row-actions">
   <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle googlemeet-row-actions-toggle"
           id="googlemeet-row-actions-{{id}}" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
           data-bs-popper-config='{"strategy":"fixed"}'
-          aria-label="{{# str }} list_actions_aria, mod_googlemeet, {{displayname}} {{/ str }}">
+          aria-label="{{actionslabel}}">
     {{# str }} list_actions, mod_googlemeet {{/ str }}
   </button>
   <ul class="dropdown-menu dropdown-menu-end googlemeet-row-actions-menu" aria-labelledby="googlemeet-row-actions-{{id}}">
@@ -56,14 +59,20 @@
         <span class="googlemeet-action-label">{{#visible}}{{# str }} recording_hide_from_students_button, mod_googlemeet {{/ str }}{{/visible}}{{^visible}}{{# str }} recording_show_to_students_button, mod_googlemeet {{/ str }}{{/visible}}</span>
       </button>
     </li>
-    {{#aienabled}}
+    <li>
+      <button type="button" class="dropdown-item googlemeet-recording-placement" data-id="{{id}}"
+              data-placement="{{#isextra}}main{{/isextra}}{{^isextra}}extra{{/isextra}}">
+        {{#isextra}}{{# str }} recordingmakemain, mod_googlemeet {{/ str }}{{/isextra}}{{^isextra}}{{# str }} recordingmakeextra, mod_googlemeet {{/ str }}{{/isextra}}
+      </button>
+    </li>
+    {{^isextra}}{{#aienabled}}
     <li>
       <button type="button" class="dropdown-item googlemeet-ai-toggle-btn {{#hasai}}googlemeet-ai-toggle-active{{/hasai}}" data-id="{{id}}"
               data-hasai="{{#hasai}}1{{/hasai}}{{^hasai}}0{{/hasai}}" aria-expanded="false" aria-controls="googlemeet-ai-panel-{{id}}">
         {{# str }} list_action_aipanel, mod_googlemeet {{/ str }}
       </button>
     </li>
-    {{/aienabled}}
+    {{/aienabled}}{{/isextra}}
     <li>
       <button type="button" class="dropdown-item googlemeet-ai-edit-btn" data-id="{{id}}" data-recordingname="{{originalname}}">
         {{# str }} list_action_editai, mod_googlemeet {{/ str }}
@@ -74,11 +83,13 @@
         {{# str }} materials_manage, mod_googlemeet {{/ str }}{{#materialcount}} ({{materialcount}}){{/materialcount}}
       </a>
     </li>
+    {{#webviewlink}}
     <li>
       <a class="dropdown-item" href="{{webviewlink}}" target="_blank" rel="noopener">
         {{# str }} openindrive, mod_googlemeet {{/ str }}
       </a>
     </li>
+    {{/webviewlink}}
     <li><hr class="dropdown-divider"></li>
     <li>
       <button type="button" class="dropdown-item googlemeet-row-action-danger googlemeet-trash-recording" data-id="{{id}}"

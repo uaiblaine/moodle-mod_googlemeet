@@ -76,7 +76,7 @@ if ($download !== '') {
     $table = report_builder::export_table($data, $identityfields);
     $filename = clean_filename(format_string($googlemeet->name) . '-' . get_string('report_title', 'googlemeet')
         . '-' . userdate(time(), '%Y%m%d'));
-    \core\dataformat::download_data($filename, $download, $table['columns'], $table['rows']);
+    \mod_googlemeet\local\table_export::download($filename, $download, $table['columns'], $table['rows']);
     die();
 }
 

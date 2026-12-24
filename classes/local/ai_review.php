@@ -90,6 +90,36 @@ class ai_review {
     }
 
     /**
+     * The text of an analysis as the current user may read it, for a web service answer.
+     *
+     * The rule of the recording page: the transcript and unreviewed text only to who can review. A row that is
+     * processing, pending or failed still holds the text of its previous run, so its status is no reason to
+     * return it. The caller has checked that the user can open the recording.
+     *
+     * @param stdClass $analysis Row as {@see \mod_googlemeet\ai_service::get_analysis()} returns it (lists decoded).
+     * @param \context $context Module context.
+     * @param string $recordingtranscript The recording's own transcript, used when the analysis stored none.
+     * @return array The keys summary, keypoints, topics, transcript and error.
+     */
+    public static function readable_content(stdClass $analysis, \context $context, string $recordingtranscript = ''): array {
+        $canreview = has_capability(self::CAPABILITY, $context);
+        $readable = $canreview || self::is_visible_to_students($analysis);
+        $transcript = (string)($analysis->transcript ?? '');
+        $error = (string)($analysis->error ?? '');
+        if (trim($error) !== '' && !$canreview) {
+            // The stored error can be the provider's raw message (quota, key problems): only who acts on it reads it.
+            $error = get_string('ai_error_generic', 'googlemeet');
+        }
+        return [
+            'summary' => $readable ? (string)($analysis->summary ?? '') : '',
+            'keypoints' => $readable && is_array($analysis->keypoints ?? null) ? $analysis->keypoints : [],
+            'topics' => $readable && is_array($analysis->topics ?? null) ? $analysis->topics : [],
+            'transcript' => !$canreview ? '' : (trim($transcript) === '' ? $recordingtranscript : $transcript),
+            'error' => $error,
+        ];
+    }
+
+    /**
      * Whether the current user may see unreviewed content of an activity instance.
      *
      * @param int $googlemeetid Instance id.

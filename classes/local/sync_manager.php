@@ -198,7 +198,7 @@ class sync_manager {
         sync_log::finish($logid, $status, $stats, $message);
         $elapsed = round(microtime(true) - $start, 1);
         $counters = $stats ? ' ' . http_build_query($stats, '', ' ') : '';
-        $logdetail = $status !== sync_log::STATUS_SUCCESS ? ' detail="' . ($detail ?? $message) . '"' : '';
+        $logdetail = $status !== sync_log::STATUS_SUCCESS ? ' detail="' . log_text::one_line($detail ?? $message) . '"' : '';
         mtrace("mod_googlemeet sync: kind=manual activity={$googlemeetid} user={$userid} result={$status}"
             . "{$counters} seconds={$elapsed}" . $logdetail);
         return $status;
@@ -218,7 +218,7 @@ class sync_manager {
         // The sync lists the Drive of the linked account and trashes whatever is missing from it:
         // only the room organiser's account may run it (the button is hidden for others, this also
         // covers the web service and stale forms).
-        self::require_creator_account((string)$client->get_email(), (string)($googlemeet->creatoremail ?? ''));
+        $client->require_organiser($googlemeet);
         schedule::reset_exhausted_autosync_events((int)$googlemeet->id);
         return $client->syncrecordings($googlemeet, true, true) ?: [];
     }
@@ -251,6 +251,9 @@ class sync_manager {
      */
     private static function error_message(\Throwable $e): string {
         $known = ['isnotcreatoremail', 'sync_status_notlinked', 'sync_status_nouser'];
+        if ($e instanceof organiser_exception) {
+            return $e->getMessage();
+        }
         if ($e instanceof \moodle_exception && $e->module === 'googlemeet' && in_array($e->errorcode, $known, true)) {
             return $e->getMessage();
         }

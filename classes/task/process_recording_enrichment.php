@@ -18,13 +18,17 @@ namespace mod_googlemeet\task;
 
 use mod_googlemeet\ai_service;
 use mod_googlemeet\client;
+use mod_googlemeet\local\organiser_exception;
+use mod_googlemeet\local\recordings;
 
 /**
  * Enrich newly synced recordings in the background.
  *
  * Manual web sync only inserts/restores Drive metadata. This task does the
- * heavier follow-up work: Drive permissions, transcript discovery/extraction,
- * Gemini notes export, then AI and recording notifications.
+ * heavier follow-up work: transcript discovery/extraction and Gemini notes
+ * export, then AI and recording notifications. Google may publish both texts
+ * hours after the recording: the task queues itself a few more times for them
+ * ({@see recordings::queue_late_documents()}).
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -52,6 +56,12 @@ class process_recording_enrichment extends \core\task\adhoc_task {
         // Only inserts trigger AI analysis and "new recording" notifications; see
         // \mod_googlemeet\local\recordings::sync_recordings().
         $newrecordingids = array_values(array_unique(array_filter(array_map('intval', $data->newrecordingids ?? []))));
+
+        // A later look for documents Google had not published yet: which recordings lack them is read now.
+        $lateround = (int)($data->lateround ?? 0);
+        if ($lateround > 0) {
+            $recordingids = array_keys(recordings::missing_documents($googlemeetid));
+        }
 
         if (!$googlemeetid || empty($recordingids)) {
             return;
@@ -90,7 +100,7 @@ class process_recording_enrichment extends \core\task\adhoc_task {
         try {
             $impersonation = \mod_googlemeet\local\impersonation::begin($creator);
 
-            $client = new client();
+            $client = $this->make_client();
             if (!$client->enabled || !$client->check_login()) {
                 $message = "mod_googlemeet enrichment: creator {$creator->username} is not logged in to Google.";
                 mtrace($message);
@@ -102,6 +112,10 @@ class process_recording_enrichment extends \core\task\adhoc_task {
             }
 
             $processedids = $client->enrich_recordings($googlemeet, $recordingids);
+        } catch (organiser_exception $e) {
+            // Trying again changes nothing until somebody acts; auto-sync tells the teachers.
+            mtrace('mod_googlemeet enrichment: ' . \mod_googlemeet\local\log_text::one_line($e->getMessage()) . ' Not retrying.');
+            return;
         } finally {
             if ($impersonation !== null) {
                 \mod_googlemeet\local\impersonation::end($impersonation);
@@ -109,9 +123,22 @@ class process_recording_enrichment extends \core\task\adhoc_task {
             $lock->release();
         }
 
+        recordings::queue_late_documents($googlemeetid, $lateround + 1);
+
         $processednewids = array_values(array_intersect($processedids, $newrecordingids));
-        $this->queue_ai_analysis($processednewids);
+        // A restored recording that already has an analysis keeps it: only one without is queued.
+        $restoredids = array_map('intval', $data->restoredrecordingids ?? []);
+        $this->queue_ai_analysis(array_merge($processednewids, array_intersect($processedids, $restoredids)));
         $this->queue_recording_notification($googlemeetid, $processednewids);
+    }
+
+    /**
+     * The Google client of the run, built while the creator is impersonated.
+     *
+     * @return client
+     */
+    protected function make_client(): client {
+        return new client();
     }
 
     /**
@@ -153,23 +180,7 @@ class process_recording_enrichment extends \core\task\adhoc_task {
      * @param int[] $recordingids Local recording ids.
      */
     private function queue_ai_analysis(array $recordingids): void {
-        if (empty($recordingids) || empty(get_config('googlemeet', 'ai_autogenerate'))) {
-            return;
-        }
-
-        $aiservice = new ai_service();
-        if (!$aiservice->is_available()) {
-            return;
-        }
-
-        foreach ($recordingids as $recordingid) {
-            try {
-                $aiservice->queue_for_analysis((int)$recordingid);
-            } catch (\Throwable $e) {
-                mtrace("mod_googlemeet enrichment: failed to queue AI for recording #{$recordingid}: " .
-                    $e->getMessage());
-            }
-        }
+        ai_service::queue_automatically($recordingids);
     }
 
     /**

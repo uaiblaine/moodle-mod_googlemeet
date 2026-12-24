@@ -26,6 +26,7 @@ use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\file_serving;
 use mod_googlemeet\local\materials;
+use mod_googlemeet\local\recording_sharing;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
 
@@ -151,10 +152,23 @@ function googlemeet_pluginfile($course, $cm, $context, $filearea, $args, $forced
  * @return int The id of the newly inserted record.
  */
 function googlemeet_add_instance($googlemeet, $mform = null) {
-    global $DB, $USER;
+    global $CFG, $DB, $USER;
+
+    // Core's edit_module_post_actions() calls question_get_default_category() right after this
+    // callback for a module with FEATURE_USES_QUESTIONS, without loading questionlib.php itself: it
+    // is only there when something built the course settings navigation earlier in the request.
+    require_once($CFG->libdir . '/questionlib.php');
 
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
     unset($googlemeet->creatoruserid);
+    // Whoever creates the activity names its organiser, themselves or as an administrator.
+    $googlemeet->searchname = $googlemeet->name;
+
+    // The schedule is written in the timezone of who creates the activity, whoever edits it later. Set before the
+    // Google event is created, which is sent in it.
+    if (!\mod_googlemeet\local\schedule_zone::is_valid($googlemeet->timezone ?? null)) {
+        $googlemeet->timezone = \mod_googlemeet\local\schedule_zone::of_user();
+    }
 
     $client = new client();
 
@@ -246,11 +260,15 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
  * @return bool True if successful, false otherwise.
  */
 function googlemeet_update_instance($googlemeet, $mform = null) {
-    global $DB, $USER;
+    global $CFG, $DB, $USER;
+
+    // See googlemeet_add_instance(): core needs questionlib.php after this callback too.
+    require_once($CFG->libdir . '/questionlib.php');
 
     $googlemeet->id = $googlemeet->instance;
-    // The stored creator stays unless the organiser e-mail changes (below); the data never names it.
-    unset($googlemeet->creatoruserid);
+    // The stored creator stays unless the organiser e-mail changes (below); the data never names it, nor the
+    // names the organiser's Drive is searched with, nor the Google event.
+    unset($googlemeet->creatoruserid, $googlemeet->searchname, $googlemeet->originalname, $googlemeet->eventid);
 
     if (isset($googlemeet->addmultiply)) {
         if (isset($googlemeet->days)) {
@@ -272,7 +290,7 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
 
     $googlemeet->timemodified = time();
 
-    // Snapshot what the Google Calendar event mirrors before overwriting it.
+    // The stored organiser, which a new e-mail below is compared with.
     $calendarbefore = $DB->get_record('googlemeet', ['id' => $googlemeet->id]);
 
     // A new organiser e-mail names a new creator: the editor when it is their linked Google account
@@ -290,33 +308,35 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
             creator::linked_email(),
             (int)$USER->id
         );
+        // The event lives in the calendar of the organiser who leaves; the new account must never be asked for it.
+        $googlemeet->eventid = null;
     }
 
-    $googlemeetupdated = $DB->update_record('googlemeet', $googlemeet);
-
-    // Push name/date/time/recurrence changes to Google Calendar in the background.
-    // Never let Google (or the queue) block saving the form.
-    try {
-        if ($calendarbefore && \mod_googlemeet\local\calendar_sync::needs_patch($calendarbefore, $googlemeet)) {
-            \mod_googlemeet\local\calendar_sync::queue_update($calendarbefore, (int)$GLOBALS['USER']->id);
-        }
-    } catch (\Throwable $e) {
-        debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);
+    // The rule of the form, asked again for a caller that skips it.
+    if ($calendarbefore && creator::denied_source_changes($calendarbefore, (array)$googlemeet)) {
+        throw new \moodle_exception('drivesource_changedenied', 'googlemeet');
+    }
+    // The name is a search term too: one saved by somebody else finds files, but does not vouch for them.
+    $namevouched = $calendarbefore && creator::may_change_source((object)[
+        'id' => $googlemeet->id,
+        'creatoremail' => $googlemeet->creatoremail ?? $calendarbefore->creatoremail,
+        'creatoruserid' => $googlemeet->creatoruserid ?? $calendarbefore->creatoruserid,
+    ]);
+    if ($namevouched) {
+        $googlemeet->searchname = $googlemeet->name ?? $calendarbefore->name;
     }
 
-    // Save holiday periods.
-    schedule::save_holidays($googlemeet);
+    // The record, its dates and its sessions, and the Google Calendar patch when the edit asks for one.
+    $googlemeetupdated = schedule::save_edited($googlemeet);
 
-    // Save cancelled dates.
-    schedule::save_cancelled($googlemeet);
-
-    if (isset($googlemeet->days)) {
-        $googlemeet->days = json_decode($googlemeet->days);
+    // Names now vouched for can make recordings students already see shareable.
+    $filterbefore = (string)($calendarbefore->recordingfilter ?? '');
+    if (
+        $namevouched && ($googlemeet->searchname !== $calendarbefore->searchname
+            || (string)($googlemeet->recordingfilter ?? $filterbefore) !== $filterbefore)
+    ) {
+        recording_sharing::queue_for_activity((int)$googlemeet->id);
     }
-    $events = schedule::construct_events_data_for_add($googlemeet);
-
-    // Merge instead of wipe-and-recreate, see schedule::merge_events().
-    schedule::merge_events($googlemeet, $events);
 
     // Save teacher attachments (files for students to download).
     materials::save_attachments($googlemeet);
@@ -353,7 +373,9 @@ function googlemeet_delete_instance($id) {
     // module question bank right after this callback, so questions are left to it.
     $cm = get_coursemodule_from_instance('googlemeet', $id, 0, false, IGNORE_MISSING);
     $context = $cm ? context_module::instance($cm->id, IGNORE_MISSING) : false;
-    \mod_googlemeet\local\recording_cleanup::purge_instance_recordings((int)$id, $context ?: null, false);
+    $shared = recording_sharing::files_given((int)$id);
+    \mod_googlemeet\local\recording_cleanup::delete_instance_recordings((int)$id, $context ?: null, false);
+    recording_sharing::queue_for_deleted_activity($googlemeetrecord, $shared);
 
     $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $id]);
     $DB->delete_records('googlemeet_practice_attempts', ['googlemeetid' => $id]);
@@ -620,27 +642,31 @@ function googlemeet_reset_userdata($data) {
     $componentstr = get_string('modulenameplural', 'googlemeet');
     $ids = $DB->get_fieldset_select('googlemeet', 'id', 'course = ?', [$data->courseid]);
     if (!empty($data->reset_googlemeet_userdata)) {
-        \mod_googlemeet\local\recording_cleanup::delete_user_data($ids);
+        $stats = \mod_googlemeet\local\recording_cleanup::delete_user_data($ids);
         $status[] = [
             'component' => $componentstr,
             'item' => get_string('reset_userdata', 'googlemeet'),
-            'error' => false,
+            'error' => $stats['attendancebusy'] ? get_string('attendance_busy', 'googlemeet') : false,
         ];
     }
 
     // Shift may be negative too. The fields are the schedule dates the restore step offsets: keep the
     // two lists in step ({@see restore_googlemeet_activity_structure_step::process_googlemeet()}).
     if (!empty($data->timeshift)) {
-        $before = $DB->get_records('googlemeet', ['course' => $data->courseid]);
-        shift_course_mod_dates('googlemeet', ['eventdate', 'eventenddate'], $data->timeshift, $data->courseid);
-        \mod_googlemeet\local\schedule::shift_dates($ids, (int)$data->timeshift, time());
+        $before = [];
+        foreach ($ids as $id) {
+            \mod_googlemeet\local\schedule_zone::ensure((int)$id);
+            $before[$id] = \mod_googlemeet\local\calendar_sync::current_body($DB->get_record('googlemeet', ['id' => $id]));
+        }
+        schedule::shift_dates($ids, (int)$data->timeshift, time());
         // The organiser's Google Calendar event follows the new dates as after an edit: queued, never
         // called from the reset request, and patched by cron as the organiser from the shifted record
         // ({@see \mod_googlemeet\local\calendar_sync::apply_update()}). A failure to queue never fails the reset.
         foreach ($DB->get_records('googlemeet', ['course' => $data->courseid]) as $after) {
             try {
-                if (isset($before[$after->id]) && \mod_googlemeet\local\calendar_sync::needs_patch($before[$after->id], $after)) {
-                    \mod_googlemeet\local\calendar_sync::queue_update($before[$after->id], (int)($USER->id ?? 0));
+                $body = \mod_googlemeet\local\calendar_sync::current_body($after);
+                if (isset($before[$after->id]) && \mod_googlemeet\local\calendar_sync::needs_patch($before[$after->id], $body)) {
+                    \mod_googlemeet\local\calendar_sync::queue_update($after, (int)($USER->id ?? 0));
                 }
             } catch (\Throwable $e) {
                 debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);

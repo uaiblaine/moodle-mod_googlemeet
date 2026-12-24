@@ -147,6 +147,11 @@ final class attendance_restore_counts_test extends \advanced_testcase {
             ]);
         }
 
+        // The empty row of an erased person travels, so that the copy does not store them again, and is not counted.
+        $erased = ['googlemeetid' => $googlemeet->id, 'eventid' => $eventid, 'userid' => 0, 'googleuserid' => 'erased:x',
+            'matchedby' => service::MATCH_ERASED];
+        $DB->insert_record('googlemeet_attendance', (object)$erased);
+
         $newcourseid = $this->backup_and_restore($course);
         $new = $DB->get_record('googlemeet', ['course' => $newcourseid], '*', MUST_EXIST);
         $rows = $DB->get_records_sql(
@@ -163,6 +168,7 @@ final class attendance_restore_counts_test extends \advanced_testcase {
             array_values($rows)
         );
         $this->assertSame([[service::STATUS_DONE, 3, 2], [service::STATUS_DONE, 1, 1]], $got);
+        $this->assertTrue($DB->record_exists('googlemeet_attendance', ['googlemeetid' => $new->id, 'googleuserid' => 'erased:x']));
         // Every restored sync row belongs to the copy and to one of its sessions.
         $this->assertSame(2, $DB->count_records('googlemeet_attendance_sync', ['googlemeetid' => $new->id]));
     }

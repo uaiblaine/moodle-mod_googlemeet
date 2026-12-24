@@ -6,11 +6,193 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Security
+
+- The name of a recording could add attributes, a script included, to its "Actions" button in the list.
+- What a person put in the trash or deleted stays out of copies, restores and the other activities of the
+  course, and a copy no longer vouches for a name the organiser never saved.
+- Transcripts and notes erased by a data request stay erased in every sync, in the AI analysis and in
+  copies.
+- Teachers who cannot open a hidden recording can no longer read, change or publish its questions.
+- Only the organiser or a site administrator changes the recording filter and the room URL, which decide
+  what is looked for in the organiser's Google Drive. A file found only through a name somebody else gave the
+  activity enters hidden and is not shared.
+- A recording is shared "anyone with the link" only while students can see it, and the plugin takes back
+  the sharing it gave. Files shared before this version stay shared, and turning the setting off revokes nothing.
+- Every sync checks that the linked Google account is the organiser's, before anything is searched or shared.
+- The address of a recording and of the room are printed only as Google Drive and Google Meet
+  addresses, in the player, the links, the app and the calendar exports; a restore cleans them.
+- Gemini notes reach students only after a teacher releases them, when AI content is reviewed first
+  (`requireaireview`, now for both). Notes already stored start as not released. The transcript part
+  is cut whatever the language of the document, and a document is no longer taken by a loose name.
+- The HTML and PDF downloads of the attendance and of the viewing report escape names and headings.
+- Requests to Gemini, the Drive download and the subtitles verify the server's certificate and have time
+  and size limits. A server behind an inspecting proxy needs its authority in the trust store.
+- The transcript and an unreviewed summary are no longer returned to a role that may only generate them.
+- New-recording notices skip people who cannot open the course, and question statistics follow the
+  separate groups of the course.
+
+### Added
+
+- The schedule of an activity keeps one timezone, that of the person who created it, whoever edits it.
+  The form names it when it differs from the reader's.
+- A teacher releases or withdraws the Gemini notes of a recording from its page (web service
+  `mod_googlemeet_review_recording_notes`, logged).
+- The result of every question generation is recorded and shown on the page of the recording.
+- `cli/probe_recording_sources.php`: a read-only probe that, for the last past sessions of one
+  activity, lists what the Google Calendar event attachments, the Google Meet REST API
+  (recordings, transcripts, Gemini notes) and the current Drive name search each return, next to
+  the stored recordings, with their Drive folders.
+  The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
+  the probe reports exactly what the sync sees. The probe also prints the auto-sync state of the
+  activity (hours setting, per-session attempts, task runs, last sync log rows).
+- The recording sync looks recordings up in the Google Meet meeting records (Meet REST API
+  `conferenceRecords` with their recordings, transcripts and Gemini notes) before the Drive name
+  search, through the new `local\recording_locator`. A Meet recording belongs to the session whose
+  window holds its start (by default from 60 minutes before the start to 180 minutes after the
+  end), so a recording started early is found and a reused meeting code matches nothing outside
+  the windows. Each Meet file is confirmed in Drive (not in the trash, owned by the organiser)
+  before it is stored. Its notes come from the Gemini notes document Meet names (no search by
+  name), its transcript from the transcript document exported as plain text, with the Drive
+  caption files as the fallback. A Meet or scope error never stops the name search.
+- Site settings "Where to look for recordings" (`recordingsources`: Google Meet meeting record,
+  Drive search by name; both on by default) and the session window
+  (`sessionwindowbefore`, `sessionwindowafter`, 0 to 720 minutes), with a per-activity override of
+  both windows in the activity form (empty = site value).
+- Recordings remember how they were found (`source`), the session they belong to (`sessionid`),
+  the Meet conference record and the recorded span; the columns for manual linking and placement
+  of later stages (`timelinked`, `placement`, `placementmanual`) are created now. First
+  `db/upgrade.php` step (2026042004); backup and restore carry the new fields and remap the session.
+- Class recordings and other videos of the meeting.
+  A recording whose recorded span overlaps its session's scheduled time and lasts at least
+  "Shortest class recording" minutes (`googlemeet/extraminutes`, 0 to 60, default 2) is a class
+  recording; one made outside the schedule or shorter goes to a collapsed "Other videos of this
+  meeting" list below the class recordings, in both views and outside their pages. The sync adds
+  such a recording hidden from students. A recording whose span is unknown (name search) stays a
+  class recording, so existing activities see no change. Teachers move a recording with "Show as a
+  class recording" (which also shows it to students) or "Move to other videos" (which hides it) in
+  the row's Actions menu, through the new web service `mod_googlemeet_set_recording_placement`
+  (logged as `recording_updated`); the sync never recomputes a placement set by hand. A recording
+  with a known span shows "Recorded 10:57–11:08 (11 min)", a bar of the scheduled and the recorded
+  span, and a flag when it ran more than a minute past the scheduled end, in the list and in the
+  recording page.
+- Staff attendance. The course users who hold
+  `mod/googlemeet:viewreports` (teachers, non-editing teachers, enrolled managers) leave the student
+  list of a session's attendance and get a "Staff" section above it, the organiser first, with their
+  course roles, first join, last leave, minutes and minutes late against the scheduled start. Every
+  viewer of the report sees the staff who attended; absent staff, and a per-staff summary under the
+  sessions list (sessions attended out of those read, total minutes, average lateness), need the new
+  capability `mod/googlemeet:viewstaffattendance` (managers by default). No group fence applies to
+  staff rows. The export carries the staff rows with a new "Role" column (absent staff only for that
+  capability) and its first column is now "Name".
+- Pairing screen: "Pair participants" on a session lists the absent students next to the
+  Meet participants nobody was matched to (name, how they joined, first join, last leave, minutes);
+  a teacher with `mod/googlemeet:manageattendance` pairs one of each, and can unpair the pairs made
+  by hand. Every link and unlink is logged (`attendance_participant_linked`,
+  `attendance_participant_unlinked`, with the student as the related user).
+
 ### Changed
 
+- The attendance page starts with the class it is about, and its tables read on a phone; dates have one form in
+  the hero, the schedule and the list; the class in progress is marked as live in the schedule.
+- The other videos of a meeting never count as classes: progress, completion, latest class, practice,
+  notices, reports and the app show class recordings only, and list the others apart. A student who
+  completed the activity thanks to one is recalculated the next time completion is computed.
+- A started recording says how much is left to count as viewed instead of a percentage.
+- Editing a running series keeps the classes that already took place, with their recordings and
+  attendance; only what is still to come is written again.
+- Google Calendar leaves out holidays and cancelled dates, and an activity restored from the recycle bin
+  keeps its Google Calendar event.
+- Each minute of a meeting counts for one class, inside the activity's own session window; a class held
+  jointly for several activities is read by each of them.
+- Hidden recordings and other videos of the meeting are not sent to the AI unless a teacher asks.
+- The pages take their colours from the site's theme, in light and dark mode, and their blocks share one
+  width; hidden recordings stay readable.
+- The form fields about finding recordings have their own section, and every help text and setting
+  description says what each choice does and when to use it, in English and Brazilian Portuguese.
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
+- A Google account seen in Meet stands for one student per activity: linking it to a student while a
+  manual link or an e-mail match of another session of the activity ties it to someone else is
+  refused, naming that student. Later fetches follow the latest decision on that account in the
+  activity (a link, an unlink, or an e-mail match), so undoing a pairing stops the automatic match;
+  the memory no longer reaches the other activities of the course. A re-fetch keeps the time of each
+  teacher decision, so re-reading an older session never makes its decision the latest.
+- Auto-sync closes a session only when a recording assigned to that session is stored, no longer
+  when the sync brought in anything for the activity (a recording of one session closed every due
+  session). A session whose Meet recording Google has not saved to Drive yet stays open without
+  spending an attempt for up to a day after it ends.
+- The Google Meet read-only scope is requested while real attendance is on or the Google Meet
+  meeting record is a recording source (`scope::requested()`); with the default sources every
+  teacher who organises meetings is asked to link the Google account again, and the relink notice
+  now also shows for that reason. The site's OAuth app needs Google's verification for this
+  sensitive scope.
+- `cli/probe_recording_sources.php` uses the activity's session windows by default and prints,
+  per session, the locator's verdict (the Meet recordings the sync would store, or that it waits
+  for one). Its name search files are assigned with the same windows as the sync.
+- The Drive sync moves a recording to the activity trash only when Drive confirms its file is gone
+  (404 or in the Drive trash), no longer whenever the name search did not return it; any other
+  answer keeps the recording. It now also runs when the search finds nothing, so a deleted file is
+  trashed in that case too.
+
+### Fixed
+
+- For keyboard and screen reader users: countdowns are no longer read aloud every second, focus stays on
+  something useful after each action, renaming has Save and Cancel and loses nothing, and the start, the end and
+  the failure of a sync or an AI request are announced. Hidden recordings say so in the cards too.
+- "Not this student" lasts for people who join without a Google account too, and attendance is no longer
+  read with the account of an organiser who left the course.
+- An activity restored from the recycle bin keeps its organiser with its Google Calendar event, and changing
+  the organiser unlinks the event of the previous one.
+- Analysing a transcript no longer replaces an analysis saved after the form was opened, and a class
+  restored from the trash is analysed like a new one.
+- A recording put in the trash or deleted for good by a person came back at the next sync, visible.
+- Auto-sync closed a class on any short clip of its meeting, spent its attempts on a Google outage, announced
+  old classes when it was switched on and repeated the announcement after a manual sync. It now waits for the
+  class recording, waits out an outage, leaves alone classes over 14 days old, announces once, and says what is
+  wrong when the problem is the organiser's account.
+- Google's error answers were stored as the transcript or the notes of a recording; those already stored are
+  emptied. Notes and transcripts that arrive later are looked for during 14 days.
+- A file is assigned to the class during which it was recorded, not to the one nearest to when Google saved it,
+  and the original title of the event is searched as the sync panel says.
+- The viewing report was an error page, or showed `[[hidden]]`, as soon as an activity had a hidden
+  recording.
+- The last class of a series was lost after a clock change when it lasted an hour or less; a fortnightly
+  series could count its weeks from the wrong one.
+- Unlinking a Google account that was matched by name to the wrong student lasted one session only;
+  linking Google again now brings back the attendance of the last 7 days that had failed; a failed read is
+  tried again instead of estimated.
+- "Transcribe from the video" never received the file, and its automatic retry forgot the choice.
+- A failed question generation left the button waiting for weeks and could repeat paid requests; it ends,
+  says why and can be asked again. A practice session no longer costs one query per question, and an
+  edited question counts once.
+- A late AI answer could fill the form of another recording, and a save made before the content had
+  loaded erased it.
+- A 90-minute class was shown as 2 hours; Brazilian Portuguese calendar events were called
+  "… está agendado para".
+- Erased attendance, notes and transcripts are not read again from Google, exports carry every declared
+  column, and the plugin's preferences go when it is uninstalled.
+- The Drive name search gave an activity the recordings of any activity whose name starts with
+  its own ("Bate-papo Moodle" took "Bate-papo Moodle 2 - ... - Recording"). The activity name must
+  now stand whole: not inside a word, and followed by "(", "-", the file extension or the end.
+- The "Sync with Google Drive" button rendered as plain text: it passed `true` where core's
+  `single_button` takes its type, which became the class `btn-1`; it is a primary button again.
+- Short dates read "Qua.. 21 Out" on a pt_BR site: the plugin's date formats add a dot after the
+  abbreviated weekday and month, and the locale's abbreviations already end in one. Every short
+  weekday/month date now goes through `recording_format::short_date()`, which collapses the dots.
+- Saving the settings of an existing activity failed with "Call to undefined function
+  question_get_default_category()": core creates the module's question category right after
+  `update_instance` for a module with `FEATURE_USES_QUESTIONS` and does not load `questionlib.php`
+  itself (it is loaded only when the course settings navigation was built earlier in the request,
+  which is why the Behat run and the PHPUnit suite never hit it). The add and update callbacks now
+  load it. The data was already saved when the error appeared.
+
+### Removed
+
+- A template nothing rendered and two images.
+- The settings `multieventdateexpanded`, `roomurlexpanded` and `notificationexpanded`, which had no
+  effect, unused strings, `phpunit.xml` and `LICENSE.md` (a copy of `LICENSE`).
 
 ## [v5.2-r2] - 2026-10-23
 

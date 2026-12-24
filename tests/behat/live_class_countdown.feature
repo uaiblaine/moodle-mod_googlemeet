@@ -33,7 +33,7 @@ Feature: Live countdowns of the classroom hero
     When I am on the "Live class" "googlemeet activity" page
     Then ".googlemeet-room-cta-disabled" "css_element" should exist
     And ".googlemeet-room-cta-countdown" "css_element" should not exist
-    And I should see "Starts in 2h" in the ".googlemeet-hero-countdown" "css_element"
+    And I should see "Starts in 2 h" in the ".googlemeet-hero-countdown" "css_element"
 
   Scenario: The room button turns live when the countdown reaches zero
     Given a googlemeet session of "Live class" starts in "12" seconds
@@ -44,3 +44,6 @@ Feature: Live countdowns of the classroom hero
     Then I wait until ".googlemeet-room-cta-live" "css_element" exists
     And I should see "LIVE · Join the class" in the ".googlemeet-room-cta-live" "css_element"
     And ".googlemeet-room-cta-countdown" "css_element" should not be visible
+    And I should see "Live now" in the ".googlemeet-hero-status" "css_element"
+    And I should see "Live now" in the ".googlemeet-schedule-date" "css_element"
+    And I should see "The live class has started." in the "[data-region='live-announcement']" "css_element"

@@ -57,7 +57,7 @@ final class hub_ui_test extends \advanced_testcase {
 
     /**
      * Students only see the Questions tab when there are published questions; teachers always do.
-     * The Meet notes tab only appears when the recording has notes.
+     * The Meet notes tab only appears when the recording has notes (here already released).
      */
     public function test_questions_and_notes_tabs(): void {
         global $DB;
@@ -72,7 +72,7 @@ final class hub_ui_test extends \advanced_testcase {
             $id = $DB->insert_record('googlemeet_recordings', (object)[
                 'googlemeetid' => $googlemeet->id, 'recordingid' => uniqid('drive-', true), 'name' => 'Clase',
                 'createdtime' => $now, 'duration' => '01:00:00', 'webviewlink' => 'https://drive.google.com/file/d/x/view',
-                'visible' => 1, 'timemodified' => $now, 'notestext' => $notes,
+                'visible' => 1, 'timemodified' => $now, 'notestext' => $notes, 'notesreviewed' => 1,
             ]);
             return $DB->get_record('googlemeet_recordings', ['id' => $id]);
         };

@@ -24,6 +24,7 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/client_testable_client.php');
 require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/client_test_fake_drive_service.php');
 require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/client_test_fake_oauth_client.php');
+require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/recording_probe_fake_service.php');
 require_once($CFG->dirroot . '/mod/googlemeet/tests/fixtures/client_userinfo_testable_client.php');
 
 /**
@@ -63,6 +64,24 @@ final class client_test extends \advanced_testcase {
             $doc->createdTime = gmdate('Y-m-d\TH:i:s\Z', $created);
         }
         return $doc;
+    }
+
+    /**
+     * Only a 404 or a file in the Drive trash counts as gone; any other error keeps the recording.
+     */
+    public function test_drive_files_gone_decides_on_the_file_state(): void {
+        $client = $this->make_client();
+        $service = new recording_probe_fake_service(['filemetadata' => [
+            'alive' => ['id' => 'alive', 'trashed' => false],
+            'binned' => ['id' => 'binned', 'trashed' => true],
+            'forbidden' => '403: The user does not have sufficient permissions for this file.',
+        ]]);
+
+        $gone = $client->drive_files_gone($service, ['alive', 'binned', 'deleted', 'forbidden']);
+
+        $this->assertSame(['binned', 'deleted'], $gone);
+        $this->assertDebuggingCalled();
+        $this->assertSame('id,trashed', $service->calls[0]['params']['fields']);
     }
 
     /**

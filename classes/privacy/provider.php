@@ -21,6 +21,7 @@
  * @copyright   2020 Rone Santos <ronefel@hotmail.com>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 namespace mod_googlemeet\privacy;
 
 use core_privacy\local\metadata\collection;
@@ -55,6 +56,15 @@ class provider implements
 
     /** @var string The recordings layout preference (cards or list), written by view.php's rview parameter. */
     const RECORDINGSVIEW_PREFERENCE = 'mod_googlemeet_recordings_view';
+
+    /**
+     * @var string Kept in place of the transcript and notes document ids of a recording whose texts were erased:
+     *     the sync fills empty texts from Google Drive, and never those of such a row.
+     */
+    const TEXT_ERASED = 'erased';
+
+    /** @var string trashreason of a permanently deleted recording: an emptied row that only stops its file from coming back. */
+    private const TRASH_PURGED = 'purged';
 
     /**
      * Return the fields which contain personal data.
@@ -191,11 +201,13 @@ class provider implements
         );
 
         // Recording transcripts and, as a last-resort fallback, the full recording video are
-        // sent to the Google Gemini API for analysis. These may contain personal data such as
-        // the names and voices of session participants.
+        // sent to the Google Gemini API for analysis, with the recording's name and duration. These may
+        // contain personal data such as the names and voices of session participants.
         $collection->add_external_location_link(
             'google_gemini',
             [
+                'duration' => 'privacy:metadata:google_gemini:duration',
+                'title' => 'privacy:metadata:google_gemini:title',
                 'transcript' => 'privacy:metadata:google_gemini:transcript',
                 'video' => 'privacy:metadata:google_gemini:video',
             ],
@@ -208,6 +220,7 @@ class provider implements
         $collection->add_external_location_link(
             'google_drive',
             [
+                'linksharing' => 'privacy:metadata:google_drive:linksharing',
                 'userid' => 'privacy:metadata:google_drive:userid',
             ],
             'privacy:metadata:google_drive'
@@ -309,9 +322,49 @@ class provider implements
 
         $contextlist = new contextlist();
         $contextlist->add_from_sql($sql, $params);
+        self::add_preference_contexts($contextlist, $userid);
         \mod_googlemeet\local\attendance\privacy::add_contexts($contextlist, $userid);
 
         return $contextlist;
+    }
+
+    /**
+     * Add the contexts of the recordings the user has a preference for.
+     *
+     * A preference can be all somebody has there: a jump to a chapter is stored before any viewing time.
+     *
+     * @param contextlist $contextlist Context list.
+     * @param int $userid User id.
+     * @return void
+     */
+    private static function add_preference_contexts(contextlist $contextlist, int $userid): void {
+        global $DB;
+
+        $recordingids = [];
+        foreach ([self::LASTJUMP_PREFIX, self::KEYPOINTS_PREFIX] as $prefix) {
+            $names = $DB->get_fieldset_select(
+                'user_preferences',
+                'name',
+                'userid = :userid AND ' . $DB->sql_like('name', ':prefix'),
+                ['userid' => $userid, 'prefix' => $DB->sql_like_escape($prefix) . '%']
+            );
+            foreach ($names as $name) {
+                $recordingids[(int)substr($name, strlen($prefix))] = true;
+            }
+        }
+        if (!$recordingids) {
+            return;
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($recordingids), SQL_PARAMS_NAMED);
+        $contextlist->add_from_sql(
+            "SELECT c.id
+               FROM {context} c
+               JOIN {course_modules} cm ON cm.id = c.instanceid AND c.contextlevel = :contextlevel
+               JOIN {modules} m ON m.id = cm.module AND m.name = :modname
+               JOIN {googlemeet_recordings} gr ON gr.googlemeetid = cm.instance
+              WHERE gr.id $insql",
+            ['contextlevel' => CONTEXT_MODULE, 'modname' => 'googlemeet'] + $params
+        );
     }
 
     /**
@@ -320,6 +373,8 @@ class provider implements
      * @param userlist $userlist The userlist containing the list of users who have data in this context/plugin combination.
      */
     public static function get_users_in_context(userlist $userlist) {
+        global $DB;
+
         $context = $userlist->get_context();
 
         if (!$context instanceof \context_module) {
@@ -378,6 +433,17 @@ class provider implements
                  WHERE cm.id = :cmid AND gaa.reviewedby > 0";
 
         $userlist->add_from_sql('reviewedby', $sql, $params);
+
+        // Preferences about its recordings, which can be all somebody has there.
+        foreach ([self::LASTJUMP_PREFIX, self::KEYPOINTS_PREFIX] as $prefix) {
+            $sql = "SELECT up.userid
+                      FROM {course_modules} cm
+                      JOIN {modules} m ON m.id = cm.module AND m.name = :modulename
+                      JOIN {googlemeet_recordings} gr ON gr.googlemeetid = cm.instance
+                      JOIN {user_preferences} up ON up.name = " . $DB->sql_concat(':prefix', $DB->sql_cast_to_char('gr.id')) . "
+                     WHERE cm.id = :cmid";
+            $userlist->add_from_sql('userid', $sql, $params + ['prefix' => $prefix]);
+        }
 
         \mod_googlemeet\local\attendance\privacy::add_users($userlist);
     }
@@ -633,8 +699,6 @@ class provider implements
         );
         $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $cm->instance]);
         $DB->delete_records('googlemeet_practice_attempts', ['googlemeetid' => $cm->instance]);
-        // Every attendance row, the unmatched participants (userid 0) included.
-        \mod_googlemeet\local\attendance\privacy::delete((int)$cm->instance);
         $DB->delete_records(\mod_googlemeet\local\sync_log::TABLE, ['googlemeetid' => $cm->instance]);
 
         $recordingids = $DB->get_fieldset_select('googlemeet_recordings', 'id', 'googlemeetid = ?', [$cm->instance]);
@@ -643,21 +707,44 @@ class provider implements
             $DB->delete_records_select('googlemeet_recording_progress', "recordingid $insql", $inparams);
             // The analyses are generated from the participants' speech: an erasure removes them whole.
             $DB->delete_records_select('googlemeet_ai_analysis', "recordingid $insql", $inparams);
-            $names = [];
-            foreach ($recordingids as $recordingid) {
-                $names[] = self::LASTJUMP_PREFIX . $recordingid;
-                $names[] = self::KEYPOINTS_PREFIX . $recordingid;
-            }
-            [$nsql, $nparams] = $DB->get_in_or_equal($names, SQL_PARAMS_NAMED, 'pn');
-            $DB->delete_records_select('user_preferences', "name $nsql", $nparams);
+            \mod_googlemeet\local\recording_cleanup::delete_preferences(array_map('intval', $recordingids));
         }
 
-        $DB->execute("UPDATE {googlemeet_recordings}
-                         SET transcripttext = NULL,
-                             transcriptfileid = NULL,
-                             notestext = NULL,
-                             notesdocid = NULL
-                       WHERE googlemeetid = :googlemeetid", ['googlemeetid' => $cm->instance]);
+        // The files stay in the organiser's Drive, so the row says that their texts are not to be read again.
+        $DB->execute(
+            "UPDATE {googlemeet_recordings}
+                SET transcripttext = NULL, transcriptfileid = :transcripterased, notestext = NULL, notesdocid = :noteserased
+              WHERE googlemeetid = :googlemeetid AND trashreason <> :purged",
+            ['transcripterased' => self::TEXT_ERASED, 'noteserased' => self::TEXT_ERASED, 'googlemeetid' => $cm->instance,
+                'purged' => self::TRASH_PURGED]
+        );
+        // Every attendance row, the unmatched participants (userid 0) included.
+        self::delete_attendance([(int)$cm->instance]);
+    }
+
+    /**
+     * Delete the attendance of some activities, as the last step of a deletion.
+     *
+     * It alone waits for a lock, which can stay taken: everything else is deleted before, and every activity
+     * is tried before the failure is thrown, which is how the privacy manager learns that the request is not done.
+     *
+     * @param int[] $googlemeetids Activity ids.
+     * @param int[]|null $userids Users, or null for everyone.
+     * @return void
+     * @throws \moodle_exception attendance_busy when some attendance is still there.
+     */
+    private static function delete_attendance(array $googlemeetids, ?array $userids = null): void {
+        $failure = null;
+        foreach ($googlemeetids as $googlemeetid) {
+            try {
+                \mod_googlemeet\local\attendance\privacy::delete($googlemeetid, $userids);
+            } catch (\moodle_exception $e) {
+                $failure = $failure ?? $e;
+            }
+        }
+        if ($failure) {
+            throw $failure;
+        }
     }
 
     /**
@@ -673,6 +760,7 @@ class provider implements
         }
 
         $userid = $contextlist->get_user()->id;
+        $instanceids = [];
         foreach ($contextlist->get_contexts() as $context) {
             if (!$context instanceof \context_module) {
                 continue;
@@ -681,6 +769,7 @@ class provider implements
             if (!$instanceid) {
                 continue;
             }
+            $instanceids[] = (int)$instanceid;
 
             $DB->delete_records_select(
                 'googlemeet_notify_done',
@@ -692,7 +781,6 @@ class provider implements
             );
             $DB->delete_records('googlemeet_recording_subs', ['googlemeetid' => $instanceid, 'userid' => $userid]);
             $DB->delete_records('googlemeet_practice_attempts', ['googlemeetid' => $instanceid, 'userid' => $userid]);
-            \mod_googlemeet\local\attendance\privacy::delete((int)$instanceid, [(int)$userid]);
             $DB->delete_records_select(
                 'googlemeet_recording_progress',
                 "userid = :userid AND recordingid IN (SELECT id FROM {googlemeet_recordings} WHERE googlemeetid = :googlemeetid)",
@@ -704,6 +792,7 @@ class provider implements
             self::delete_recording_preferences($instanceid, [$userid]);
             self::anonymise_reviewer($instanceid, [$userid]);
         }
+        self::delete_attendance($instanceids, [(int)$userid]);
     }
 
     /**
@@ -785,7 +874,6 @@ class provider implements
         $select = "googlemeetid = :googlemeetid AND userid $usersql";
         $DB->delete_records_select('googlemeet_recording_subs', $select, $params);
         $DB->delete_records_select('googlemeet_practice_attempts', $select, $params);
-        \mod_googlemeet\local\attendance\privacy::delete((int)$cm->instance, $userlist->get_userids());
 
         $select = "recordingid IN (SELECT id FROM {googlemeet_recordings} WHERE googlemeetid = :googlemeetid)
                    AND userid $usersql";
@@ -793,6 +881,7 @@ class provider implements
 
         self::delete_recording_preferences((int)$cm->instance, $userlist->get_userids());
         self::anonymise_reviewer((int)$cm->instance, $userlist->get_userids());
+        self::delete_attendance([(int)$cm->instance], $userlist->get_userids());
     }
 
     /**

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/googlemeet/db" VERSION="20261014" COMMENT="XMLDB file for Moodle mod_googlemeet"
+<XMLDB PATH="mod/googlemeet/db" VERSION="20261223" COMMENT="XMLDB file for Moodle mod_googlemeet"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -40,6 +40,10 @@
         <FIELD NAME="completionwatchpercent" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Completion requires watching at least this percentage of the visible recordings. 0 = rule off."/>
         <FIELD NAME="completionpractice" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Completion requires answering at least N distinct practice questions. 0 = rule off."/>
         <FIELD NAME="attendanceenabled" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Per-activity opt-in to fetch real attendance from the Google Meet REST API."/>
+        <FIELD NAME="sessionwindowbefore" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Minutes before a session start in which a Meet conference still belongs to it. NULL = site setting googlemeet/sessionwindowbefore."/>
+        <FIELD NAME="sessionwindowafter" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Minutes after a session end in which a Meet conference still belongs to it. NULL = site setting googlemeet/sessionwindowafter."/>
+        <FIELD NAME="timezone" TYPE="char" LENGTH="100" NOTNULL="false" SEQUENCE="false" COMMENT="Timezone the schedule was written in. Every session and the Google Calendar event are computed in it, whoever saves the form. NULL = not recorded yet."/>
+        <FIELD NAME="searchname" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Activity name last saved by the organiser or an administrator. Files found only through another name enter hidden and are not shared. NULL = no such save."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
@@ -59,6 +63,7 @@
         <FIELD NAME="autosynced" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp when this event was auto-synced with Google Drive. 0 = not yet."/>
         <FIELD NAME="syncattempts" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Number of auto-sync attempts made for this event by the process_autosync task."/>
         <FIELD NAME="nextsyncattempt" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unix timestamp of the next scheduled auto-sync retry. 0 = first attempt governed by the autosynchours rule."/>
+        <FIELD NAME="noticesent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When teachers were told that this session has no recording. 0 = not told."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
@@ -87,18 +92,30 @@
         <FIELD NAME="visible" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="If the recording should be visible."/>
         <FIELD NAME="deleted" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Soft-delete flag. 1 means the recording is in the teacher trash."/>
         <FIELD NAME="timedeleted" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp when the recording was moved to trash."/>
-        <FIELD NAME="trashreason" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Why the recording is in the trash: manual (teacher, purged after the retention period) or sync (missing from Drive, never purged). Empty when not trashed."/>
+        <FIELD NAME="trashreason" TYPE="char" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Why the recording is in the trash: manual (teacher, purged after the retention period), sync (missing from Drive, never purged) or purged (deleted for good: an emptied row that keeps the sync from importing the file again). Empty when not trashed."/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp of when the instance was added to the course."/>
+        <FIELD NAME="source" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="drivesearch" SEQUENCE="false" COMMENT="How the recording was found: meetapi, calendar, drivesearch or manual."/>
+        <FIELD NAME="sessionid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="The googlemeet_events session the recording belongs to. NULL when no session window holds it."/>
+        <FIELD NAME="conferencerecord" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Meet REST API conference record (conferenceRecords/...) the recording was found in."/>
+        <FIELD NAME="recordingstart" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the recording started, from the Meet REST API. 0 = unknown."/>
+        <FIELD NAME="recordingend" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the recording ended, from the Meet REST API. 0 = unknown."/>
+        <FIELD NAME="placement" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="main" SEQUENCE="false" COMMENT="main (a class recording) or extra (other video of the meeting)."/>
+        <FIELD NAME="placementmanual" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher set the placement, so the sync never recomputes it."/>
+        <FIELD NAME="timelinked" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When a teacher linked the recording by hand (source manual). 0 = not linked by hand."/>
+        <FIELD NAME="notesreviewed" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher released the Gemini notes to students."/>
+        <FIELD NAME="timeshared" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When this plugin gave the Drive file its anyone-with-the-link permission. 0 = not given by this plugin."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
         <KEY NAME="googlemeetidfk" TYPE="foreign" FIELDS="googlemeetid" REFTABLE="googlemeet" REFFIELDS="id"/>
+        <KEY NAME="sessionidfk" TYPE="foreign" FIELDS="sessionid" REFTABLE="googlemeet_events" REFFIELDS="id"/>
       </KEYS>
       <INDEXES>
         <INDEX NAME="googlemeetid" UNIQUE="false" FIELDS="googlemeetid"/>
         <INDEX NAME="googlemeetid_createdtime" UNIQUE="false" FIELDS="googlemeetid, createdtime"/>
         <INDEX NAME="googlemeetid_deleted_createdtime" UNIQUE="false" FIELDS="googlemeetid, deleted, createdtime" COMMENT="Recording list and trash queries."/>
         <INDEX NAME="deleted_trashreason_timedeleted" UNIQUE="false" FIELDS="deleted, trashreason, timedeleted" COMMENT="Cron: trash purge across all activities."/>
+        <INDEX NAME="recordingid" UNIQUE="false" FIELDS="recordingid" COMMENT="Every sync looks files up by their Drive id across activities."/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="googlemeet_notify_done" COMMENT="Stores references from Google Meet recordings.">
@@ -202,6 +219,7 @@
         <FIELD NAME="aimodel" TYPE="char" LENGTH="50" NOTNULL="false" SEQUENCE="false" COMMENT="AI model used for analysis."/>
         <FIELD NAME="retrycount" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Number of retry attempts (0=fresh, 99=permanent failure, no more retries)"/>
         <FIELD NAME="nextretry" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unix timestamp of next retry attempt (0=retry immediately, future=cooldown)"/>
+        <FIELD NAME="forcedownload" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher asked to transcribe from the video, kept for the automatic retry."/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="reviewed" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher approved the current content."/>

@@ -1,0 +1,1 @@
+s/if \(\$recording->placement === recording_locator::PLACEMENT_EXTRA \|\| !empty\(\$insertrecording->unvouched\)\) \{\n(\s*)\$recording->visible = 0;/if (\$recording->placement === recording_locator::PLACEMENT_EXTRA || !empty(\$insertrecording->unvouched)) {\n${1}\$recording->visible = 1;/;

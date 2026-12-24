@@ -67,27 +67,6 @@ if ($ADMIN->fulltree) {
     ));
 
     $settings->add(new admin_setting_configcheckbox(
-        'googlemeet/multieventdateexpanded',
-        get_string('multieventdateexpanded', 'googlemeet'),
-        get_string('multieventdateexpanded_desc', 'googlemeet'),
-        0
-    ));
-
-    $settings->add(new admin_setting_configcheckbox(
-        'googlemeet/roomurlexpanded',
-        get_string('roomurlexpanded', 'googlemeet'),
-        get_string('roomurlexpanded_desc', 'googlemeet'),
-        1
-    ));
-
-    $settings->add(new admin_setting_configcheckbox(
-        'googlemeet/notificationexpanded',
-        get_string('notificationexpanded', 'googlemeet'),
-        get_string('notificationexpanded_desc', 'googlemeet'),
-        0
-    ));
-
-    $settings->add(new admin_setting_configcheckbox(
         'googlemeet/notify',
         get_string('notify', 'googlemeet'),
         get_string('notify_desc', 'googlemeet'),
@@ -146,6 +125,50 @@ if ($ADMIN->fulltree) {
         get_string('syncretryinterval_desc', 'googlemeet'),
         10800,
         PARAM_INT
+    ));
+
+    // Where the sync looks for recordings and how far around a session it looks
+    // ({@see \mod_googlemeet\local\recording_locator}). The Meet source widens the OAuth scopes.
+    $settings->add(new admin_setting_configmulticheckbox(
+        'googlemeet/recordingsources',
+        get_string('recordingsources', 'googlemeet'),
+        get_string('recordingsources_desc', 'googlemeet'),
+        [
+            \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI => 1,
+            \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH => 1,
+        ],
+        [
+            \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI => get_string('recordingsource_meetapi', 'googlemeet'),
+            \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH => get_string('recordingsource_drivesearch', 'googlemeet'),
+        ]
+    ));
+
+    // Minutes from 0 to recording_locator::WINDOW_MAX_MINUTES (720): both margins together stay within
+    // the 24 hours a Meet meeting can last.
+    $windowpattern = '/^(?:[0-9]|[1-9][0-9]|[1-6][0-9]{2}|7[01][0-9]|720)$/';
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/sessionwindowbefore',
+        get_string('sessionwindowbefore', 'googlemeet'),
+        get_string('sessionwindowbefore_desc', 'googlemeet'),
+        \mod_googlemeet\local\recording_locator::DEFAULT_WINDOW_BEFORE,
+        $windowpattern
+    ));
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/sessionwindowafter',
+        get_string('sessionwindowafter', 'googlemeet'),
+        get_string('sessionwindowafter_desc', 'googlemeet'),
+        \mod_googlemeet\local\recording_locator::DEFAULT_WINDOW_AFTER,
+        $windowpattern
+    ));
+
+    // A recording shorter than this, or one wholly outside the schedule, is another video of the
+    // meeting ({@see \mod_googlemeet\local\recording_locator::placement()}). 0 to 60 minutes.
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/extraminutes',
+        get_string('extraminutes', 'googlemeet'),
+        get_string('extraminutes_desc', 'googlemeet'),
+        \mod_googlemeet\local\recording_locator::DEFAULT_EXTRA_MINUTES,
+        '/^(?:[0-9]|[1-5][0-9]|60)$/'
     ));
 
     // AI Features section.

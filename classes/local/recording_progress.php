@@ -100,11 +100,25 @@ class recording_progress {
     }
 
     /**
+     * How much viewing time is left for a started recording to count as viewed.
+     *
+     * @param int $seconds Seconds left.
+     * @return string Whole minutes, rounded up.
+     */
+    public static function left_label(int $seconds): string {
+        $minutes = max(1, (int)ceil($seconds / MINSECS));
+        $key = $minutes === 1 ? 'recording_progress_left_one' : 'recording_progress_left';
+        return get_string($key, 'googlemeet', $minutes);
+    }
+
+    /**
      * Build template fields for one user's progress on a recording.
      *
      * The student's "Viewed" state (progresscompleted) is measured completion OR the student's own
      * "Mark as viewed" (markedviewed). Only progressmeasuredcompleted, the measured flag, is what the
      * completion rules count; the recording hub keeps its heartbeat running until that one is set.
+     * progresspct draws the bar, which measures the way to "Viewed" and not the video: next to it the
+     * pages say progressleftlabel, never a percentage (amd/src/recording_hub.js mirrors both).
      *
      * @param stdClass $recording Recording object with at least duration.
      * @param stdClass|null $progress Progress row with watchedseconds, completed and markedviewed, if it exists.
@@ -138,7 +152,7 @@ class recording_progress {
             'progresswatchedseconds' => $watchedseconds,
             'progressthresholdseconds' => $threshold,
             'progresspct' => $percent,
-            'progresspcttext' => $percent . '%',
+            'progressleftlabel' => $partial ? self::left_label($threshold - $watchedseconds) : '',
             'progressbarstyle' => 'width: ' . $percent . '%;',
             'showprogressbar' => $partial,
             'progresscompleted' => $completed,
@@ -147,6 +161,9 @@ class recording_progress {
             'progressunseen' => $unseen,
             'progressstatuslabel' => $label,
             'progressarialabel' => get_string('recording_progress_aria', 'googlemeet', $label),
+            // Tone of the status label (styles.css); the script of the recording page keeps the same three.
+            'progressstatusclass' => $completed ? 'googlemeet-status--success'
+                : ($partial ? 'googlemeet-status--warning' : 'googlemeet-status--quiet'),
         ];
     }
 }

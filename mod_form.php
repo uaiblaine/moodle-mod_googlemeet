@@ -26,8 +26,10 @@ defined('MOODLE_INTERNAL') || die();
 
 use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
+use mod_googlemeet\local\schedule_zone;
 
 require_once($CFG->dirroot . '/course/moodleform_mod.php');
 
@@ -39,6 +41,12 @@ require_once($CFG->dirroot . '/course/moodleform_mod.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class mod_googlemeet_mod_form extends moodleform_mod {
+    /** @var stdClass|null What {@see schedule_zone::written_schedule()} gives for the activity, null when adding. */
+    protected $written = null;
+
+    /** @var string Timezone every date and time of the form is in. */
+    protected $timezone = '';
+
     /**
      * Defines forms elements
      */
@@ -116,8 +124,21 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             $minutes[$i] = sprintf("%02d", $i);
         }
 
+        // A new activity is scheduled in the timezone of who creates it, and stays in it whoever edits it.
+        if (!empty($this->current->instance)) {
+            $this->written = schedule_zone::written_schedule($this->current);
+        }
+        $this->timezone = $this->written->timezone ?? schedule_zone::of_user();
+        $datesin = ['timezone' => $this->timezone];
+        if ($this->timezone !== schedule_zone::of_user()) {
+            $mform->addElement('static', 'scheduletimezone', '', get_string('scheduletimezone', 'googlemeet', (object)[
+                'schedule' => core_date::get_localised_timezone($this->timezone),
+                'yours' => core_date::get_localised_timezone(schedule_zone::of_user()),
+            ]));
+        }
+
         $eventtime = [
-            $mform->createElement('date_selector', 'eventdate', ''),
+            $mform->createElement('date_selector', 'eventdate', '', $datesin),
             $mform->createElement('html', '<div style="width: 100%;"></div>'),
             $mform->createElement('html', '<div class="items-center">' . get_string('from', 'googlemeet') . '</div>'),
             $mform->createElement('select', 'starthour', get_string('hour', 'form'), $hours, false, true),
@@ -163,6 +184,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->setDefault('recordingsorder', 'DESC');
         $mform->addHelpButton('recordingsorder', 'recordingsorder', 'googlemeet');
 
+        // Recording sync: how the recordings of the sessions are found.
+        $mform->addElement('header', 'headerrecordingsync', get_string('recordingsync', 'googlemeet'));
+        $mform->setExpanded('headerrecordingsync', false);
+
         // Recording filter: an extra file-name substring searched in Drive besides the meeting code and room name.
         $mform->addElement(
             'text',
@@ -178,6 +203,26 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->setType('autosynchours', PARAM_INT);
         $mform->setDefault('autosynchours', (int) ($config->autosynchours_default ?? 4));
         $mform->addHelpButton('autosynchours', 'autosynchours', 'googlemeet');
+
+        // Session windows of the Meet recording lookup; empty = the site value, shown as the placeholder.
+        $sitebefore = recording_locator::window_minutes(null, 'sessionwindowbefore', recording_locator::DEFAULT_WINDOW_BEFORE);
+        $mform->addElement(
+            'text',
+            'sessionwindowbefore',
+            get_string('sessionwindowbefore_activity', 'googlemeet'),
+            ['size' => '4', 'placeholder' => $sitebefore]
+        );
+        $mform->setType('sessionwindowbefore', PARAM_RAW_TRIMMED);
+        $mform->addHelpButton('sessionwindowbefore', 'sessionwindowbefore_activity', 'googlemeet', '', false, $sitebefore);
+        $siteafter = recording_locator::window_minutes(null, 'sessionwindowafter', recording_locator::DEFAULT_WINDOW_AFTER);
+        $mform->addElement(
+            'text',
+            'sessionwindowafter',
+            get_string('sessionwindowafter_activity', 'googlemeet'),
+            ['size' => '4', 'placeholder' => $siteafter]
+        );
+        $mform->setType('sessionwindowafter', PARAM_RAW_TRIMMED);
+        $mform->addHelpButton('sessionwindowafter', 'sessionwindowafter_activity', 'googlemeet', '', false, $siteafter);
 
         // For multiple dates.
         $mform->addElement('header', 'headeraddmultipleeventdates', get_string('recurrenceeventdate', 'googlemeet'));
@@ -195,7 +240,8 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             $mform->createElement('checkbox', 'days[Sat]', '', get_string('saturday', 'calendar')),
         ];
 
-        if ($CFG->calendar_startwday === '0') { // Week start from sunday.
+        // The week starts on Sunday when calendar_startwday is 0.
+        if ($CFG->calendar_startwday === '0') {
             array_unshift($days, $mform->createElement('checkbox', 'days[Sun]', '', get_string('sunday', 'calendar')));
         } else {
             array_push($days, $mform->createElement('checkbox', 'days[Sun]', '', get_string('sunday', 'calendar')));
@@ -228,7 +274,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->disabledIf('periodgroup', 'addmultiply', 'notchecked');
 
         $eventenddategroup = [
-            $mform->createElement('date_selector', 'eventenddate', ''),
+            $mform->createElement('date_selector', 'eventenddate', '', $datesin),
             $mform->createElement(
                 'html',
                 '<div id="id_googlemeet_eventenddategroup_error" class="form-control-feedback invalid-feedback"></div>'
@@ -254,15 +300,13 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             'date_selector',
             'holidaystartdate',
             get_string('holidaystartdate', 'googlemeet'),
-            // A day of the site calendar, compared through schedule::session_day().
-            ['timezone' => core_date::get_server_timezone()]
+            $datesin
         );
         $holidayelements[] = $mform->createElement(
             'date_selector',
             'holidayenddate',
             get_string('holidayenddate', 'googlemeet'),
-            // A day of the site calendar, compared through schedule::session_day().
-            ['timezone' => core_date::get_server_timezone()]
+            $datesin
         );
 
         // Determine the number of existing holiday periods.
@@ -312,8 +356,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             'date_selector',
             'cancelleddate',
             get_string('cancelleddate', 'googlemeet'),
-            // A day of the site calendar, compared through schedule::session_day().
-            ['timezone' => core_date::get_server_timezone()]
+            $datesin
         );
         $cancelledelements[] = $mform->createElement(
             'text',
@@ -450,36 +493,24 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $defaultvalues['attachments'] = $draftitemid;
 
         if ($this->current->instance) {
+            $defaultvalues = array_merge($defaultvalues, $this->written->settings);
             $defaultvalues['days'] = json_decode($defaultvalues['days'] ?? '', true);
 
-            // Load holiday periods from database.
-            global $DB;
-            $holidays = $DB->get_records(
-                'googlemeet_holidays',
-                ['googlemeetid' => $this->current->instance],
-                'id ASC'
-            );
-
             $i = 0;
-            foreach ($holidays as $holiday) {
+            foreach ($this->written->holidays as $holiday) {
                 $defaultvalues["holidayname[$i]"] = $holiday->name;
                 $defaultvalues["holidaystartdate[$i]"] = $holiday->startdate;
                 $defaultvalues["holidayenddate[$i]"] = $holiday->enddate;
                 $i++;
             }
 
-            // Load cancelled dates from database.
-            $cancelleddates = $DB->get_records(
-                'googlemeet_cancelled',
-                ['googlemeetid' => $this->current->instance],
-                'cancelleddate ASC, id ASC'
-            );
-            $cancelleddates = array_values($cancelleddates);
-            $today = schedule::session_day(time());
+            $cancelleddates = array_values($this->written->cancelled);
+            $timezone = $this->timezone;
+            $today = schedule_zone::day(time(), $timezone);
             // Today and upcoming dates first (soonest first), then past dates (most recent first).
-            usort($cancelleddates, static function ($a, $b) use ($today) {
-                $aday = schedule::session_day((int)$a->cancelleddate);
-                $bday = schedule::session_day((int)$b->cancelleddate);
+            usort($cancelleddates, static function ($a, $b) use ($today, $timezone) {
+                $aday = schedule_zone::day((int)$a->cancelleddate, $timezone);
+                $bday = schedule_zone::day((int)$b->cancelleddate, $timezone);
                 $agroup = $aday >= $today ? 0 : 1;
                 $bgroup = $bday >= $today ? 0 : 1;
                 if ($agroup !== $bgroup) {
@@ -511,9 +542,12 @@ class mod_googlemeet_mod_form extends moodleform_mod {
      * @return array
      **/
     public function validation($data, $files) {
-        global $COURSE;
+        global $COURSE, $DB;
 
         $errors = parent::validation($data, $files);
+
+        // The dates as schedule reads them, in the timezone the form shows them in.
+        $settings = (object)(['timezone' => $this->timezone] + $data);
 
         $starttime = $data['starthour'] * HOURSECS + $data['startminute'] * MINSECS;
         $endtime = $data['endhour'] * HOURSECS + $data['endminute'] * MINSECS;
@@ -536,13 +570,24 @@ class mod_googlemeet_mod_form extends moodleform_mod {
 
         if ($addmulti && !$days) {
             $errors['days'] = get_string('checkweekdays', 'googlemeet');
-        } else if ($addmulti && !$this->has_events_with_period($data)) {
+        } else if ($addmulti && !$this->has_events_with_period($settings)) {
             // No events would be generated with the chosen days, period and date range.
             $errors['days'] = get_string('noeventswithperiod', 'googlemeet');
         }
 
-        if ($addmulti && ceil(($data['eventenddate'] - $data['eventdate']) / YEARSECS) > 1) {
+        if ($addmulti && round(($data['eventenddate'] - $data['eventdate']) / DAYSECS) > YEARSECS / DAYSECS) {
             $errors['eventenddate'] = get_string('timeahead', 'googlemeet');
+        }
+
+        // Session windows: empty (the site value) or whole minutes within the cap of the admin setting.
+        foreach (['sessionwindowbefore', 'sessionwindowafter'] as $field) {
+            $value = trim((string)($data[$field] ?? ''));
+            if (
+                $value !== ''
+                    && (!ctype_digit($value) || (int)$value > recording_locator::WINDOW_MAX_MINUTES)
+            ) {
+                $errors[$field] = get_string('sessionwindow_invalid', 'googlemeet', recording_locator::WINDOW_MAX_MINUTES);
+            }
         }
 
         // The early reminder must come before the "minutes before" one, or it is never sent
@@ -557,23 +602,21 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         // Validate holiday periods.
         if ($addmulti && !empty($data['holiday_repeats'])) {
             for ($i = 0; $i < $data['holiday_repeats']; $i++) {
-                $startkey = "holidaystartdate[$i]";
-                $endkey = "holidayenddate[$i]";
-
-                if (isset($data[$startkey]) && isset($data[$endkey])) {
-                    if ($data[$endkey] < $data[$startkey]) {
-                        $errors[$endkey] = get_string('invalidholidayenddate', 'googlemeet');
-                    }
+                if (
+                    isset($data['holidaystartdate'][$i]) && isset($data['holidayenddate'][$i])
+                        && $data['holidayenddate'][$i] < $data['holidaystartdate'][$i]
+                ) {
+                    $errors["holidayenddate[$i]"] = get_string('invalidholidayenddate', 'googlemeet');
                 }
             }
         }
 
-        $startdate = $data['eventdate'] + $starttime;
+        $startdate = schedule::start_on(schedule_zone::day((int)$data['eventdate'], $this->timezone), $settings);
         if ($startdate < $COURSE->startdate) {
             $errors['eventtime'] = get_string(
                 'earlierto',
                 'googlemeet',
-                userdate($COURSE->startdate, get_string('strftimedmyhm', 'googlemeet'))
+                \mod_googlemeet\local\recording_format::short_date((int)$COURSE->startdate, 'strftimedmyhm')
             );
         }
 
@@ -609,6 +652,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             } else if (!$this->can_change_creatoremail($data['creatoremail'], $client, $isgooglelogged)) {
                 $errors['creatoremail'] = get_string('creatoremail_changedenied', 'googlemeet');
             }
+            $stored = $DB->get_record('googlemeet', ['id' => $this->current->instance], '*', MUST_EXIST);
+            foreach (creator::denied_source_changes($stored, $data) as $field) {
+                $errors[$field] = get_string('drivesource_changedenied', 'googlemeet');
+            }
         }
 
         return $errors;
@@ -634,7 +681,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
     }
 
     /**
-     * Whether the current user may set the organizer email of an existing instance.
+     * Whether the current user may set the organiser email of an existing instance.
      *
      * A new email names a new creator (googlemeet_update_instance() records its owner in
      * creatoruserid), whose Google token background tasks then use, so an editor must not be able
@@ -643,7 +690,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
      * Google account the editor has linked right now or their own Moodle email: the rule of a new
      * activity ({@see \mod_googlemeet\local\creator::may_name_email()}).
      *
-     * @param string $newemail Submitted organizer email.
+     * @param string $newemail Submitted organiser email.
      * @param client $client Google client for the current user.
      * @param bool $isgooglelogged Whether the current user has a linked Google session.
      * @return bool
@@ -667,94 +714,18 @@ class mod_googlemeet_mod_form extends moodleform_mod {
     }
 
     /**
-     * Whether the submitted recurrence would produce at least one session.
+     * Whether the submitted recurrence would produce at least one session outside the submitted holiday periods.
      *
-     * Runs the event-generation loop of {@see schedule::construct_events_data_for_add()} (keep in
-     * step) over the form data: period, selected weekdays and the holiday periods being submitted.
-     *
-     * @param array $data Validated form data.
+     * @param stdClass $settings Form data with the timezone of the form.
      * @return bool True if at least one event would be created.
      */
-    private function has_events_with_period(array $data): bool {
-        global $CFG;
-
-        if (empty($data['days'])) {
-            return false;
-        }
-
-        $starthour   = (int)($data['starthour'] ?? 0);
-        $startminute = (int)($data['startminute'] ?? 0);
-        $endhour     = (int)($data['endhour'] ?? 0);
-        $endminute   = (int)($data['endminute'] ?? 0);
-        $period      = (int)($data['period'] ?? 1);
-        if ($period < 1) {
-            $period = 1;
-        }
-
-        $eventstarttime = $starthour * HOURSECS + $startminute * MINSECS;
-        $eventendtime   = $endhour * HOURSECS + $endminute * MINSECS;
-        $eventdate      = $data['eventdate'] + $eventstarttime;
-        $enddate        = $data['eventenddate'] + $eventendtime;
-
-        // Build a lightweight in-memory holiday list from the submitted form data
-        // (mirrors what schedule::get_holidays() would return from the DB).
-        $holidays = [];
-        if (!empty($data['holiday_repeats'])) {
-            for ($i = 0; $i < $data['holiday_repeats']; $i++) {
-                $hstart = $data["holidaystartdate[$i]"] ?? 0;
-                $hend   = $data["holidayenddate[$i]"] ?? 0;
-                if ($hstart && $hend && $hend >= $hstart) {
-                    $h            = new stdClass();
-                    $h->startdate = (int)$hstart;
-                    $h->enddate   = (int)$hend;
-                    $holidays[]   = $h;
-                }
+    private function has_events_with_period(stdClass $settings): bool {
+        $holidays = schedule::holidays_from_form($settings);
+        foreach (schedule::session_days($settings, $this->timezone) as $day) {
+            if (!schedule::is_holiday(schedule::start_on($day, $settings), $holidays)) {
+                return true;
             }
         }
-
-        // Check the first event (eventdate itself).
-        if (!schedule::is_holiday($eventdate, $holidays)) {
-            return true;
-        }
-
-        // Mirror the recurrence loop from schedule::construct_events_data_for_add().
-        $wdaydesc = [0 => 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-        $sdate   = $eventdate + DAYSECS;
-        $dayinfo = usergetdate($sdate);
-        if ($CFG->calendar_startwday === '0') {
-            $startweek = $sdate - $dayinfo['wday'] * DAYSECS;
-        } else {
-            $wday      = $dayinfo['wday'] === 0 ? 7 : $dayinfo['wday'];
-            $startweek = $sdate - ($wday - 1) * DAYSECS;
-        }
-
-        // Convert the submitted days array to an object for property_exists() checks
-        // (same access pattern used in schedule::construct_events_data_for_add).
-        $daysobj = (object)$data['days'];
-
-        while ($sdate < $enddate) {
-            if ($sdate < $startweek + WEEKSECS) {
-                $dayinfo = usergetdate($sdate);
-                if (property_exists($daysobj, $wdaydesc[$dayinfo['wday']])) {
-                    $eventtime = make_timestamp(
-                        $dayinfo['year'],
-                        $dayinfo['mon'],
-                        $dayinfo['mday'],
-                        $starthour,
-                        $startminute
-                    );
-                    if (!schedule::is_holiday($eventtime, $holidays)) {
-                        return true;
-                    }
-                }
-                $sdate += DAYSECS;
-            } else {
-                $startweek += WEEKSECS * $period;
-                $sdate = $startweek;
-            }
-        }
-
         return false;
     }
 
@@ -854,13 +825,20 @@ class mod_googlemeet_mod_form extends moodleform_mod {
     }
 
     /**
-     * Zero the rules whose checkbox is off or when completion is not automatic.
+     * Zero the rules whose checkbox is off or when completion is not automatic, and store an empty
+     * session window as NULL.
      *
      * @param \stdClass $data Submitted data.
      * @return void
      */
     public function data_postprocessing($data) {
         parent::data_postprocessing($data);
+        // An empty session window is stored as NULL, which means the site value.
+        foreach (['sessionwindowbefore', 'sessionwindowafter'] as $field) {
+            if (property_exists($data, $field)) {
+                $data->$field = trim((string)$data->$field) === '' ? null : (int)$data->$field;
+            }
+        }
         if (!empty($data->completionunlocked)) {
             $suffix = $this->get_suffix();
             $completion = $data->{'completion' . $suffix} ?? null;

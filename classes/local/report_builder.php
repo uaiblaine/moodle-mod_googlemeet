@@ -26,9 +26,12 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
 /**
  * Data builder for the teacher viewing report: students x recordings.
  *
- * Percentages mirror the student UI, {@see recording_progress::recording_progress_state()}; keep in step:
- * 100 when completed, 0 when nothing was watched, otherwise watchedseconds / completion threshold
- * clamped to 1-99.
+ * The columns and totals are the class recordings students can see ({@see class_recordings}); the ones
+ * a teacher hid are built apart, so they lower nobody's figures.
+ *
+ * The states mirror the student UI, {@see recording_progress::recording_progress_state()}; keep in step.
+ * A cell's pct is the part of the completion threshold reached, not of the video: 100 when completed,
+ * 0 when nothing was watched, otherwise watchedseconds / threshold clamped to 1-99.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -61,7 +64,7 @@ class report_builder {
     }
 
     /**
-     * Recordings of the activity (not in the trash), oldest first.
+     * Class recordings of the activity, the hidden ones included, oldest first.
      *
      * @return stdClass[] keyed by id
      */
@@ -70,9 +73,9 @@ class report_builder {
 
         return $DB->get_records(
             'googlemeet_recordings',
-            ['googlemeetid' => $this->googlemeet->id, 'deleted' => 0],
+            class_recordings::conditions((int)$this->googlemeet->id, true),
             'createdtime ASC, id ASC',
-            'id, name, duration, visible, createdtime'
+            'id, name, duration, visible, createdtime, deleted, placement'
         );
     }
 
@@ -162,31 +165,48 @@ class report_builder {
     }
 
     /**
+     * Ids of the students the current user is fenced to, for the counts shown outside the report.
+     *
+     * @return int[]|null Null when the user is not fenced ({@see self::is_fenced()}); an empty array means nobody.
+     */
+    public function get_fenced_student_ids(): ?array {
+        if ($this->get_fenced_groupids() === null) {
+            return null;
+        }
+        return array_map('intval', array_keys($this->get_students()));
+    }
+
+    /**
      * Build the matrix.
+     *
+     * 'recordings' are the class recordings students can see: every total and the export read those.
+     * 'hiddenrecordings' and each row's 'hiddencells' are the ones hidden from students, for display only.
+     * 'studentids' are the students of the chosen groups, whatever the inactivity filter.
      *
      * @param int $groupid Group id, 0 for all (for a user fenced to their own groups: all of their groups).
      * @param bool $inactiveonly Only students without activity in INACTIVE_DAYS.
      * @param int|null $now Reference time.
-     * @return array ['recordings' => stdClass[], 'rows' => array[], 'recordingstats' => array, 'totalstudents' => int]
+     * @return array ['recordings' => stdClass[], 'hiddenrecordings' => stdClass[], 'rows' => array[],
+     *     'recordingstats' => array, 'totalstudents' => int, 'studentids' => int[]]
      */
     public function build(int $groupid = 0, bool $inactiveonly = false, ?int $now = null): array {
         global $DB;
 
         $now = $now ?? time();
-        $recordings = $this->get_recordings();
+        $columns = $this->get_recordings();
         $students = $this->get_students($groupid);
 
         $progress = [];
         $lastaccess = [];
-        if ($recordings && $students) {
-            [$rinsql, $rparams] = $DB->get_in_or_equal(array_keys($recordings), SQL_PARAMS_NAMED, 'rec');
+        if ($students) {
             [$uinsql, $uparams] = $DB->get_in_or_equal(array_keys($students), SQL_PARAMS_NAMED, 'usr');
-            $rs = $DB->get_recordset_select(
-                'googlemeet_recording_progress',
-                "recordingid {$rinsql} AND userid {$uinsql}",
-                $rparams + $uparams,
-                '',
-                'id, recordingid, userid, watchedseconds, completed, timemodified'
+            // Every recording out of the trash: watching an extra is no class, but it is activity.
+            $rs = $DB->get_recordset_sql(
+                "SELECT p.id, p.recordingid, p.userid, p.watchedseconds, p.completed, p.timemodified
+                   FROM {googlemeet_recording_progress} p
+                   JOIN {googlemeet_recordings} r ON r.id = p.recordingid
+                  WHERE r.googlemeetid = :googlemeetid AND r.deleted = 0 AND p.userid {$uinsql}",
+                ['googlemeetid' => $this->googlemeet->id] + $uparams
             );
             foreach ($rs as $row) {
                 $progress[(int)$row->userid][(int)$row->recordingid] = $row;
@@ -204,14 +224,14 @@ class report_builder {
         }
 
         $thresholds = [];
-        foreach ($recordings as $recording) {
+        foreach ($columns as $recording) {
             $thresholds[(int)$recording->id] = recording_progress::recording_completion_threshold($recording->duration ?? '');
         }
 
         $cutoff = $now - self::INACTIVE_DAYS * DAYSECS;
         $rows = [];
         $recordingstats = [];
-        foreach ($recordings as $recording) {
+        foreach ($columns as $recording) {
             $recordingstats[(int)$recording->id] = ['opened' => 0, 'completed' => 0];
         }
 
@@ -222,9 +242,10 @@ class report_builder {
                 continue;
             }
             $cells = [];
+            $hiddencells = [];
             $completedcount = 0;
             $openedcount = 0;
-            foreach ($recordings as $recordingid => $recording) {
+            foreach ($columns as $recordingid => $recording) {
                 $p = $progress[$userid][$recordingid] ?? null;
                 $watched = $p ? max(0, (int)$p->watchedseconds) : 0;
                 $completed = $p && !empty($p->completed);
@@ -235,24 +256,27 @@ class report_builder {
                 } else if ($watched > 0 && $thresholds[$recordingid] > 0) {
                     $pct = min(99, max(1, (int)floor(($watched / $thresholds[$recordingid]) * 100)));
                 }
-                $cells[$recordingid] = [
+                $cell = [
                     'opened' => $opened,
                     'completed' => $completed,
                     'pct' => $pct,
+                    'leftseconds' => $completed ? 0 : max(0, $thresholds[$recordingid] - $watched),
                     'timemodified' => $p ? (int)$p->timemodified : 0,
                 ];
-                if ($opened) {
-                    $openedcount++;
-                    $recordingstats[$recordingid]['opened']++;
+                $recordingstats[$recordingid]['opened'] += $opened ? 1 : 0;
+                $recordingstats[$recordingid]['completed'] += $completed ? 1 : 0;
+                if (!class_recordings::is_class($recording)) {
+                    $hiddencells[$recordingid] = $cell;
+                    continue;
                 }
-                if ($completed) {
-                    $completedcount++;
-                    $recordingstats[$recordingid]['completed']++;
-                }
+                $cells[$recordingid] = $cell;
+                $openedcount += $opened ? 1 : 0;
+                $completedcount += $completed ? 1 : 0;
             }
             $rows[$userid] = [
                 'user' => $user,
                 'cells' => $cells,
+                'hiddencells' => $hiddencells,
                 'completed' => $completedcount,
                 'opened' => $openedcount,
                 'lastaccess' => $last,
@@ -260,11 +284,14 @@ class report_builder {
             ];
         }
 
+        $shown = array_filter($columns, static fn(stdClass $recording) => class_recordings::is_class($recording));
         return [
-            'recordings' => $recordings,
+            'recordings' => $shown,
+            'hiddenrecordings' => array_diff_key($columns, $shown),
             'rows' => $rows,
             'recordingstats' => $recordingstats,
             'totalstudents' => count($rows),
+            'studentids' => array_map('intval', array_keys($students)),
         ];
     }
 
@@ -289,7 +316,7 @@ class report_builder {
     }
 
     /**
-     * Rows for \core\dataformat::download_data().
+     * Plain text rows for {@see table_export::download()}, which escapes them where the format needs it.
      *
      * @param array $data Result of build().
      * @param string[] $identityfields Extra identity fields (e.g. email) to export.

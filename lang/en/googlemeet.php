@@ -35,7 +35,7 @@ $string['adminstatus_autosync'] = 'Autosync with failures or given up (last {$a}
 $string['adminstatus_autosynchours'] = 'Autosync (hours after the session)';
 $string['adminstatus_calendar'] = 'Google Calendar updates that failed (last {$a} days)';
 $string['adminstatus_col_activity'] = 'Activity';
-$string['adminstatus_col_creator'] = 'Room organizer';
+$string['adminstatus_col_creator'] = 'Room organiser';
 $string['adminstatus_col_lastsync'] = 'Last sync';
 $string['adminstatus_deleted'] = 'Deleted activity';
 $string['adminstatus_exhausted'] = 'Sessions given up';
@@ -64,6 +64,7 @@ $string['adminstatus_stuckai'] = 'AI analyses that look stuck';
 $string['adminstatus_truncated'] = 'Only the first {$a} activities are listed.';
 $string['ai_analysis'] = 'AI analysis';
 $string['ai_analysis_available'] = 'AI analysis available';
+$string['ai_analysis_changed'] = 'The analysis of this recording changed after you opened it. Close this form and open it again to see the current version.';
 $string['ai_analyze_empty_transcript'] = 'Please paste a transcript first';
 $string['ai_analyze_replace_confirm'] = 'This will replace the current summary, key points and topics with the ones Gemini generates from the transcript, and they will be saved straight away. Chapters are not changed.';
 $string['ai_analyze_success'] = 'Analysis completed! Review and save the results.';
@@ -71,8 +72,14 @@ $string['ai_analyze_transcript_hint'] = 'Paste the transcript from Google Meet a
 $string['ai_analyze_with_gemini'] = 'Analyze with Gemini';
 $string['ai_analyzing'] = 'Analyzing…';
 $string['ai_autogenerate'] = 'Auto-generate analysis';
-$string['ai_autogenerate_desc'] = 'Automatically generate AI analysis when new recordings are synced.';
+$string['ai_autogenerate_desc'] = 'Analyses each new recording as soon as it is synced, without waiting for a teacher to ask. It needs a transcript and never sends the video.
+
+* **On**: when the site wants a summary for every class, and the limits of the Gemini key allow it.
+* **Off**: when each teacher decides which recordings are worth analysing.
+
+With "Review AI content and Gemini notes before students see them" on, students still wait for a teacher to publish it.';
 $string['ai_badge_label'] = 'AI analysis';
+$string['ai_busy'] = 'The analysis of this recording is being saved by another request. Try again in a few seconds.';
 $string['ai_check_status'] = 'Check status';
 $string['ai_copied'] = 'Copied!';
 $string['ai_copy_transcript'] = 'Copy';
@@ -113,15 +120,14 @@ $string['ai_regenerate_replace_confirm'] = 'This will replace the current summar
 $string['ai_replace_confirm_button'] = 'Replace';
 $string['ai_replace_confirm_title'] = 'Replace the current analysis?';
 $string['ai_replace_manual_warning'] = 'This analysis was edited by hand: those changes will be lost.';
-$string['ai_settings'] = 'AI Features (Gemini)';
-$string['ai_settings_desc'] = 'Configure AI-powered features using Google Gemini to automatically generate summaries, key points, and transcripts from your meeting recordings.';
+$string['ai_save_empty'] = 'Nothing was saved: fill in at least one field.';
+$string['ai_settings'] = 'AI features (Gemini)';
+$string['ai_settings_desc'] = 'Summaries, key points, topics, chapters and practice questions made by Google Gemini from the transcript of each recording. Nothing is sent to Gemini until "Enable AI features" is on and there is a key.';
 $string['ai_status_chip_failed_student'] = 'Analysis unavailable';
 $string['ai_status_chip_failed_teacher'] = 'Analysis error';
 $string['ai_status_chip_pending'] = 'Analysis queued';
 $string['ai_status_chip_processing'] = 'Analysis in progress';
 $string['ai_status_chip_stuck'] = 'Analysis stuck';
-$string['ai_status_completed'] = 'Completed';
-$string['ai_status_failed'] = 'Failed';
 $string['ai_status_pending'] = 'Pending';
 $string['ai_status_processing'] = 'Processing';
 $string['ai_status_stuck'] = 'The analysis seems stuck: it has been "in progress" for more than {$a} minutes. You can retry it.';
@@ -129,17 +135,33 @@ $string['ai_status_stuck_panel'] = 'The analysis seems stuck (it has been in pro
 $string['ai_stuck_retry'] = 'Retry analysis';
 $string['ai_subtitles_unavailable'] = 'No auto-generated subtitles were found for this recording. Click "Transcribe from video" to download the full recording and generate a transcript instead.';
 $string['ai_summary'] = 'Summary';
+$string['ai_texts_erased'] = 'The transcript and the notes of this recording were erased under a data deletion, so the AI cannot analyse it. You can still write the analysis by hand.';
 $string['ai_topics'] = 'Topics';
 $string['ai_transcribe_from_video'] = 'Transcribe from video';
 $string['ai_transcribe_from_video_confirm'] = 'This will download the full video (may be several GB). Do you want to continue?';
 $string['ai_transcript'] = 'Transcript';
 $string['ai_transcript_loading'] = 'Loading transcript…';
 $string['ai_transcript_unavailable'] = 'No transcript available for this recording.';
-$string['ai_video_not_public'] = 'Cannot download the recording for full-video analysis. This option requires the recording to be shared publicly ("Anyone with the link"), which is controlled by the "Make recordings public" setting, or for auto-generated subtitles to be available. The downloaded content was an error page, not a video.';
+$string['ai_video_not_public'] = 'The video could not be downloaded for the full analysis: Google returned an error page instead of the video. The recording has to be shared with anyone who has the link, which the site setting "Share recordings with anyone who has the link" controls, or have automatic captions.';
 $string['aicontext'] = 'Teaching context for AI';
-$string['aicontext_desc'] = 'Short description of the kind of classes on this site (subject area, audience, exam or qualification being prepared). It is added to every Gemini prompt so summaries, topics, chapters and practice questions use the right focus and terminology. Example: "Live preparation classes for nursing licensing exams". Leave empty to send no context. Maximum 500 characters.';
-$string['aimodel'] = 'AI Model';
-$string['aimodel_desc'] = 'Select the Gemini model to use for analysis. Flash is faster and has a generous free tier, Pro is more capable but has lower free limits.';
+$string['aicontext_desc'] = 'What kind of classes this site has: the subject, the audience, the exam being prepared. It goes with every request to Gemini, so that summaries, topics, chapters and practice questions use the right focus and terms. Up to 500 characters; empty sends no context.
+
+**Example**: "Live preparation classes for nursing licensing exams".';
+$string['aimodel'] = 'AI model';
+$string['aimodel_desc'] = 'The Gemini model that analyses the recordings.
+
+* **Gemini 3.5 Flash (Stable, default)**: a good balance of quality, speed and cost.
+* **Gemini 3.1 Flash Lite (Stable, cheap/fast, fallback)**: the cheapest and fastest; also used by itself when the chosen model does not answer.
+* **Gemini 3.1 Pro (Preview, most capable)**: the best analysis, slower and with lower limits. Google can change or remove a preview model.
+* **Gemini 3 Flash (Preview)**: fast, in preview.
+* **Gemini 2.5 Flash (Fast)**: the previous generation, fast.
+* **Gemini 2.5 Pro (More capable)**: the previous generation, more capable and slower.
+
+**When to use each one**
+
+* Most sites: Gemini 3.5 Flash.
+* Many recordings a day on a small budget: Gemini 3.1 Flash Lite.
+* Long or very technical classes where the summaries fall short: Gemini 3.1 Pro.';
 $string['aimodel_note_capable'] = 'More capable';
 $string['aimodel_note_default'] = 'Stable, default';
 $string['aimodel_note_fallback'] = 'Stable, cheap/fast, fallback';
@@ -160,35 +182,74 @@ $string['aireview_publish_all_confirm'] = '{$a} AI summaries will become visible
 $string['aireview_publish_changed'] = 'This summary changed after you opened the page (a new AI run finished). The page will reload so you can review the new text before publishing it.';
 $string['aireview_publish_failed'] = 'The summary could not be published. Reload the page and try again.';
 $string['aisafetythreshold'] = 'Gemini safety threshold';
-$string['aisafetythreshold_desc'] = 'Which content Gemini refuses to process. Class transcripts about law, health or security often contain words that stricter levels block by mistake.';
+$string['aisafetythreshold_desc'] = 'From what probability of harm Gemini refuses to process a transcript.
+
+* **Block only high-probability harmful content (recommended)**: refuses only the clearest cases.
+* **Block medium and high probability**: refuses more, with some mistakes.
+* **Block low, medium and high probability (strictest)**: refuses on any suspicion.
+* **Do not block (subject to Google policy)**: refuses only what Google always blocks.
+
+**When to use each one**
+
+* Law, health or security classes, whose words the stricter levels block by mistake: the recommended value, or no blocking if analyses still fail.
+* Classes for children: medium and high.
+
+A blocked analysis is shown to the teacher as an error that says why.';
 $string['aisafetythreshold_high'] = 'Block only high-probability harmful content (recommended)';
 $string['aisafetythreshold_low'] = 'Block low, medium and high probability (strictest)';
 $string['aisafetythreshold_medium'] = 'Block medium and high probability';
 $string['aisafetythreshold_none'] = 'Do not block (subject to Google policy)';
 $string['aistuckminutes'] = 'Stuck analysis after (minutes)';
-$string['aistuckminutes_desc'] = 'An AI analysis still "in progress" after this many minutes is shown to teachers as stuck (with a retry button), and the scheduled task marks it as failed. Minimum 45.';
+$string['aistuckminutes_desc'] = 'How many minutes an AI analysis can stay "in progress" before it is treated as stuck. At least 45.
+
+* Teachers see it as stuck, with a button to try again.
+* The scheduled task marks it as failed and tries it again.
+
+**Example**: with 60, an analysis interrupted at 10:00 by a server restart shows as stuck at 11:00.';
 $string['at'] = 'at';
 $string['attachments'] = 'Files for students to download';
-$string['attachments_help'] = 'Upload files here (PDFs, slides, documents, etc.). Enrolled students will see them as a download list on the activity page. Leave empty to display nothing.';
+$string['attachments_help'] = 'Files that belong to the whole activity. Whoever can open the activity sees them as a download list on its page; without files the list does not appear.
+
+**Example**: the course plan and the slide template used in every class. The material of a single class goes with its recording, in "Manage materials".';
 $string['attachmentsheader'] = 'Attachments';
 $string['attendance_activity'] = 'Read real attendance from Google Meet';
 $string['attendance_activity_disabled'] = 'Attendance is not enabled for this activity. <a href="{$a}">Enable it in the activity settings</a>.';
-$string['attendance_activity_help'] = 'After each session, the list of participants is read from Google Meet (who joined, when, and for how long) and matched to the enrolled students. Participants who join with another Google account or without one are listed apart so you can link them.';
-$string['attendance_activity_relink'] = 'The Google account that organises the meetings must be linked again after this option is enabled for the site, to grant read access to Meet attendance.';
+$string['attendance_activity_help'] = 'After each session, reads from Google Meet who joined, when and for how long, and matches them to the people enrolled in the course.
+
+* Matching uses the e-mail when Google gives it, a Google account already linked in this activity, and the name.
+* Whoever is not matched is listed apart, and you can link them by hand.
+* Teachers appear in a list of their own.
+
+**When to use it**
+
+* Attendance in the live class matters for the course: turn it on before the first class.
+* Students usually watch the recording: leave it off, and use the viewing report.
+
+It works only for meetings organised by the account in "Organiser email", and Google keeps their data for about 30 days.';
+$string['attendance_activity_relink'] = 'If the organiser linked their Google account before this site asked for access to the Google Meet meeting data, they have to link it again. A notice on the activity page tells them when.';
+$string['attendance_all_sessions'] = 'All sessions';
+$string['attendance_busy'] = 'Somebody else is changing the attendance of this activity. Try again in a few seconds.';
+$string['attendance_col_attended'] = 'Sessions attended';
+$string['attendance_col_avglate'] = 'Average minutes late';
 $string['attendance_col_joined'] = 'Joined';
 $string['attendance_col_left'] = 'Left';
 $string['attendance_col_meetname'] = 'Name in Meet';
 $string['attendance_col_minutes'] = 'Minutes';
+$string['attendance_col_minuteslate'] = 'Minutes late';
+$string['attendance_col_name'] = 'Name';
 $string['attendance_col_participants'] = 'Participants';
+$string['attendance_col_participanttype'] = 'Joined as';
+$string['attendance_col_role'] = 'Role';
 $string['attendance_col_session'] = 'Session';
 $string['attendance_col_sessions'] = 'Joins';
 $string['attendance_col_status'] = 'Status';
 $string['attendance_col_student'] = 'Student';
+$string['attendance_col_totalminutes'] = 'Total minutes';
 $string['attendance_counts'] = '{$a->matched} matched of {$a->total}';
 $string['attendance_download'] = 'Download attendance';
 $string['attendance_header'] = 'Attendance';
 $string['attendance_heading'] = 'Real attendance (Google Meet)';
-$string['attendance_heading_desc'] = 'Reads who joined each live session from the Google Meet REST API after the session ends. The API only returns the meetings organised by the Google account linked in the activity, and gives display names and Google ids, not e-mail addresses: participants are matched to students by name and the teacher can link the rest by hand. The OAuth app must be allowed to use the scope meetings.space.readonly (a sensitive scope that Google may require to verify).';
+$string['attendance_heading_desc'] = 'Who joined each live session, when and for how long, read from the Google Meet REST API after the session ends. Google returns only the meetings organised by the account linked in the activity, and usually gives names and Google ids rather than e-mail addresses: people are matched mostly by name, and a teacher links the rest by hand.';
 $string['attendance_intro'] = 'Who joined each live session, read from Google Meet after the session ends. Durations add up all the times each person was in the room.';
 $string['attendance_kind_absent'] = 'Did not attend';
 $string['attendance_kind_present'] = 'Attended';
@@ -197,6 +258,8 @@ $string['attendance_link'] = 'Link';
 $string['attendance_link_choose'] = 'Choose a student…';
 $string['attendance_link_duplicate'] = 'That student already appears in this session.';
 $string['attendance_link_label'] = 'Student for participant {$a}';
+$string['attendance_link_taken'] = 'This Google account is already linked to {$a} in this activity. Unpair it there first.';
+$string['attendance_link_taken_other'] = 'This Google account is already linked to another student of this activity.';
 $string['attendance_linked'] = 'Participant linked. The same Google account will be matched automatically in later sessions.';
 $string['attendance_login_needed'] = 'Log in with the Google account that organises the meetings to read their attendance.';
 $string['attendance_matchedby_email'] = 'by e-mail';
@@ -205,26 +268,52 @@ $string['attendance_matchedby_manual'] = 'linked by hand';
 $string['attendance_matchedby_name'] = 'by name';
 $string['attendance_matchedby_unlinked'] = 'unlinked by a teacher';
 $string['attendance_no_sessions'] = 'There are no past sessions yet.';
+$string['attendance_organiser'] = 'Organiser';
+$string['attendance_pair'] = 'Pair participants';
+$string['attendance_pair_absent'] = 'Students who did not attend';
+$string['attendance_pair_back'] = 'Back to the session';
+$string['attendance_pair_choose'] = 'Choose one student and one participant to pair.';
+$string['attendance_pair_intro'] = 'Choose a student who did not attend and the Meet participant who is that student, then pair them. A participant signed in to Google is then matched to that student in later sessions too; an anonymous or phone participant is paired for this session only.';
+$string['attendance_pair_noabsent'] = 'Every student attended this session.';
+$string['attendance_pair_nounmatched'] = 'Every participant is matched to a user.';
+$string['attendance_pair_submit'] = 'Pair';
+$string['attendance_pair_unmatched'] = 'Participants not matched';
+$string['attendance_paired'] = 'Paired by hand';
 $string['attendance_refetch'] = 'Read attendance again';
 $string['attendance_refetch_queued'] = 'Attendance will be read again in the next few minutes.';
+$string['attendance_relink_account'] = 'Attendance is read with the Google account that organises the meetings, {$a->email}, and that is not the account linked now. <a href="{$a->url}">Unlink the Google account</a> and log in with {$a->email}.';
 $string['attendance_relink_done'] = 'The Google account has been unlinked. Log in again to grant access to Meet attendance.';
 $string['attendance_relink_notice'] = 'To read real attendance, link your Google account again so that Google grants access to Meet attendance data: <a href="{$a}">unlink the Google account</a> and then log in again.';
 $string['attendance_relink_organiser'] = 'Attendance cannot be read until the organiser of the room ({$a}) links their Google account again from this activity.';
 $string['attendance_session_heading'] = 'Session of {$a}';
 $string['attendance_sessions'] = 'Sessions';
 $string['attendance_site_disabled'] = 'Real attendance is disabled for this site.';
+$string['attendance_staff'] = 'Staff';
+$string['attendance_staff_attended'] = '{$a->attended} of {$a->held}';
+$string['attendance_staff_summary'] = 'Staff summary';
+$string['attendance_staff_summary_intro'] = 'For each user who runs the class: how many of the sessions whose attendance was read from Google Meet they attended, their total time in them, and how many minutes after the scheduled start they joined on average.';
 $string['attendance_status_done'] = 'Read';
 $string['attendance_status_error'] = 'Error reading attendance';
 $string['attendance_status_nodata'] = 'Google returned no meeting for this session';
 $string['attendance_status_none'] = 'Not read';
 $string['attendance_status_pending'] = 'Waiting to be read';
 $string['attendance_status_scope'] = 'The organiser must link Google again';
+$string['attendance_students'] = 'Students';
 $string['attendance_title'] = 'Attendance';
+$string['attendance_type_anonymous'] = 'Anonymous';
+$string['attendance_type_phone'] = 'Phone';
+$string['attendance_type_signedin'] = 'Signed in to Google';
 $string['attendance_unlink'] = 'Unlink';
 $string['attendance_unlink_title'] = 'Undo the match of "{$a}" with this student';
 $string['attendance_unlinked'] = 'The participant is no longer matched to a student and will stay unmatched on later reads.';
+$string['attendance_unpair'] = 'Unpair';
 $string['attendanceenabled'] = 'Enable real attendance';
-$string['attendanceenabled_desc'] = 'Off by default. When enabled, Google is also asked for read access to Meet conference data, so the teachers who organise the meetings must unlink and link their Google account again. Each activity must also opt in.';
+$string['attendanceenabled_desc'] = 'Adds to the settings of each activity the option to read its attendance. No attendance is read until a teacher turns it on there.
+
+* It needs the permission meetings.space.readonly, the same one the Google Meet meeting record of "Where to look for recordings" uses. Google classes it as sensitive and may ask to verify your OAuth client.
+* Teachers who linked their account before that permission was requested are asked to link it again.
+
+It stores the names and the times of the people in the meeting, people from outside the course included: tell the participants before turning it on.';
 $string['autosync_authalert_action_api'] = 'Enable the Google Drive/Calendar API in the Google Cloud Console';
 $string['autosync_authalert_action_token'] = 'Re-link the Google account from a Google Meet activity';
 $string['autosync_authalert_body'] = 'Google Meet auto-sync is blocked.
@@ -240,8 +329,31 @@ Check that the session was recorded and that the recording is in the organiser\'
 $string['autosyncfailed_subject'] = 'No recording found for "{$a->name}" ({$a->date})';
 $string['autosynchours'] = 'Auto-sync hours after session end';
 $string['autosynchours_default'] = 'Auto-sync default hours';
-$string['autosynchours_default_desc'] = 'Default value for "Auto-sync hours after session end" on newly-created Google Meet activities.';
-$string['autosynchours_help'] = 'Hours to wait after a scheduled session ends before automatically syncing recordings from Google Drive. Set to 0 to disable auto-sync (teachers still can sync manually). Retry policy is controlled site-wide via "Max sync attempts" and "Retry interval".';
+$string['autosynchours_default_desc'] = 'Where new activities start in "Auto-sync hours after session end": how many hours after a session ends Moodle looks for its recording for the first time. Existing activities keep what they have.
+
+* **0**: new activities have no automatic sync until a teacher turns it on.
+* **1 or more**: the wait before the first attempt.
+
+**Example**: with 4, a class that ends at 20:00 is looked up at midnight.';
+$string['autosynchours_help'] = 'How many hours after a session ends Moodle looks for its recording for the first time.
+
+* **0**: no automatic sync. Recordings arrive only when the organiser uses "Sync with Google Drive".
+* **1 or more**: the wait before the first attempt. While there is no recording Moodle tries again, as many times and as far apart as the site sets, then stops and alerts the teachers once.
+
+**When to use each one**
+
+* Google usually has the recording ready soon after class and students are waiting for it: 1 or 2.
+* Long classes, which Google takes longer to process: 4 or more.
+* The activity is not recorded: 0, so nobody is alerted about a missing recording.
+
+**Example**: a class ends at 20:00 with 4 here, and the site allows 3 attempts 3 hours apart. Moodle looks at midnight, 03:00 and 06:00.';
+$string['autosyncproblem_body'] = 'Automatic sync could not look for the recording of the session of {$a->date} in "{$a->name}" ({$a->course}).
+
+{$a->problem}
+
+Once this is solved, sync the recordings from the activity:
+{$a->url}';
+$string['autosyncproblem_subject'] = 'Recordings of "{$a->name}" are not being synced';
 $string['cachedef_userinfo'] = 'Linked Google account information (per session)';
 $string['calendar_action_enterroom'] = 'Go to classroom';
 $string['calendar_ics_activity'] = 'Activity page: {$a}';
@@ -261,7 +373,9 @@ $string['calsync_reason_notlinked'] = 'the account that created the room ({$a}) 
 $string['calsync_reason_shared'] = 'another activity (a copy) uses the same Google event; it was left unchanged.';
 $string['cancelleddate'] = 'Date';
 $string['cancelleddates'] = 'Cancelled sessions';
-$string['cancelleddates_help'] = 'Define individual dates when sessions are cancelled (e.g., sick day, public holiday). These sessions will appear with a "Cancelled" indicator rather than being hidden.';
+$string['cancelleddates_help'] = 'Days on which a scheduled class will not take place. The session stays on the schedule marked "Cancelled", with the reason if you give one, and gets no reminder and no recording sync.
+
+**Example**: the teacher is ill on 12 May: add that date with the reason "Teacher illness". For a whole period without classes, use "Exclusion periods".';
 $string['cancelledreason'] = 'Reason (optional)';
 $string['cancelledreason_placeholder'] = 'e.g., Teacher illness';
 $string['chapter_copy_link'] = 'Copy link to this moment';
@@ -285,59 +399,84 @@ $string['completiondetail:practice'] = 'Answer {$a} practice questions';
 $string['completiondetail:recordings'] = 'Watch {$a} classes';
 $string['completiondetail:watchpercent'] = 'Watch {$a}% of the classes';
 $string['completionpractice'] = 'Answer at least this number of practice questions';
-$string['completionpractice_help'] = 'The activity is completed when the student has answered at least this number of different practice questions of the classes, whether the answers are right or wrong.';
-$string['completionrecordings'] = 'Watch at least this number of classes';
-$string['completionrecordings_help'] = 'The activity is completed when the student has watched at least this number of recorded classes. Only visible classes that are not in the trash count.
+$string['completionpractice_help'] = 'The activity is completed when the student has answered at least this number of different practice questions of the classes. Right and wrong answers both count, and answering the same question again does not.
 
-Progress is approximate while classes are played with the Google Drive player: a class counts as watched after enough time with the class page open, or when the student marks it as watched.';
+**Example**: with 10, a student who answers six questions of one class and four of another completes the activity.
+
+It needs published practice questions: with fewer than this number, nobody can complete the activity.';
+$string['completionrecordings'] = 'Watch at least this number of classes';
+$string['completionrecordings_help'] = 'The activity is completed when the student has watched at least this number of recorded classes.
+
+A class counts as watched after its page has been open and in view for 8 minutes, or for 60% of the recording when that is less. "Mark as viewed" does not count here, and neither do hidden recordings, those in the trash or "Other videos of this meeting".
+
+**Example**: with 5, a student who has watched any five classes completes the activity, even if more are recorded later.';
 $string['completionrule_range'] = 'Enter a whole number between 1 and {$a}.';
 $string['completionwatchpercent'] = 'Watch at least this percentage of the visible classes';
-$string['completionwatchpercent_help'] = 'The activity is completed when the student has watched at least this percentage of the recorded classes that are visible to students. When new classes are added the percentage is recalculated the next time the student makes progress.
+$string['completionwatchpercent_help'] = 'The activity is completed when the student has watched at least this percentage of the recorded classes students can see.
 
-Progress is approximate while classes are played with the Google Drive player: a class counts as watched after enough time with the class page open, or when the student marks it as watched.';
+A class counts as watched after its page has been open and in view for 8 minutes, or for 60% of the recording when that is less. "Mark as viewed" does not count here, and neither do hidden recordings, those in the trash or "Other videos of this meeting".
+
+**Example**: with 80 and ten classes, the student has to watch eight. When an eleventh is recorded, the percentage is worked out again the next time the student makes progress.';
 $string['continue_latest_cta'] = 'View class';
 $string['continue_latest_label'] = 'Latest class';
 $string['continue_watching_cta'] = 'Continue watching';
 $string['continue_watching_empty'] = 'Your next pending class will appear here once classes are recorded.';
 $string['continue_watching_empty_title'] = 'No pending classes';
 $string['continue_watching_label'] = 'Continue watching';
-$string['creatoremail'] = 'Organizer email';
-$string['creatoremail_changedenied'] = 'Only a site administrator, or the owner of that Google account while signed in to it, can change the organizer email.';
+$string['creatoremail'] = 'Organiser email';
+$string['creatoremail_changedenied'] = 'Only a site administrator, or the owner of that Google account while signed in to it, can change the organiser email.';
 $string['creatoremail_error'] = 'Enter a valid email address';
-$string['creatoremail_help'] = 'Event organizer email';
+$string['creatoremail_help'] = 'The Google account that owns the room. Moodle reads the recordings from its Google Drive, and it is the only account that can use "Sync with Google Drive".
+
+* You can enter your own connected Google account or your Moodle email.
+* Only a site administrator can name somebody else.
+
+**Example**: another teacher takes over the classes. They connect their own Google account, open these settings and enter its address here; from then on the sync searches their Google Drive.
+
+Automatic sync and attendance stop working if this person leaves the site or disconnects Google.';
 $string['creatoremail_notyours'] = 'The organiser email must be your own Google account or your Moodle email. Only a site administrator can name another user.';
 $string['date'] = 'Date';
+$string['drivesource_changedenied'] = 'Only the organiser or a site administrator can change this: it decides what is searched for in the organiser\'s Google Drive.';
 $string['duration'] = 'Duration';
-$string['earlierto'] = 'The event date cannot be earlier than the course start date ({$a}).';
-$string['emailcontent'] = 'Email content';
+$string['earlierto'] = 'The session date cannot be earlier than the course start date ({$a}).';
+$string['emailcontent'] = 'Reminder text';
 $string['emailcontent_default'] = '<p>Hi %userfirstname%,</p>
-<p>This reminder is to remind you that there will be a Google meet event in %coursename%</p>
+<p>You have a live class on Google Meet in %coursename%:</p>
 <p><b>%googlemeetname%</b></p>
 <p>When: %eventdate% %duration% %timezone%</p>
-<p>Access link: %url%</p>';
-$string['emailcontent_desc'] = 'When a notification is sent to a student, it takes the email content from this field. The following wildcards can be used:
-<ul>
-<li>%userfirstname%</li>
-<li>%userlastname%</li>
-<li>%coursename%</li>
-<li>%googlemeetname%</li>
-<li>%eventdate%</li>
-<li>%duration%</li>
-<li>%timezone%</li>
-<li>%url%</li>
-<li>%cmid%</li>
-</ul>';
+<p>Join from the activity page: %url%</p>';
+$string['emailcontent_desc'] = 'The text of the reminder students receive before each session. Moodle replaces these codes with the data of the student and the session:
+
+* %userfirstname% and %userlastname%: the student\'s name.
+* %coursename%: the course.
+* %googlemeetname%: the activity.
+* %eventdate%: the date of the session.
+* %duration%: its start and end times.
+* %timezone%: the student\'s timezone, which the date and the times follow.
+* %url%: a link to the activity.
+* %cmid%: the number of the activity, to build a link of your own.
+
+If the field is empty, the plugin\'s own text is used, in each student\'s language.';
 $string['enableai'] = 'Enable AI features';
-$string['enableai_desc'] = 'Enable AI-powered analysis of meeting recordings using Google Gemini.';
+$string['enableai_desc'] = 'Lets teachers with the right permission analyse recordings with Google Gemini. It needs the "Gemini API key".
+
+* What is sent: the transcript, the title and the duration of the recording, and the "Teaching context for AI".
+* The video itself is sent only when there is no transcript and a teacher uses "Transcribe from video".
+* With it off nothing is sent, and what was already generated stays in the activities.
+
+Transcripts can contain names and what people said: check the terms of your Gemini plan first, because some plans let Google use the data.';
 $string['entertheroom'] = 'Join the live class';
 $string['event_ai_analysis_reviewed'] = 'AI analysis published to students';
 $string['event_ai_analysis_updated'] = 'AI analysis updated';
+$string['event_attendance_participant_linked'] = 'Meet participant linked to a user';
+$string['event_attendance_participant_unlinked'] = 'Meet participant unlinked from a user';
 $string['event_countdown_started'] = 'Started';
 $string['event_countdown_starts_in_prefix'] = 'Starts in';
-$string['event_join_now'] = 'Join now';
+$string['event_live_announcement'] = 'The live class has started.';
 $string['event_no_upcoming'] = 'No live classes scheduled';
 $string['event_questions_changed'] = 'Practice questions changed';
 $string['event_recording_deleted'] = 'Recording deleted permanently';
+$string['event_recording_notes_reviewed'] = 'Meet notes released or withdrawn';
 $string['event_recording_restored'] = 'Recording restored from the trash';
 $string['event_recording_trashed'] = 'Recording moved to the trash';
 $string['event_recording_updated'] = 'Recording updated';
@@ -352,13 +491,23 @@ $string['event_sync_requested'] = 'Google Drive sync requested';
 $string['event_time_days'] = '{$a}d';
 $string['event_time_hours'] = '{$a}h';
 $string['event_time_minutes'] = '{$a} min';
-$string['eventdate'] = 'Event date';
+$string['eventdate'] = 'Session date';
 $string['eventdetails'] = 'Event details';
 $string['eventroomentered'] = 'Live room entered';
+$string['extraminutes'] = 'Shortest class recording (minutes)';
+$string['extraminutes_desc'] = 'The shortest recording, in minutes, that counts as a class, from 0 to 60.
+
+* A recording that lasts at least this long and overlaps the scheduled time of its session is a class recording.
+* A shorter one, or one made wholly outside the scheduled time, goes to "Other videos of this meeting". Students do not see it until a teacher shows it, and it never counts as a class.
+* A recording whose times Google does not give stays a class recording.
+
+**Example**: with 2, a microphone test of 40 seconds goes to the other videos.
+
+What a teacher moves by hand stays where they put it.';
 $string['fetch_attendance_task'] = 'Read real attendance from Google Meet';
 $string['from'] = 'from';
-$string['geminiapikey'] = 'Gemini API Key';
-$string['geminiapikey_desc'] = 'Enter your Google Gemini API key. Get one free at <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>.';
+$string['geminiapikey'] = 'Gemini API key';
+$string['geminiapikey_desc'] = 'The key that identifies this site to Google Gemini. Without it the AI features stay off. Create one in [Google AI Studio](https://aistudio.google.com/app/apikey); the usage limits and any cost are those of its project.';
 $string['googleeventcreationfailed'] = 'The Google Meet room or Calendar event could not be created. The activity was saved; try saving it again later or sync it from the activity page.';
 $string['googlemeet:addinstance'] = 'Add a new Google Meet™ for Moodle';
 $string['googlemeet:editrecording'] = 'Edit recordings';
@@ -370,6 +519,7 @@ $string['googlemeet:subscriberecordings'] = 'Subscribe to new recording notifica
 $string['googlemeet:syncgoogledrive'] = 'Sync with Google Drive';
 $string['googlemeet:view'] = 'View Google Meet™ for Moodle content';
 $string['googlemeet:viewreports'] = 'View the viewing and practice report';
+$string['googlemeet:viewstaffattendance'] = 'View the attendance of the course staff';
 $string['hero_campus_calendar_link'] = 'View in campus calendar';
 $string['hero_full_schedule_link'] = 'View full schedule';
 $string['hero_next_classes'] = 'Upcoming classes';
@@ -380,7 +530,9 @@ $string['holidayenddate'] = 'End date';
 $string['holidayname'] = 'Name (optional)';
 $string['holidayname_placeholder'] = 'e.g., Christmas holidays';
 $string['holidayperiods'] = 'Exclusion periods';
-$string['holidayperiods_help'] = 'Define periods during which no events will be scheduled (e.g., Christmas holidays, Easter break). Events that would fall within these periods will be skipped.';
+$string['holidayperiods_help'] = 'Periods without classes, such as holidays: the series creates no session on those days, first and last day included. They need "Recurring sessions" to be on.
+
+**Example**: with 21 December to 4 January, the next class is the first one after 4 January. To cancel one class and keep it on the schedule with a reason, use "Cancelled sessions".';
 $string['holidaystartdate'] = 'Start date';
 $string['hub_ai_generated_note'] = 'Generated with AI from the class recording. Check it against your course materials.';
 $string['hub_back_to_recordings'] = 'Back to lessons';
@@ -425,16 +577,23 @@ $string['index_nextsession'] = 'Next session';
 $string['index_nextsession_live'] = 'Live now';
 $string['index_nextsession_none'] = 'No sessions scheduled';
 $string['index_recordings'] = 'Recordings';
-$string['invalideventenddate'] = 'This date can not be earlier than the "Event date"';
-$string['invalideventendtime'] = 'The end time must be greater than start time';
+$string['invalideventenddate'] = 'This date cannot be earlier than the "Session date"';
+$string['invalideventendtime'] = 'The end time must be later than the start time';
 $string['invalidholidayenddate'] = 'The end date of an exclusion period cannot be earlier than its start date';
-$string['invalidissuerid'] = 'The OAuth service selected in the "Google Meet™ for Moodle" settings is not supported by Google';
-$string['invalidstoredurl'] = 'Cannot display this resource, Google Meet URL is invalid.';
+$string['invalidissuerid'] = 'The OAuth service selected in the "Google Meet™ for Moodle" settings is not a Google service';
 $string['invalidstoredurl_editor'] = 'The Google Meet URL stored for this activity is invalid, so the join button is hidden. Students can still see the recordings. <a href="{$a}">Edit the activity settings</a> to fix it.';
-$string['isnotcreatoremail'] = 'Log in with organizer account or change organizer email in settings to sync recordings.';
+$string['isnotcreatoremail'] = 'Only the Google account of the organiser can sync the recordings. Log in with it, or change the organiser email in the activity settings.';
 $string['issuerid'] = 'OAuth service';
-$string['issuerid_desc'] = '<a href="https://github.com/ronefel/moodle-mod_googlemeet/wiki/How-to-create-Client-ID-and-Client-Secret" target="_blank">How to set up an OAuth Service</a>';
+$string['issuerid_desc'] = 'The Google service that Moodle uses to reach Google Calendar and Google Drive, created in "Site administration > Server > OAuth 2 services". Until one is chosen nobody can link a Google account and no room can be created.
+
+* In the Google Cloud project, enable the Google Calendar API and the Google Drive API.
+* Enable the Google Meet REST API as well when "Where to look for recordings" includes the Google Meet meeting record, or "Enable real attendance" is on.
+
+[How to set up the Google service](https://github.com/uaiblaine/moodle-mod_googlemeet#google-cloud-setup)';
 $string['lastsync'] = 'Last sync:';
+$string['length_dayshours'] = '{$a->days} d {$a->hours} h';
+$string['length_hours'] = '{$a} h';
+$string['length_hoursminutes'] = '{$a->hours} h {$a->minutes} min';
 $string['lesson_has_test'] = 'Practice test';
 $string['list_action_aipanel'] = 'View or generate AI analysis';
 $string['list_action_editai'] = 'Edit AI analysis';
@@ -449,10 +608,20 @@ $string['list_teacherstats_opened_one'] = '{$a} student has opened it';
 $string['loading'] = 'Loading';
 $string['loggedinaccount'] = 'Connected Google account';
 $string['logintoaccount'] = 'Log in to your Google account';
-$string['logintoyourgoogleaccount'] = 'Log in to your Google account so that the Google Meet URL can be automatically created';
+$string['logintoyourgoogleaccount'] = 'Log in to your Google account so that Moodle creates the Google Meet room for you';
 $string['logout'] = 'Logout';
-$string['makerecordingspublic'] = 'Make recordings publicly accessible';
-$string['makerecordingspublic_desc'] = 'When enabled, synced recordings are granted "anyone with the link" read access on Google Drive so that enrolled students (who are not the Drive owner) can play the embedded recording. Disabling this improves privacy but breaks playback for everyone except the Google account that owns the recordings.';
+$string['makerecordingspublic'] = 'Share recordings with anyone who has the link';
+$string['makerecordingspublic_desc'] = 'Lets students play in Moodle the videos kept in the organiser\'s Google Drive.
+
+* **On**: a recording students can see is shared on Google Drive as "anyone with the link" when it becomes visible. When no activity shows it to students any more, the plugin takes back the sharing it gave; sharing given by somebody else is left alone.
+* **Off**: nothing is shared. Only Google accounts with access to the file, normally just the organiser, can play it.
+
+**When to use each one**
+
+* Students have no Google account of the institution: on.
+* Recordings show people who must not be seen outside the course, and the organiser gives access in Google Drive: off.
+
+While a recording is shared, whoever gets its link can watch it without signing in to Moodle.';
 $string['manage'] = 'Manage';
 $string['material_saved'] = 'Materials saved';
 $string['materials_empty_teacher'] = 'No materials yet; add the first one.';
@@ -463,18 +632,40 @@ $string['materials_more_aria'] = 'View {$a} more materials';
 $string['materials_none'] = 'No materials are available for this recording.';
 $string['materials_upload'] = 'Materials';
 $string['maxrecordings'] = 'Recordings per page';
-$string['maxrecordings_help'] = 'Select the maximum number of recordings to display per page. Additional recordings will be accessible via pagination.';
+$string['maxrecordings_help'] = 'How many class recordings each page of the list shows, from 1 to 20. The rest go to the following pages.
+
+* "Other videos of this meeting" are listed apart and do not count here.
+* The Moodle app has its own page size.
+
+**Example**: 30 recordings with 12 here make three pages.';
 $string['maxsyncattempts'] = 'Max sync attempts';
-$string['maxsyncattempts_desc'] = 'Maximum number of auto-sync attempts per event before giving up. Set to 1 to keep the original single-attempt behaviour. Higher values let the task recover from transient failures (token revoked, Drive API errors, recording not yet processed).';
-$string['maxupcomingevents'] = 'Maximum upcoming events';
-$string['maxupcomingevents_help'] = 'Select the maximum number of upcoming events to display on the activity page.';
+$string['maxsyncattempts_desc'] = 'How many times Moodle looks for the recording of one session before it stops and alerts the teachers, once. At least 1.
+
+* An attempt counts when the search ran and found no recording of that session.
+* It does not count while Google Meet is still saving the recording, nor when Google cannot be reached.
+
+**Example**: with 3 attempts and an interval of 10800 seconds, a session looked up for the first time at midnight is tried again at 03:00 and 06:00.
+
+After that, the organiser can still sync by hand.';
+$string['maxupcomingevents'] = 'Upcoming sessions shown';
+$string['maxupcomingevents_help'] = 'How many of the next sessions the activity page and the Moodle app show, from 1 to 10. The full schedule stays available on the activity page.
+
+**Example**: with 3 and classes on Mondays and Wednesdays, students see Monday, Wednesday and the following Monday.';
+$string['meetscope_relink_done'] = 'The Google account has been unlinked. Log in again to grant access to the Google Meet meeting records.';
+$string['meetscope_relink_notice'] = 'Recordings are looked up by file name only, so a recording started outside the scheduled time may be missed. To find them through the Google Meet meeting records, link your Google account again: <a href="{$a}">unlink the Google account</a> and then log in again.';
 $string['messageprovider:autosyncfailed'] = 'Google Meet: no recording found after automatic sync';
-$string['messageprovider:notification'] = 'Google Meet event start reminder';
+$string['messageprovider:notification'] = 'Google Meet class reminder';
 $string['messageprovider:recordingavailable'] = 'Google Meet recording available';
-$string['messageprovider:stalerecurrence'] = 'Abandoned live-class recurrence alert';
+$string['messageprovider:stalerecurrence'] = 'Abandoned series of classes';
 $string['minutesbefore'] = 'Minutes before';
-$string['minutesbefore_desc'] = 'Default for new activities: how many minutes before each session the reminder is sent.';
-$string['minutesbefore_help'] = 'Number of minutes before the start of the event when the notification should be send.';
+$string['minutesbefore_desc'] = 'Where new activities start: how many minutes before each session the last reminder is sent. With 0 that reminder is not sent. Each activity can change it.
+
+**Example**: with 10, students of a 19:00 class are reminded at about 18:50.';
+$string['minutesbefore_help'] = 'How many minutes before each session the last reminder is sent. With 0 this reminder is not sent.
+
+**Example**: with 10, students of a 19:00 class are reminded at about 18:50.
+
+It has an effect only with "Send reminders to students" selected.';
 $string['mobile_chapters'] = 'Chapters';
 $string['mobile_keypoints'] = 'Key points';
 $string['mobile_mark_watched'] = 'Mark as watched';
@@ -484,28 +675,58 @@ $string['mobile_open_drive'] = 'Watch in Google Drive';
 $string['mobile_page_of'] = 'Page {$a->page} of {$a->pages}';
 $string['mobile_prev'] = 'Previous';
 $string['modulename'] = 'Google Meet™ for Moodle';
-$string['modulename_help'] = 'The Google Meet™ module for Moodle allows the teacher to create a Google Meet room as a course resource and after the meetings make available to the students the recordings, saved in Google Drive.
-<p>©2018 Google LLC All rights reserved.<br/>
-Google Meet and the Google Meet logo are registered trademarks of Google LLC.</p>';
-$string['modulenameplural'] = 'Google Meet™ for Moodle instances';
-$string['multieventdateexpanded'] = 'Recurrence of the event date expanded';
-$string['multieventdateexpanded_desc'] = 'Show the "Recurrence of the event date" settings as expanded by default when creating new Room.';
+$string['modulename_help'] = 'Schedules live classes in a Google Meet room and brings their recordings into the course.
+
+* **Room**: created in the teacher\'s Google account, with the event in Google Calendar, or an address pasted by hand.
+* **Classes**: one date or a weekly series, with exclusion periods and cancelled dates, reminders and a button to join.
+* **Recordings**: found in the organiser\'s Google Drive after each class and listed with materials, viewing progress and, when the site uses them, an AI summary, chapters and practice questions.
+
+**When to use it**
+
+* The course meets live every week and students need the recordings afterwards.
+* A single live session, such as a revision class before an exam.
+
+Google Meet and the Google Meet logo are registered trademarks of Google LLC.';
+$string['modulenameplural'] = 'Google Meet™ for Moodle activities';
 $string['name'] = 'Name';
 $string['never'] = 'Never';
-$string['noeventswithperiod'] = 'With the selected days and "Repeat every N weeks" period, no events would fall within the chosen date range. Reduce the period or extend the end date.';
-$string['noholidayperiods'] = 'No exclusion periods defined';
-$string['notification'] = 'Notification';
-$string['notificationexpanded'] = 'Notification expanded';
-$string['notificationexpanded_desc'] = 'Show the "Notification" settings as expanded by default when creating new Room.';
-$string['notify'] = 'Send notification to the student';
-$string['notify_desc'] = 'Default for new activities: send students a reminder before each session starts.';
-$string['notify_help'] = 'If checked, a notification will be sent to the student about the start date of the event.';
+$string['noeventswithperiod'] = 'With the selected days and "Repeat every", no session falls within the chosen dates. Repeat more often or extend "Repeat until".';
+$string['notes_changed'] = 'These notes changed after you opened the page. The page will reload so you can read the new text before releasing it.';
+$string['notes_chip'] = 'Not released';
+$string['notes_pending_hint'] = 'Read the notes (for example, check that they quote no conversation and no student personal data) and release them.';
+$string['notes_pending_title'] = 'Not released — students cannot see these notes yet';
+$string['notes_release'] = 'Release to students';
+$string['notes_released_title'] = 'Released — students can see these notes';
+$string['notes_withdraw'] = 'Withdraw from students';
+$string['notification'] = 'Reminders';
+$string['notify'] = 'Send reminders to students';
+$string['notify_desc'] = 'Whether new activities start with student reminders on. Each activity can change it, and existing activities keep what they have.';
+$string['notify_help'] = 'Sends students a reminder before each session, through the channels each one chose in their notification preferences.
+
+* It goes to students with an active enrolment who can see the activity. Teachers get none.
+* Cancelled sessions have no reminder, nor does an activity or a course that is hidden.
+* "Minutes before" and "Early reminder" say when it is sent.
+
+**Example**: with 10 in "Minutes before" and 24 hours in "Early reminder", each student gets one message the day before and another 10 minutes before class.';
 $string['notifyhoursbefore'] = 'Early reminder';
-$string['notifyhoursbefore_desc'] = 'Default for new activities: send a second reminder this many hours before each session, in addition to the "Minutes before" one. "Off" disables it.';
-$string['notifyhoursbefore_help'] = 'Sends a second reminder this many hours before each session (for example the day before), in addition to the reminder sent "Minutes before". Each reminder is sent once per student and session. Requires "Send notification to the student".';
+$string['notifyhoursbefore_desc'] = 'Where new activities start: how many hours before each session an earlier reminder is sent, besides the one of "Minutes before". Each activity can change it.
+
+* **Off**: only the "Minutes before" reminder is sent.
+* **1 to 72 hours**: how long before the session it is sent.';
+$string['notifyhoursbefore_help'] = 'A second reminder, sent some hours before each session, besides the one of "Minutes before".
+
+* **Off**: only the "Minutes before" reminder is sent.
+* **1 to 72 hours**: how long before the session it is sent. It must be earlier than "Minutes before".
+
+**When to use each one**
+
+* Weekly classes that students have to plan for: 24 hours.
+* Daily classes, where a message the day before is one too many: off.
+
+It has an effect only with "Send reminders to students" selected.';
 $string['notifyhoursbefore_off'] = 'Off';
 $string['notifyhoursbefore_tooclose'] = 'The early reminder must be sent before the "Minutes before" reminder. Choose more hours, or turn it off.';
-$string['notifytask'] = 'Google Meet™ for Moodle notification task';
+$string['notifytask'] = 'Send Google Meet class reminders';
 $string['openindrive'] = 'Open in Drive';
 $string['or'] = 'or';
 $string['play'] = 'Play';
@@ -557,14 +778,17 @@ $string['privacy:metadata:core_oauth2'] = 'The Google Meet activity makes use of
 $string['privacy:metadata:google_calendar'] = 'Calendar events and the Meet room are created and read in the user\'s Google Calendar on their behalf using their OAuth 2 authorisation.';
 $string['privacy:metadata:google_calendar:userid'] = 'The identity of the authenticated user is sent to Google Calendar to manage their events and Meet room.';
 $string['privacy:metadata:google_drive'] = 'Recordings are read from the user\'s Google Drive on their behalf using their OAuth 2 authorisation.';
+$string['privacy:metadata:google_drive:linksharing'] = 'When the site shares recordings by link, Google Drive is asked to let anyone who has the link of a recording watch it, so the voices, images and names in it are open to whoever receives that link.';
 $string['privacy:metadata:google_drive:userid'] = 'The identity of the authenticated user is sent to Google Drive to access their recordings.';
 $string['privacy:metadata:google_gemini'] = 'Recording transcripts and, as a fallback, the full recording video are sent to the Google Gemini API to generate the analysis. These may contain personal data such as participants\' names and voices.';
+$string['privacy:metadata:google_gemini:duration'] = 'The duration of the recording, sent with the transcript or the video.';
+$string['privacy:metadata:google_gemini:title'] = 'The name of the recording, sent with the transcript or the video. It can hold the name of the class or of a person.';
 $string['privacy:metadata:google_gemini:transcript'] = 'The transcript text of the recording sent for analysis.';
 $string['privacy:metadata:google_gemini:video'] = 'The full recording video file, sent for analysis when no transcript is available.';
 $string['privacy:metadata:googlemeet'] = 'Information about the Google Meet activity instances.';
 $string['privacy:metadata:googlemeet:creatoremail'] = 'The email address of the Google account used to create the Meet room. It is stored as an activity property; the Moodle user who owns that account is recorded separately (creatoruserid).';
 $string['privacy:metadata:googlemeet:creatoruserid'] = 'The Moodle user who owns the organiser Google account; background tasks act as this user.';
-$string['privacy:metadata:googlemeet_ai_analysis'] = 'AI-generated analysis of recordings. The transcript may incidentally contain the names or voices of session participants. The content is associated with a recording; the only Moodle user stored is the teacher who published it to students (reviewedby).';
+$string['privacy:metadata:googlemeet_ai_analysis'] = 'AI-generated analysis of recordings. The transcript may incidentally contain the names or words of the people in the session. The content belongs to a recording; the only Moodle user stored is the teacher who published it to students (reviewedby).';
 $string['privacy:metadata:googlemeet_ai_analysis:chapters'] = 'AI-generated timestamped chapters extracted from the recording transcript.';
 $string['privacy:metadata:googlemeet_ai_analysis:error'] = 'The error text of a failed analysis, which may quote the transcript or the AI service\'s response.';
 $string['privacy:metadata:googlemeet_ai_analysis:keypoints'] = 'AI-generated key points extracted from the recording content.';
@@ -573,7 +797,7 @@ $string['privacy:metadata:googlemeet_ai_analysis:summary'] = 'An AI-generated su
 $string['privacy:metadata:googlemeet_ai_analysis:timereviewed'] = 'When the AI content was published to students.';
 $string['privacy:metadata:googlemeet_ai_analysis:topics'] = 'AI-generated topics discussed in the recording content.';
 $string['privacy:metadata:googlemeet_ai_analysis:transcript'] = 'A transcript of the recording, which may contain the names or voices of session participants.';
-$string['privacy:metadata:googlemeet_attendance'] = 'Participants of each live session, read from Google Meet. A participant no Moodle user matched is kept with the name, e-mail and Google id Google returned until the activity is deleted, the course is reset or the activity\'s data is deleted.';
+$string['privacy:metadata:googlemeet_attendance'] = 'Participants of each live session, read from Google Meet. A participant no Moodle user matched is kept with the name, e-mail and Google id Google returned until the activity is deleted, the course is reset or the activity\'s data is deleted. A person whose attendance is erased leaves an empty row with a one-way hash, so that reading the session again does not store them again.';
 $string['privacy:metadata:googlemeet_attendance:displayname'] = 'The name shown in Google Meet.';
 $string['privacy:metadata:googlemeet_attendance:durationseconds'] = 'Total time in the session.';
 $string['privacy:metadata:googlemeet_attendance:email'] = 'The participant e-mail, when Google provides it.';
@@ -587,13 +811,13 @@ $string['privacy:metadata:googlemeet_attendance:timejoined'] = 'When the partici
 $string['privacy:metadata:googlemeet_attendance:timeleft'] = 'When the participant last left.';
 $string['privacy:metadata:googlemeet_attendance:timemodified'] = 'When the attendance was last updated.';
 $string['privacy:metadata:googlemeet_attendance:userid'] = 'The matched user.';
-$string['privacy:metadata:googlemeet_meetapi'] = 'Attendance is read from the Google Meet REST API with the organiser account: the meeting code and the session time window are sent to Google, and the participants\' names and Google ids are received from it.';
+$string['privacy:metadata:googlemeet_meetapi'] = 'The Google Meet REST API is read with the organiser account, for the recordings and, when it is on, for the attendance: the meeting code and the time window of the sessions are sent to Google. The attendance brings the names and Google ids of the participants.';
 $string['privacy:metadata:googlemeet_meetapi:displayname'] = 'Participant names and Google ids returned by Google Meet.';
-$string['privacy:metadata:googlemeet_notify_done'] = 'Records notifications sent to users about the start of events. This data is temporary and is deleted after the event start date.';
-$string['privacy:metadata:googlemeet_notify_done:eventid'] = 'The event ID';
+$string['privacy:metadata:googlemeet_notify_done'] = 'Which reminders were sent to which user. The rows of a session are deleted once it starts.';
+$string['privacy:metadata:googlemeet_notify_done:eventid'] = 'The session the reminder was about';
 $string['privacy:metadata:googlemeet_notify_done:kind'] = 'Which reminder was sent (minutes before or hours before the session)';
-$string['privacy:metadata:googlemeet_notify_done:timesent'] = 'The timestamp indicating when the user received a notification';
-$string['privacy:metadata:googlemeet_notify_done:userid'] = 'The user ID';
+$string['privacy:metadata:googlemeet_notify_done:timesent'] = 'When the reminder was sent';
+$string['privacy:metadata:googlemeet_notify_done:userid'] = 'The user who received it';
 $string['privacy:metadata:googlemeet_practice_attempts'] = 'Answers given by each user in the practice questions.';
 $string['privacy:metadata:googlemeet_practice_attempts:correct'] = 'Whether the answer was correct.';
 $string['privacy:metadata:googlemeet_practice_attempts:googlemeetid'] = 'The activity the answer belongs to.';
@@ -602,18 +826,18 @@ $string['privacy:metadata:googlemeet_practice_attempts:recordingid'] = 'The reco
 $string['privacy:metadata:googlemeet_practice_attempts:timecreated'] = 'When the answer was given.';
 $string['privacy:metadata:googlemeet_practice_attempts:userid'] = 'The user who answered.';
 $string['privacy:metadata:googlemeet_recording_progress'] = 'Stores each user\'s viewing progress for Google Meet recordings.';
-$string['privacy:metadata:googlemeet_recording_progress:completed'] = 'Whether the viewing time measured by the heartbeat reached the completion threshold.';
+$string['privacy:metadata:googlemeet_recording_progress:completed'] = 'Whether that time reached the point where the recording counts as watched.';
 $string['privacy:metadata:googlemeet_recording_progress:markedviewed'] = 'Whether the user marked the recording as viewed by hand; it never counts towards activity completion.';
 $string['privacy:metadata:googlemeet_recording_progress:recordingid'] = 'The recording ID.';
 $string['privacy:metadata:googlemeet_recording_progress:timecreated'] = 'The timestamp when viewing progress was first created.';
 $string['privacy:metadata:googlemeet_recording_progress:timemodified'] = 'The timestamp when viewing progress was last updated.';
 $string['privacy:metadata:googlemeet_recording_progress:userid'] = 'The user ID.';
-$string['privacy:metadata:googlemeet_recording_progress:watchedseconds'] = 'Accumulated visible-page seconds from the heartbeat proxy.';
+$string['privacy:metadata:googlemeet_recording_progress:watchedseconds'] = 'Seconds the page of the recording was open and in view.';
 $string['privacy:metadata:googlemeet_recording_subs'] = 'Stores users who have subscribed to notifications when new recordings are available for a Google Meet activity.';
 $string['privacy:metadata:googlemeet_recording_subs:googlemeetid'] = 'The Google Meet activity ID.';
-$string['privacy:metadata:googlemeet_recording_subs:timecreated'] = 'The timestamp indicating when the user subscribed to recording notifications.';
+$string['privacy:metadata:googlemeet_recording_subs:timecreated'] = 'When the user subscribed to the notifications.';
 $string['privacy:metadata:googlemeet_recording_subs:userid'] = 'The user ID.';
-$string['privacy:metadata:googlemeet_recordings'] = 'Information about recordings synced from Google Drive, including the original Meet transcript. The transcript may contain the names or speech of session participants. The content is associated with a recording; the only Moodle user stored is the teacher who published it to students (reviewedby).';
+$string['privacy:metadata:googlemeet_recordings'] = 'Information about recordings synced from Google Drive, including the original Meet transcript and the Gemini notes. Both may contain the names or words of the people in the session. The data belongs to a recording, not to a Moodle user.';
 $string['privacy:metadata:googlemeet_recordings:name'] = 'The name of the recording file.';
 $string['privacy:metadata:googlemeet_recordings:notesdocid'] = 'The Google Drive document identifier of the recording notes.';
 $string['privacy:metadata:googlemeet_recordings:notestext'] = 'The Gemini-generated meeting notes for the recording, which may contain the names or contributions of session participants.';
@@ -625,20 +849,20 @@ $string['privacy:metadata:googlemeet_sync_log:message'] = 'The result or error t
 $string['privacy:metadata:googlemeet_sync_log:timequeued'] = 'When the run was requested.';
 $string['privacy:metadata:preference:keypoints'] = 'The review checklist state of the key points in each recording (one preference per recording): which key points the user marked as reviewed.';
 $string['privacy:metadata:preference:lastjump'] = 'The last chapter or timestamp the user jumped to in each recording (one preference per recording), used to offer "Continue at". It is not the real playback position.';
-$string['privacy:metadata:preference:meetscope'] = 'When the user linked Google with access to Meet attendance.';
+$string['privacy:metadata:preference:meetscope'] = 'When the user linked Google with access to the Google Meet meeting data.';
 $string['privacy:metadata:preference:recordingsview'] = 'The recordings layout the user chose on the activity page (cards or list), shared by every Google Meet activity.';
 $string['privacy:practiceattempts'] = 'Practice answers';
 $string['process_autosync_task'] = 'Auto-sync Google Meet recordings after sessions end';
-$string['process_recording_enrichment_task'] = 'Process Google Meet recording enrichment';
+$string['process_recording_enrichment_task'] = 'Fetch the transcripts and notes of new Google Meet recordings';
 $string['progress_count_started'] = '{$a} started';
 $string['progress_count_started_one'] = '{$a} started';
 $string['progress_count_watched'] = '{$a} viewed';
 $string['progress_count_watched_one'] = '{$a} viewed';
-$string['progress_summary'] = '{$a->watched} of {$a->total} classes viewed';
 $string['progress_summary_detail'] = '{$a->watched} · {$a->started} of {$a->total} classes';
 $string['progress_summary_watchedonly'] = '{$a->watched} of {$a->total} classes';
 $string['question_advanced_edit'] = 'Advanced edit in question bank';
 $string['question_answer_correct'] = 'Correct';
+$string['question_answer_option'] = 'Answer {$a}';
 $string['question_bulk_actions'] = 'Actions for the selected questions';
 $string['question_bulk_discard'] = 'Discard selected';
 $string['question_bulk_discard_confirm'] = 'Discard the selected draft questions?';
@@ -654,8 +878,10 @@ $string['question_empty_student'] = 'No questions have been published for this c
 $string['question_empty_teacher'] = 'Generate questions with AI to create drafts for teacher review.';
 $string['question_explanation'] = 'Explanation and reference';
 $string['question_generate_ai'] = 'Generate questions with AI';
+$string['question_generate_failed'] = 'The last request to generate questions failed. You can try again.';
 $string['question_generate_more'] = 'Generate more';
 $string['question_generate_task'] = 'Generate Google Meet AI questions';
+$string['question_generated'] = 'The questions have been generated.';
 $string['question_generating'] = 'Generating questions...';
 $string['question_no_reference'] = 'no reference detected';
 $string['question_no_transcript_error'] = 'No transcript is available to generate questions.';
@@ -682,6 +908,7 @@ $string['question_status_published'] = 'Published';
 $string['question_stem'] = 'Question';
 $string['question_unpublish'] = 'Unpublish';
 $string['question_unpublish_confirm'] = 'Unpublish this question? Students will no longer see it.';
+$string['recordedspan_times'] = 'Recorded {$a->start}–{$a->end}';
 $string['recording'] = 'Recording';
 $string['recording_embed_unavailable'] = 'This recording cannot be played embedded.';
 $string['recording_embed_unavailable_help'] = 'It may not be shared yet or it is not a Drive video file. Try opening it in Drive.';
@@ -692,40 +919,43 @@ $string['recording_new'] = 'New';
 $string['recording_play_aria'] = 'Open recorded class';
 $string['recording_progress_aria'] = 'Viewing status: {$a}';
 $string['recording_progress_completed'] = 'Viewed';
-$string['recording_progress_meter'] = 'Viewing progress';
+$string['recording_progress_left'] = '{$a} min left to count as viewed';
+$string['recording_progress_left_one'] = '{$a} min left to count as viewed';
+$string['recording_progress_meter'] = 'Viewing time that counts towards “Viewed”';
 $string['recording_progress_partial'] = 'Started';
 $string['recording_progress_saving'] = 'Saving...';
 $string['recording_progress_unseen'] = 'Not viewed';
 $string['recording_purge'] = 'Delete permanently';
-$string['recording_purge_confirm'] = 'Delete this recording permanently? Its AI analysis and attached materials will also be removed.';
+$string['recording_purge_confirm'] = 'Delete this recording permanently? Its AI analysis, viewing progress, practice answers and materials will also be removed. The file stays in Google Drive, and the sync will not bring it back, here or in another activity of this course.';
 $string['recording_rename'] = 'Rename recording';
+$string['recording_renamed'] = 'Name saved.';
 $string['recording_restore'] = 'Restore';
 $string['recording_resume_note'] = 'Last point you jumped to from Moodle (not the exact playback position).';
 $string['recording_show_to_students_button'] = 'Show to students';
+$string['recording_shown'] = 'Visible to students';
 $string['recording_trash'] = 'Delete';
 $string['recording_trash_aria'] = 'Move recording to trash';
-$string['recording_trash_confirm'] = 'This recording will be moved to the trash. You can restore it later.';
+$string['recording_trash_confirm'] = 'This recording will be moved to the trash. The sync will not bring it back, here or in another activity of this course; you can restore it later.';
 $string['recording_view_summary'] = 'View summary';
-$string['recording_watch'] = 'Watch recording';
 $string['recording_watch_cta'] = 'Open class';
-$string['recordingavailable_body'] = '{$a->count} new recording(s) are available in {$a->name}.
-
-Open the activity: {$a->url}';
-$string['recordingavailable_body_many'] = 'Hi {$a->user},
-
-{$a->count} new recordings are now available in "{$a->name}".
-
-Watch them here: {$a->url}';
-$string['recordingavailable_body_one'] = 'Hi {$a->user},
-
-A new recording is now available in "{$a->name}".
-
-Watch it here: {$a->url}';
 $string['recordingavailable_subject_many'] = '{$a->count} new recordings available in {$a->name}';
 $string['recordingavailable_subject_one'] = 'New recording available in {$a->name}';
+$string['recordingextras'] = 'Other videos of this meeting';
+$string['recordingextras_help'] = 'Recordings made outside the scheduled time or shorter than {$a} minutes. They are hidden from students until you show them, and they never count as classes.';
 $string['recordingfilter'] = 'Recording name filter';
-$string['recordingfilter_help'] = 'Enter a custom text pattern to filter recordings from Google Drive. The sync will only include recordings whose filename contains this text. This is useful when the recording name in Google Drive (from Google Calendar) differs from the activity name in Moodle. Leave empty to use the default filtering (activity name or meeting code).';
+$string['recordingfilter_help'] = 'Extra text to look for in the file names of the organiser\'s Google Drive. The sync already finds recordings by the meeting record of the room, its code and the activity name; the filter **adds** the files whose name contains this text and never leaves any out.
+
+**When to use it**
+
+* The recordings have another name, for example the title of an older event in Google Calendar: type the part all of them share.
+* The recordings already appear in the activity: leave it empty.
+
+**Example**: the activity is called "Biology" and the files "Unit 3 class - 2026/10/20": type "Unit 3 class".
+
+Choose text that only the recordings of this class have, because a common word brings other videos of the same account. Only the organiser or a site administrator can change the filter.';
 $string['recordingfilter_placeholder'] = 'e.g. Unit 3 class';
+$string['recordingmakeextra'] = 'Move to other videos';
+$string['recordingmakemain'] = 'Show as a class recording';
 $string['recordingnotfound'] = 'This recording is no longer available or has been deleted.';
 $string['recordingnotice_button_many'] = 'Watch the recordings';
 $string['recordingnotice_button_one'] = 'Watch the recording';
@@ -739,8 +969,8 @@ $string['recordingnotice_title_many'] = '{$a} new recordings available';
 $string['recordingnotice_title_one'] = 'New recording available';
 $string['recordingnotificationsubscription'] = 'Recording notification subscription';
 $string['recordingprogress'] = 'Recording viewing progress';
+$string['recordingrunspastend'] = 'Recording continued {$a} min after the scheduled end';
 $string['recordings'] = 'Recordings';
-$string['recordings_count'] = '{$a} recording(s)';
 $string['recordings_filter_all'] = 'All';
 $string['recordings_filter_all_topics'] = 'All topics';
 $string['recordings_filter_clear'] = 'Clear filters';
@@ -761,7 +991,6 @@ $string['recordings_search_button'] = 'Search';
 $string['recordings_search_label'] = 'Search classes';
 $string['recordings_search_placeholder'] = 'Search recorded classes…';
 $string['recordings_search_placeholder_student'] = 'Search recorded classes…';
-$string['recordings_showing'] = 'Showing';
 $string['recordings_sort_by'] = 'Sort by';
 $string['recordings_topics_overflow_aria'] = '{$a} more topics';
 $string['recordings_trash_count'] = 'Trash ({$a})';
@@ -770,33 +999,66 @@ $string['recordings_trash_deleted_at'] = 'Deleted';
 $string['recordings_trash_purgeon'] = 'Will be deleted on {$a}';
 $string['recordings_trash_purgesoon'] = 'Will be deleted shortly';
 $string['recordings_view_cards'] = 'Cards';
-$string['recordings_view_cards_aria'] = 'View recorded classes as cards';
 $string['recordings_view_label'] = 'View';
 $string['recordings_view_list'] = 'List';
-$string['recordings_view_list_aria'] = 'View recorded classes as a list';
 $string['recordingsorder'] = 'Recordings order';
 $string['recordingsorder_asc'] = 'Oldest first';
 $string['recordingsorder_asc_short'] = 'Oldest';
 $string['recordingsorder_desc'] = 'Newest first';
 $string['recordingsorder_desc_short'] = 'Recent';
-$string['recordingsorder_help'] = 'Select whether to show newest or oldest recordings first.';
+$string['recordingsorder_help'] = 'The order in which the list of recordings opens. Anybody can switch it on the page for their own visit.
+
+* **Newest first**: the last class recorded comes at the top.
+* **Oldest first**: the first class of the course comes at the top.
+
+**When to use each one**
+
+* Students come back every week for the class they have just had: newest first.
+* The recordings are a course to follow from the beginning: oldest first.';
+$string['recordingsource_drivesearch'] = 'Drive search by name';
+$string['recordingsource_meetapi'] = 'Google Meet meeting record';
+$string['recordingsources'] = 'Where to look for recordings';
+$string['recordingsources_desc'] = 'Where the sync looks for recordings. With both selected, it uses the meeting record first and adds what only the search by name finds.
+
+* **Google Meet meeting record**: asks Google which recordings each meeting of the room had. It finds recordings with any file name and tells which session each one belongs to.
+* **Drive search by name**: looks in the organiser\'s Google Drive for videos whose name contains the meeting code, the activity name or the "Recording name filter".
+
+**When to use each one**
+
+* Most sites: both.
+* Google has not approved the Meet permission for your OAuth client: only the search by name.
+* The organisers keep other videos with similar names in the same Google Drive: only the meeting record.
+
+The meeting record needs an extra permission, meetings.space.readonly, which Google classes as sensitive. Teachers who linked their account before it was requested are asked to link it again; until then only the search by name runs for them.';
 $string['recordingssettings'] = 'Recordings display settings';
-$string['recordingswiththename'] = 'Recordings with the name:';
-$string['recurrenceeventdate'] = 'Recurrence of the event date';
-$string['recurrenceeventdate_help'] = 'This function makes it possible to create multiple recurrences from the event date.
-<br>* <strong>Repeat on</strong>: Select the days of the week that your class will meet (for example, Monday / Wednesday / Friday).
-<br>* <strong>Repeat every</strong>: This allows for a frequency setting. If your class will meet every week, select 1; will meet every two weeks, select 2; every 3 weeks, select 3, etc.
-<br>* <strong>Repeat until</strong>: Select the last day of the meeting (the last day you want to take the recurring date of the event).';
+$string['recordingswiththename'] = 'Name of the recordings searched:';
+$string['recordingsync'] = 'Recording sync';
+$string['recurrenceeventdate'] = 'Recurring sessions';
+$string['recurrenceeventdate_help'] = 'Creates a series of sessions, all with the same start and end time, from the "Session date" to "Repeat until".
+
+* **Repeat on**: the days of the week with class. The "Session date" is always the first session, even when its day is not selected.
+* **Repeat every**: the number of weeks between one week with classes and the next.
+* **Repeat until**: the last day that can have a session, at most one year after the first.
+
+**When to use it**
+
+* The class meets every week: select its days and repeat every 1 week.
+* The class meets every other week: repeat every 2 weeks.
+* A single class: leave the series off.
+
+**Example**: first session on Monday 2 March, repeated on Monday and Wednesday every 1 week until 25 March, gives eight sessions.
+
+The times keep the timezone of the activity: a teacher in another timezone can edit it without moving the sessions.';
 $string['reminder_subject_hours'] = 'Upcoming live class: {$a->name} - {$a->date} {$a->start}-{$a->end} ({$a->timezone})';
 $string['reminder_subject_minutes'] = 'Starting soon: {$a->name} - {$a->date} {$a->start}-{$a->end} ({$a->timezone})';
 $string['removecancelleddate'] = 'Remove';
 $string['removeholidayperiod'] = 'Remove';
-$string['repeatasfollows'] = 'Repeat the event date above as follows';
+$string['repeatasfollows'] = 'Repeat the session as follows';
 $string['repeatevery'] = 'Repeat every';
 $string['repeaton'] = 'Repeat on';
 $string['repeatuntil'] = 'Repeat until';
 $string['report_badge_inactive'] = 'Inactive';
-$string['report_cell_title'] = '{$a->pct}% · last activity: {$a->date}';
+$string['report_cell_status'] = '{$a->status} · last activity: {$a->date}';
 $string['report_col_completed'] = 'Completed';
 $string['report_col_lastaccess'] = 'Last activity';
 $string['report_download'] = 'Download the report';
@@ -806,6 +1068,7 @@ $string['report_failed_title'] = 'Most failed questions';
 $string['report_filter_apply'] = 'Filter';
 $string['report_filter_group'] = 'Group';
 $string['report_filter_inactive'] = 'Only students with no activity in {$a} days';
+$string['report_legend_partial'] = 'Started, with the viewing time left to count as viewed';
 $string['report_no_recordings'] = 'There are no recordings yet.';
 $string['report_no_students'] = 'No students match the filters.';
 $string['report_question_deleted'] = '(deleted question)';
@@ -815,77 +1078,128 @@ $string['report_stat_inactive'] = 'no activity in {$a} days';
 $string['report_stat_recordings'] = 'classes';
 $string['report_stat_students'] = 'students';
 $string['report_title'] = 'Viewing report';
-$string['requireaireview'] = 'Review AI summaries before students see them';
-$string['requireaireview_desc'] = 'When enabled, a new or regenerated AI analysis (summary, key points, topics and chapters) stays hidden from students until a teacher publishes it from the lesson page. Editing the analysis by hand also publishes it. Analyses that existed before this setting was introduced stay visible.';
-$string['reset_userdata'] = 'Delete viewing progress, practice attempts and subscriptions';
-$string['reset_userdata_help'] = 'Deletes the students\' viewing progress, practice answers, "Continue at" and key point checklist state, new recording subscriptions and the attendance read from Google Meet of every Google Meet activity in the course. Recordings, AI summaries and practice questions are kept.';
+$string['requireaireview'] = 'Review AI content and Gemini notes before students see them';
+$string['requireaireview_desc'] = 'Keeps what an AI wrote hidden from students until a teacher has checked it.
+
+* **On**: a new or regenerated AI analysis (summary, key points, topics and chapters) waits until a teacher publishes it or saves an edit of it. The "Notes by Gemini" that Google Meet wrote wait until a teacher releases them.
+* **Off**: students see both as soon as they are ready.
+
+**When to use each one**
+
+* Notes and summaries can name the people in the class or repeat what they said: on, the recommended value.
+* Classes with no students taking part, such as recorded lectures: off can be enough.
+
+Practice questions always start as drafts, whatever is chosen here.';
+$string['reset_userdata'] = 'Delete viewing progress, practice attempts, subscriptions and attendance';
+$string['reset_userdata_help'] = 'Deletes what the people of the course did in every Google Meet activity:
+
+* viewing progress, "Continue at" and the ticks in the key points;
+* practice answers;
+* subscriptions to new recordings and the log of reminders sent;
+* the attendance read from Google Meet.
+
+Recordings, AI summaries and practice questions stay.
+
+**Example**: a new class starts in the same course and will use last year\'s recordings.';
 $string['room_enter_live'] = 'LIVE · Join the class';
 $string['room_enter_soon'] = 'Join the live class';
-$string['room_enter_soon_countdown'] = 'Join the live class';
 $string['room_enter_teacher'] = 'Prepare the live class · Join';
 $string['room_next_class'] = 'Next class: {$a}';
 $string['room_teacher_note'] = 'Available to teaching staff to prepare the live class.';
-$string['roomcreator'] = 'Organizer:';
+$string['roomcreator'] = 'Organiser:';
 $string['roomname'] = 'Room name';
 $string['roomunavailable'] = 'The live class room is not available. Ask your teacher to check the room link.';
-$string['roomurl'] = 'Room url';
-$string['roomurl_caution'] = '<strong>Caution!</strong> If the room URL or organizer email is changed, synchronized recordings can be removed in the next synchronization.';
-$string['roomurl_desc'] = 'The room URL will be automatically generated.';
-$string['roomurlexpanded'] = 'Room url expanded';
-$string['roomurlexpanded_desc'] = 'Show the "Room url" settings as expanded by default when creating new Room.';
+$string['roomurl'] = 'Room URL';
+$string['roomurl_caution'] = 'If the room URL changes, the next syncs look for the recordings of the new room, and the ones already listed stay. If the organiser changes, the next syncs search the Google Drive of the new one, and recordings that account cannot open go to the trash.';
+$string['roomurl_desc'] = 'The room is created and its URL filled in when you save.';
 $string['schedule_next_badge'] = 'Next';
 $string['schedule_sync_note'] = 'Schedule set by the teaching team.';
 $string['schedule_title'] = 'Class schedule';
+$string['scheduletimezone'] = 'The dates and times of this activity are in its own timezone, {$a->schedule}. Your timezone is {$a->yours}.';
 $string['search_match_notes'] = 'Match in notes';
 $string['search_match_summary'] = 'Match in summary';
 $string['search_match_topics'] = 'Match in topics';
 $string['search_match_transcript'] = 'Match in transcript';
-$string['servicenotenabled'] = 'Access not configured. Make sure the \'Google Drive API\' and \'Google Calendar API\' services are enabled.';
-$string['sessionexpired'] = 'Your Google account session expired in the middle of the process, please login again.';
+$string['servicenotenabled'] = 'Google refused the request. Make sure the Google Drive API and the Google Calendar API are enabled in the Google Cloud project.';
+$string['sessionexpired'] = 'Your Google session expired before the activity was saved. Log in again.';
+$string['sessionwindow_invalid'] = 'Enter whole minutes from 0 to {$a}, or leave it empty to use the site value.';
+$string['sessionwindowafter'] = 'Session window: minutes after the end';
+$string['sessionwindowafter_activity'] = 'Session window: minutes after the end';
+$string['sessionwindowafter_activity_help'] = 'How many minutes after the scheduled end of a session a recording can start and still belong to it.
+
+* **Empty**: the site value, now {$a} minutes, shown in grey in the field.
+* **0 to 720**: a margin only for this activity.
+
+**When to use each one**
+
+* The site value works for most activities: leave it empty.
+* Classes often start late or are resumed after a long break: a larger number.
+* The same room is used for something else right after class: a smaller number.
+
+**Example**: with 180, a recording started at 21:30 still belongs to a class scheduled until 20:00.';
+$string['sessionwindowafter_desc'] = 'How many minutes after the scheduled end of a session a recording can start and still belong to it, from 0 to 720. Each activity can set its own margin.
+
+**Example**: with 180, a recording started at 21:30 still belongs to a class scheduled until 20:00.';
+$string['sessionwindowbefore'] = 'Session window: minutes before the start';
+$string['sessionwindowbefore_activity'] = 'Session window: minutes before the start';
+$string['sessionwindowbefore_activity_help'] = 'How many minutes before a scheduled session a Google Meet recording can start and still belong to it.
+
+* **Empty**: the site value, now {$a} minutes, shown in grey in the field.
+* **0 to 720**: a margin only for this activity.
+
+**When to use each one**
+
+* The site value works for most activities: leave it empty.
+* The teacher opens the room and starts recording long before class: a larger number.
+
+**Example**: with 60, a recording started at 18:10 belongs to the 19:00 class, and one started at 17:50 does not. When two sessions could claim a recording, the one that starts nearest gets it.';
+$string['sessionwindowbefore_desc'] = 'How many minutes before a scheduled session a Google Meet recording can start and still belong to it, from 0 to 720. Each activity can set its own margin.
+
+**Example**: with 60, a recording started at 18:10 belongs to the 19:00 class, and one started at 17:50 does not.
+
+When two sessions could claim a recording, the one that starts nearest gets it.';
 $string['show'] = 'Show';
-$string['showhide'] = 'Show/hide';
-$string['stalerecurrence_body'] = 'The activity "{$a->activity}" in course "{$a->course}" still has {$a->futurecount} future session(s) scheduled, but its last recording was on {$a->lastrecording}. If its live classes have ended, close the recurrence by setting "Repeat until" to a past date here: {$a->editurl}';
-$string['stalerecurrence_body_html'] = 'The activity "<strong>{$a->activity}</strong>" in course "<strong>{$a->course}</strong>" still has <strong>{$a->futurecount}</strong> future session(s) scheduled, but its last recording was on <strong>{$a->lastrecording}</strong>.<br>If its live classes have ended, close the recurrence by setting <em>Repeat until</em> to a past date: <a href="{$a->editurl}">edit the activity</a>.';
+$string['stalerecurrence_body'] = 'The activity "{$a->activity}" in course "{$a->course}" still has {$a->futurecount} future session(s) scheduled, but its last recording was on {$a->lastrecording}. If its live classes have ended, close the series by setting "Repeat until" to a past date here: {$a->editurl}';
+$string['stalerecurrence_body_html'] = 'The activity "<strong>{$a->activity}</strong>" in course "<strong>{$a->course}</strong>" still has <strong>{$a->futurecount}</strong> future session(s) scheduled, but its last recording was on <strong>{$a->lastrecording}</strong>.<br>If its live classes have ended, close the series by setting <em>Repeat until</em> to a past date: <a href="{$a->editurl}">edit the activity</a>.';
 $string['stalerecurrence_editlink'] = 'Edit the activity';
-$string['stalerecurrence_enabled'] = 'Enable abandoned-recurrence alerts';
-$string['stalerecurrence_enabled_desc'] = 'Run a weekly check and notify site admins about abandoned recurrences.';
-$string['stalerecurrence_heading'] = 'Abandoned recurrence alerts';
-$string['stalerecurrence_heading_desc'] = 'Warn site admins when a Google Meet activity keeps scheduling future sessions but stopped recording — a sign its live classes ended and the recurrence should be closed.';
+$string['stalerecurrence_enabled'] = 'Alert about abandoned series';
+$string['stalerecurrence_enabled_desc'] = 'Checks every week and sends the site administrators one message for each activity found. Only activities that already had a recording are checked, so one that is never recorded raises no alert.';
+$string['stalerecurrence_heading'] = 'Abandoned series alerts';
+$string['stalerecurrence_heading_desc'] = 'Tells the site administrators about activities that still have sessions scheduled but stopped having recordings, a sign that the classes ended and nobody closed the series.';
 $string['stalerecurrence_renotifydays'] = 'Re-notify after (days)';
-$string['stalerecurrence_renotifydays_desc'] = 'If an activity stays abandoned, remind admins again after this many days.';
-$string['stalerecurrence_subject'] = 'Google Meet recurrence looks abandoned: {$a->activity}';
-$string['stalerecurrence_task'] = 'Check for abandoned Google Meet recurrences';
+$string['stalerecurrence_renotifydays_desc'] = 'How many days the administrators wait for a new message about an activity that is still in the same state. A new recording clears the alert.
+
+**Example**: with 28, a series nobody closed is reported about once a month.';
+$string['stalerecurrence_subject'] = 'A Google Meet series of classes looks abandoned: {$a->activity}';
+$string['stalerecurrence_task'] = 'Check for abandoned Google Meet series';
 $string['stalerecurrence_weeks'] = 'Weeks without recording';
-$string['stalerecurrence_weeks_desc'] = 'How many weeks with no new recording (while future sessions are still scheduled) before an activity is flagged as abandoned.';
-$string['strftimedm'] = '%d %b';
-$string['strftimedmweekday'] = '%a %d %b';
+$string['stalerecurrence_weeks_desc'] = 'How many weeks can go by without a new recording, with sessions still scheduled, before the activity is reported.
+
+**Example**: with 3, a weekly class last recorded on 1 March is reported in the first check after 22 March. Use a number longer than your longest break.';
 $string['strftimedmy'] = '%a. %d %b. %Y';
 $string['strftimedmyhm'] = '%a. %d %b. %Y %H:%M';
 $string['strftimehm'] = '%H:%M';
 $string['subscriberecordings'] = 'Get alerts';
 $string['subtitlelanguage'] = 'Subtitle language';
-$string['subtitlelanguage_desc'] = 'Language code used when extracting auto-generated subtitles from Google Drive recordings (e.g. es, en, pt-BR). Defaults to es.';
+$string['subtitlelanguage_desc'] = 'The language of the automatic captions to fetch from Google Drive when a recording has no transcript from Google Meet. Use the code Google uses for the language spoken in the classes. If the field is empty, es is used.
+
+**Example**: en for English, es for Spanish, pt-BR for Brazilian Portuguese.
+
+It has an effect only when yt-dlp is installed.';
 $string['sync_already_running'] = 'Sync already in progress. Try again in a few minutes.';
 $string['sync_enrichment_queued'] = 'Transcripts, notes and permissions are being processed in the background.';
 $string['sync_help_title'] = 'How sync works';
-$string['sync_info'] = 'Wait at least 10 minutes for the recording file to be generated and saved in "My Drive > Meet Recordings" of the organizer.
-<p></p>
-To remove a recording first delete the recording file from Google Drive and after click the sync button above.
-<p></p>
-To record a meeting, make sure:
+$string['sync_info'] = '<p>Google needs some time after class to save the recording in the organiser\'s Google Drive: at least 10 minutes, and hours when it is long. A recording that has not arrived yet appears in a later sync.</p>
+<p>What the sync does with a recording that is already here:</p>
 <ul>
-    <li>You haven\'t met your personal Drive quota.</li>
-    <li>Your organization hasn\'t met its Drive quota.</li>
+    <li>You moved it to the trash or deleted it: it does not come back.</li>
+    <li>Its file was deleted in Google Drive: it goes to the trash here, and returns if the file is restored there.</li>
 </ul>
-If you have space in your Drive, but your organization doesn\'t have space, you can\'t record the meeting.
-<p></p>
-For more information, look this Help Center article:
-<br>
-<a href="https://notifications.google.com/g/p/APNL1TjJltVk6EcLPyFTJ8V_9ty1FeTAD0XSSJVLiaWPezIaQKfIPd1kGURFUMVV3I5yHgVZoOgxkl4gySV-4SCf2pZ27Vk8Iy9DnHSQBqtK51uG3Gyz" target="_blank" rel="nofollow noopener">https://support.google.com/meet/answer/9308681</a>';
+<p>If the class was not recorded, check the free space in the organiser\'s Google Drive and in the organisation\'s, and see <a href="https://support.google.com/meet/answer/9308681" target="_blank" rel="noopener">how to record a meeting in the Google help.</a></p>';
 $string['sync_new_recordings'] = '{$a} new recording(s) added';
 $string['sync_no_changes'] = 'Sync complete. {$a} recording(s) already up to date';
 $string['sync_no_recordings_found'] = 'Sync complete. No recordings found in Google Drive for this meeting';
-$string['sync_notloggedin'] = 'Log in to your Google account for the synchronize Google Meet recording with Moodle';
+$string['sync_notloggedin'] = 'Log in to your Google account to sync the Google Meet recordings with Moodle';
 $string['sync_reload'] = 'Reload to see the changes';
 $string['sync_restored_recordings'] = '{$a} recording(s) restored from trash';
 $string['sync_settings'] = 'Sync settings';
@@ -898,15 +1212,25 @@ $string['sync_status_running'] = 'Syncing with Google Drive…';
 $string['sync_status_stale'] = 'The previous sync did not finish (the background task did not run). You can request it again.';
 $string['sync_trashed_recordings'] = '{$a} recording(s) moved to trash';
 $string['sync_updated_recordings'] = '{$a} recording(s) updated';
+$string['syncproblem_gone'] = 'The organiser\'s Moodle account does not exist, is suspended, or cannot be told apart from another one with the same email. An administrator, or a teacher who takes over with their own Google account, can change the organiser email in the activity settings.';
+$string['syncproblem_left'] = 'The organiser is no longer active in the course. Enrol them again, or change the organiser email in the activity settings.';
+$string['syncproblem_nocapability'] = 'The organiser is not allowed to sync recordings in this activity. Check their role in the course.';
+$string['syncproblem_noorganiser'] = 'The activity has no organiser. Enter the organiser email in the activity settings.';
+$string['syncproblem_notlinked'] = 'The organiser\'s Google account is not linked to Moodle, or the link has expired. The organiser needs to open the activity and log in to Google.';
+$string['syncproblem_otheraccount'] = 'The organiser linked a Google account that is not the one of this activity. They need to open the activity and log in to Google with the organiser email.';
+$string['syncproblem_outage'] = 'Google did not answer for many days.';
 $string['syncretryinterval'] = 'Retry interval (seconds)';
-$string['syncretryinterval_desc'] = 'Seconds to wait between two failed auto-sync attempts for the same event. Minimum 60.';
+$string['syncretryinterval_desc'] = 'How many seconds Moodle waits between two attempts to find the recording of the same session. At least 60; when Google cannot be reached, the wait is never under 6 hours.
+
+**Example**: 10800 is three hours. A shorter interval helps only when recordings usually appear soon after class.';
 $string['syncwithgoogledrive'] = 'Sync with Google Drive';
 $string['task_calendar_delete_event'] = 'Delete the Google Calendar event of a deleted Google Meet activity';
 $string['task_calendar_update_event'] = 'Update the Google Calendar event of an edited Google Meet activity';
 $string['task_purge_trash'] = 'Purge expired recordings from the trash';
 $string['task_sync_recordings'] = 'Sync Google Meet recordings requested by a teacher';
+$string['task_update_recording_sharing'] = 'Share or unshare recordings on Google Drive';
 $string['thereisnorecordingtoshow'] = 'There are no recorded classes yet.';
-$string['timeahead'] = 'Is not possible to create multiple recurrences of the event date that exceed one year, adjust the start and end dates.';
+$string['timeahead'] = 'A series of sessions cannot be longer than one year. Adjust the first and the last date.';
 $string['timedate'] = '%d/%m/%Y %H:%M';
 $string['timestamp_seek_aria'] = 'Jump to {$a} in the video';
 $string['to'] = 'to';
@@ -918,13 +1242,33 @@ $string['transcript_search_none'] = 'No matches';
 $string['transcript_search_placeholder'] = 'Search the transcript… (Enter: next match)';
 $string['trash_purge_dateformat'] = '%d/%m';
 $string['trashretentiondays'] = 'Trash retention (days)';
-$string['trashretentiondays_desc'] = 'Recordings that a teacher moved to the trash by hand and that stay there longer than this number of days are deleted permanently, together with their AI analysis, viewing progress, practice attempts, materials and practice questions (questions used elsewhere, e.g. in a quiz, are hidden instead). Recordings the Drive sync moved to the trash because they were missing from Google Drive are never deleted automatically. 0 = never delete automatically.';
+$string['trashretentiondays_desc'] = 'How many days a recording that a person moved to the trash stays there before it is deleted for good.
+
+* **0**: never deleted automatically.
+* **1 or more**: after that many days its AI analysis, viewing progress, practice answers, materials and practice questions go too. Questions used elsewhere, such as in a quiz, are hidden instead.
+
+**Example**: with 30, a recording trashed on 1 March can be restored until 31 March.
+
+The file stays in Google Drive, and the sync does not bring the recording back. Recordings the sync itself moved to the trash, because their file was gone from Google Drive, are never deleted automatically.';
 $string['unsubscriberecordings'] = 'Stop alerts';
-$string['upcomingevents'] = 'Upcoming events';
-$string['url'] = '';
-$string['url_failed'] = 'A valid Google Meet URL is required';
-$string['url_help'] = 'E.g. https://meet.google.com/aaa-aaaa-aaa';
+$string['upcomingevents'] = 'Upcoming sessions';
+$string['url'] = 'Room URL';
+$string['url_failed'] = 'Enter a valid Google Meet URL';
+$string['url_help'] = 'The Google Meet address where the class takes place.
+
+* In a new activity with your Google account connected, Moodle creates the room and fills in the address when you save.
+* Without a connected account, paste the address of a room you created in Google Meet.
+* In an existing activity, only the organiser or a site administrator can change it. The next syncs then look for recordings of the new room, and the recordings already listed stay.
+
+**Example**: https://meet.google.com/aaa-aaaa-aaa';
 $string['visible'] = 'Visible';
-$string['week'] = 'Week(s)';
+$string['week'] = 'week(s)';
 $string['ytdlppath'] = 'yt-dlp path';
-$string['ytdlppath_desc'] = 'Full path to the yt-dlp executable used to extract Google Drive auto-generated subtitles. Leave empty to auto-detect it from PATH. Use a path that only administrators can write to (never /tmp). If yt-dlp is not found, subtitle extraction is skipped and AI analysis falls back to uploading the full video.';
+$string['ytdlppath_desc'] = 'The full path of yt-dlp, an optional program that fetches the automatic captions of a recording from Google Drive when Google Meet left no transcript.
+
+* **Empty**: Moodle looks for it in the PATH of the server.
+* **A path**: that program is used, if it can be run; otherwise the PATH is searched.
+
+**Example**: /usr/local/bin/yt-dlp
+
+Only administrators should be able to write to that file, because Moodle runs it: never use /tmp. Without yt-dlp, a recording with no transcript is analysed only when a teacher pastes one or uses "Transcribe from video".';

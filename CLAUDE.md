@@ -8,11 +8,12 @@ with a one-line reason each; keep it under ~250 lines. Measurements, incidents
 and audit reports go to `docs/` (export-ignored) with a pointer from the rule.
 
 Plugin context: a Moodle **activity module** ("Google Meet™ for Moodle") that creates Google
-Meet rooms through the Google Calendar API, lists the sessions, syncs their recordings (with Meet
-transcripts and "Notes by Gemini") from Google Drive, and optionally analyses a recording with the
-Google Gemini API (summary, key points, chapters, practice questions published to the question
-bank). It owns 13 tables (`db/install.xml`), five of them keyed to a user (notification log,
-recording subscriptions, viewing progress, practice attempts, attendance). It talks to Google
+Meet rooms through the Google Calendar API, lists the sessions, finds their recordings (with Meet
+transcripts and "Notes by Gemini") through the Meet meeting records and a Drive search by name, and
+optionally analyses a recording with the Google Gemini API (summary, key points, chapters, practice
+questions published to the question bank). It owns 13 tables (`db/install.xml`), five of them keyed
+to a user (notification log, recording subscriptions, viewing progress, practice attempts,
+attendance). It talks to Google
 through a core OAuth 2 issuer (`\core\oauth2\rest`) and to Gemini with an admin API key. Supports
 Moodle **5.2 and 5.3** (`$plugin->requires = 2026042000`, `$plugin->supported = [502, 503]`).
 CI is the moodle-an-hochschulen reusable workflow, one job per supported branch in
@@ -23,8 +24,8 @@ CI is the moodle-an-hochschulen reusable workflow, one job per supported branch 
 upstream releases are merged, and the repo follows the fleet standards only. Credits stay: keep
 every third-party `@copyright` line where it is and the README's Credits section; new files
 carry the fleet copyright. Clean installs only (owner decision 2026-10-13): nothing upgrades into
-`2026042000` (upstream sites uninstall first), so `install.xml` is the whole schema and no code
-may serve rows only an earlier build could write. Restores of older backups (upstream included)
+`2026042000` (upstream sites uninstall first), so no code may serve rows only an earlier build could
+write; releases after it upgrade through `db/upgrade.php`. Restores of older backups (upstream included)
 are still real input. GitHub
 releases only: the moodle.org entry of `mod_googlemeet` belongs to upstream, so no release
 workflow publishes there.
@@ -79,7 +80,8 @@ In a Claude Code cloud session none of `mdl`, the stacks or `~/dev/CLAUDE.md` ex
 (see `moodle-dev/cloud/README.md`) and leave the merge to the owner after the local matrix.
 
 Plugin CLI scripts (all `CLI_SCRIPT`, run from the Moodle root): `cli/backfill_chapters.php`,
-`cli/backfill_questions.php`, `cli/process_transcripts.php`, `cli/cleanup_orphans.php`.
+`cli/backfill_questions.php`, `cli/process_transcripts.php`, `cli/cleanup_orphans.php`,
+`cli/probe_recording_sources.php` (read-only).
 
 ## Code layout
 
@@ -92,12 +94,15 @@ classes/ai_service.php       analysis orchestration; classes/question_service.ph
 classes/external.php         legacy WS class (mod_googlemeet_external); classes/external/* newer WS
 classes/local/               sync_manager, calendar_sync, attendance/*, ai_review, report_builder,
                              recording_cleanup (cascade delete, trash), reminders, impersonation,
-                             recordings, recording_format/progress/search/media, schedule,
+                             recordings, recording_locator (Meet records, session windows, placement),
+                             recording_sharing (the Drive link permission), class_recordings (what counts
+                             as a class), recording_notes, erased_texts, http (every outbound client),
+                             recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
                              (header, logout/sync/subscribe actions)
 classes/output/              hero (hero, room CTA, continue watching, progress summary),
                              recordings_list, recording_hub (static builders); mobile; *_page renderables
-classes/task/                13 scheduled/adhoc tasks (autosync, notifications, AI, attendance)
+classes/task/                14 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing)
 classes/privacy/provider.php metadata + request + userlist providers for all user tables
 templates/, amd/src/         recording hub, recordings table, practice, AI review UI (DOM API, no jQuery)
 backup/moodle2/              backup/restore (AI content travels without user data)
@@ -108,15 +113,32 @@ backup/moodle2/              backup/restore (AI content travels without user dat
 `$plugin->version` lives in the fleet's 5.2 namespace: `20260420XX` (first release
 `2026042000`), the counter `XX` raised by one per change that needs a bump, on the single `main`
 branch that serves both 5.2 and 5.3. Release strings are `v5.2-r<N>`. Version bump plus
-`CHANGELOG.md` in the same commit as JS rebuilds, services or DB changes. `db/upgrade.php` does
-not exist yet: the first schema change after v5.2-r1 creates it, with steps numbered in the
-`20260420XX` namespace above `2026042000`, and edits `install.xml` in the same commit.
+`CHANGELOG.md` in the same commit as JS rebuilds, services or DB changes. `db/upgrade.php` steps
+are numbered in the `20260420XX` namespace above `2026042000` (the first is `2026042004`) and edit
+`install.xml` in the same commit.
 
 ## Architecture gotchas
 
 - The organiser is `googlemeet.creatoruserid`, resolved only through `classes/local/creator.php`;
   add, edit and restore accept an organiser e-mail only when the acting user may name it, and
   `resolve()` never writes. Cron impersonates whoever it returns, so never bypass it.
+- Only the organiser or `moodle/site:config` changes the room URL and the recording filter, and
+  `googlemeet.searchname` is the name one of them last saved: the sync reads the organiser's whole Drive.
+- A file found only through a name neither of them saved is stored hidden and never shared.
+- The sync restores only what the sync trashed (`trashreason = sync`); a purged recording stays as an
+  emptied row (`trashreason = purged`), or the next sync would import its file again.
+- "Anyone with the link" is given only to recordings students can see and taken back only when
+  `timeshared` says the plugin gave it: sharing a person gave is not the plugin's to remove.
+- `placement = extra` is never a class: every count, completion rule, list and practice query filters it.
+- Gemini notes reach a student only with `notesreviewed` set while `requireaireview` is on, on every
+  output that carries them.
+- Session days and times are read in `googlemeet.timezone`, never the viewer's or the editor's timezone.
+- A session that is over is history: an edit, a reset or a restore keeps its row, and one inserted already past enters
+  closed for autosync and attendance, or every edit would re-open a term of alerts.
+- An erasure leaves a mark (`provider::TEXT_ERASED`, `service::MATCH_ERASED`): whoever writes a transcript, notes or an
+  attendance row asks `erased_texts` or the matcher first, or the next read of Google brings the person back.
+- `classes/local/http.php` makes every outbound client of the plugin's own (certificate, https, time and size limits).
+- `classes/local/class_recordings.php` is the one answer to "is this a class students can see".
 - The activity declares FEATURE_GROUPS/GROUPINGS false: `cm->groupmode` is always 0, so group fences
   read the COURSE group mode (`report_builder::is_fenced()`).
 - `install.xml` must never declare `DEFAULT=""` on a `char NOT NULL` column: XMLDB prints a
@@ -138,6 +160,14 @@ not exist yet: the first schema change after v5.2-r1 creates it, with steps numb
 - Students never see unreviewed AI content (`classes/local/ai_review.php`); every WS that
   returns analysis text must apply `ai_review::is_visible_to_user()` AND the recording's
   `visible` flag.
+
+## Texts
+
+- A form help or setting description follows the fleet's help shape, in `en` and `pt_br`
+  (`tests/help_texts_test.php`), and is changed in the same commit as the behaviour it describes.
+- Every `googlemeet/<name>` setting is read by code and named in the README (same test file).
+- en says "organiser", "session" on the teacher's side and "class" for a recorded one; pt_br says "aula",
+  "gravação", "organizador", "Google Agenda", "análise de IA" and "questões", and keeps "sessão" for a login.
 
 ## Testing notes
 

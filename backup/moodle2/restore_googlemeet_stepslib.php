@@ -30,6 +30,18 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
     /** @var bool Whether this restore includes user information. */
     protected $userinfo = false;
 
+    /** @var string Timezone the dates of the activity are moved in. */
+    protected $schedulezone = '';
+
+    /** @var int Course whose recycle bin is restoring this activity, 0 for any other restore. */
+    protected $bincourseid = 0;
+
+    /** @var int[] Seconds each session was moved, by its id in the backup. */
+    protected $sessionmoves = [];
+
+    /** @var int[] End of each restored session that is over and was never synced, by its new id. */
+    protected $oversessions = [];
+
     /**
      * Defines the structure to be restored.
      *
@@ -50,6 +62,11 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $paths[] = new restore_path_element(
             'googlemeet_recording',
             '/activity/googlemeet/recordings/recording'
+        );
+
+        $paths[] = new restore_path_element(
+            'googlemeet_recordingdeletion',
+            '/activity/googlemeet/recordingdeletions/recordingdeletion'
         );
 
         // AI analysis (summary, key points, topics, chapters) is course content, restored with or
@@ -106,15 +123,25 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // Any changes to the list of dates that needs to be rolled should be same during course restore and course reset.
         // See MDL-9367. Reset moves these in googlemeet_reset_userdata() and the session, holiday and cancelled
         // dates in {@see \mod_googlemeet\local\schedule::shift_dates()}.
-        $data->eventdate = $this->apply_date_offset($data->eventdate);
-        $data->eventenddate = $this->apply_date_offset($data->eventenddate);
+        // A timezone this site cannot compute in is no timezone: the activity then gets its organiser's when it is
+        // first needed, and its dates are days of the server until then.
+        $data->timezone = \mod_googlemeet\local\schedule_zone::is_valid($data->timezone ?? null) ? $data->timezone : null;
+        $this->schedulezone = \mod_googlemeet\local\schedule_zone::of($data);
+        $data->eventdate = $this->move_date($data->eventdate);
+        $data->eventenddate = $this->move_date($data->eventenddate);
         $data->timemodified = $this->apply_date_offset($data->timemodified);
 
         // The copy must never act on the source activity's Google Calendar event: eventid is the
         // original's event (a later Calendar update or delete would hit it), so drop it. The Meet URL
         // is kept so the copy uses the same room; lastsync describes the original's Drive sync.
+        // An activity coming back from the recycle bin is no copy: it gets the event the server recorded when it
+        // was deleted, and never the one in the file.
+        $this->bincourseid = $this->recycle_bin_course();
+        $link = \mod_googlemeet\local\calendar_sync::claim_deleted_link((int)$oldid, $this->bincourseid);
         $data->eventid = null;
         $data->lastsync = null;
+        // A backup can carry any text as the room: keep only what the activity form would store.
+        $data->url = \mod_googlemeet\local\room_entry::clear_url($data->url ?? '') ?? '';
         // Cron acts as the creator with their Google token, and a backup can carry any user id or
         // e-mail (user mapping matches on values an .mbz can be edited to hold). So the restoring user
         // must be allowed to name the creator, as in the add form: a mapped creator (restore with
@@ -123,12 +150,18 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // (recorded as the creator) or, for an administrator, any e-mail (recorded as its single active
         // owner). Anything else is blanked and auto-sync switched off: the copy then acts as nobody
         // until its teacher links a Google account. Backups older than the column carry no id.
+        // An activity that gets its event back gets the organiser recorded with it, whoever restores: nobody is
+        // named anew, and the event is of no use to another account.
         $restorerid = (int)$this->get_task()->get_userid();
         $creatoruserid = (int)($data->creatoruserid ?? 0);
         $mappedid = $creatoruserid > 0 ? (int)$this->get_mappingid('user', $creatoruserid) : 0;
         $restorerisadmin = has_capability('moodle/site:config', \context_system::instance(), $restorerid);
         $data->creatoruserid = ($mappedid > 0 && ($mappedid === $restorerid || $restorerisadmin)) ? $mappedid : 0;
-        if ($data->creatoruserid === 0) {
+        if ($link !== null) {
+            foreach ($link as $column => $value) {
+                $data->$column = $value;
+            }
+        } else if ($data->creatoruserid === 0) {
             $email = trim((string)($data->creatoremail ?? ''));
             if ($email !== '' && \mod_googlemeet\local\creator::may_user_name_email($restorerid, $email)) {
                 $own = (string)$DB->get_field('user', 'email', ['id' => $restorerid, 'deleted' => 0]);
@@ -140,6 +173,10 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                 $data->autosynchours = 0;
             }
         }
+        // The name the organiser stands for comes with the organiser, by the same rule. A backup that does not say
+        // which one it is (older than the field) gives none: what only the activity's name finds enters hidden
+        // until the organiser saves the copy.
+        $data->searchname = trim((string)($data->creatoremail ?? '')) !== '' ? ($data->searchname ?? null) : null;
         // A copy without user data (new course edition, duplicate) shares the Meet room of the
         // original; reading attendance must be switched on again deliberately by its teacher.
         if (!$this->userinfo) {
@@ -150,6 +187,48 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $newitemid = $DB->insert_record('googlemeet', $data);
         // Immediately after inserting "activity" record, call this.
         $this->apply_activity_instance($newitemid);
+    }
+
+    /**
+     * The course whose recycle bin this restore empties, 0 when no bin is restoring.
+     *
+     * The recycle bin is the only one that restores in backup::MODE_AUTOMATED, read from core's record of the
+     * controller and not from the backup file, which anybody who may restore can edit. A course bin restores an
+     * activity into its own course; the category bin restores a deleted course as a new one, and then the course is
+     * the deleted one.
+     *
+     * @return int
+     */
+    private function recycle_bin_course(): int {
+        global $DB;
+        $mode = $DB->get_field('backup_controllers', 'purpose', [
+            'backupid' => $this->get_restoreid(),
+            'operation' => backup::OPERATION_RESTORE,
+        ]);
+        if ($mode === false || (int)$mode !== backup::MODE_AUTOMATED || !$this->task->is_samesite()) {
+            return 0;
+        }
+        if ((int)$this->task->get_target() !== backup::TARGET_NEW_COURSE) {
+            return (int)$this->get_courseid();
+        }
+        $original = (int)$this->task->get_old_courseid();
+        return $original > 0 && !$DB->record_exists('course', ['id' => $original]) ? $original : 0;
+    }
+
+    /**
+     * Move a date of the schedule by the restore's offset, as calendar days, so a clock change moves no class.
+     *
+     * @param int|string|null $date Date in the backup.
+     * @return int|string|null An empty date is returned as it is.
+     */
+    private function move_date($date) {
+        return empty($date)
+            ? $date
+            : \mod_googlemeet\local\schedule_zone::shift(
+                (int)$date,
+                (int)$this->apply_date_offset($date) - (int)$date,
+                $this->schedulezone
+            );
     }
 
     /**
@@ -165,15 +244,17 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $oldid = $data->id;
 
         $data->googlemeetid = $this->get_new_parentid('googlemeet');
-        $data->eventdate = $this->apply_date_offset($data->eventdate);
+        $olddate = (int)$data->eventdate;
+        $data->eventdate = $this->move_date($data->eventdate);
+        $this->sessionmoves[$oldid] = (int)$data->eventdate - $olddate;
         $data->timemodified = $this->apply_date_offset($data->timemodified);
 
         // Auto-sync bookkeeping. Sessions already over keep the backed-up state, so a
         // restore does not re-trigger auto-sync against old sessions. Sessions that (after the date
         // offset of a course restore) are still to come have never been synced for this copy: reset
         // them, otherwise an "autosynced" flag copied from the original would block their sync.
-        $duration = (int)($data->duration ?? 0);
-        if ((int)$data->eventdate + $duration > time()) {
+        $end = (int)$data->eventdate + (int)($data->duration ?? 0);
+        if ($end > time()) {
             $data->autosynced = 0;
             $data->syncattempts = 0;
             $data->nextsyncattempt = 0;
@@ -181,6 +262,10 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
 
         $newitemid = $DB->insert_record('googlemeet_events', $data);
         $this->set_mapping('googlemeet_event', $oldid, $newitemid);
+
+        if ($end <= time() && empty($data->autosynced)) {
+            $this->oversessions[(int)$newitemid] = $end;
+        }
     }
 
     /**
@@ -197,11 +282,33 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
 
         $data->googlemeetid = $this->get_new_parentid('googlemeet');
         $data->timemodified = $this->apply_date_offset($data->timemodified);
+        // A backup can carry any text here: keep a Google Drive address and the values the plugin writes.
+        $data->webviewlink = \mod_googlemeet\local\recording_media::drive_url($data->webviewlink ?? '');
+        $data->visible = empty($data->visible) ? 0 : 1;
+        $extra = \mod_googlemeet\local\recording_locator::PLACEMENT_EXTRA;
+        $data->placement = ($data->placement ?? '') === $extra ? $extra : \mod_googlemeet\local\recording_locator::PLACEMENT_MAIN;
         // Not backed up: recompute durationseconds from the text duration (NULL when it cannot be parsed).
         require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
         $data->durationseconds = \mod_googlemeet\local\recording_format::recording_duration_to_seconds($data->duration ?? '')
             ?: null;
 
+        // The session the recording belongs to is one of the events restored just before (the events
+        // element precedes the recordings); a session that was not restored leaves the row without one.
+        // Backups older than the column carry none, and the column defaults apply to the other lookup fields.
+        // The recorded span is shown and judged beside its session, so it moves with it.
+        if (!empty($data->sessionid)) {
+            $move = $this->sessionmoves[$data->sessionid] ?? 0;
+            foreach (['recordingstart', 'recordingend'] as $field) {
+                if (!empty($data->$field)) {
+                    $data->$field = (int)$data->$field + $move;
+                }
+            }
+            $data->sessionid = (int)$this->get_mappingid('googlemeet_event', $data->sessionid) ?: null;
+        } else {
+            $data->sessionid = null;
+        }
+
+        $texterased = !empty($data->textserased) || \mod_googlemeet\local\erased_texts::is_erased($data);
         // Without user information, drop the participant-derived transcript and notes, also when the
         // backup carries them (made with user data, or by a version that always included them).
         if (!$this->userinfo) {
@@ -209,10 +316,43 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             unset($data->transcriptfileid);
             unset($data->notestext);
             unset($data->notesdocid);
+            unset($data->notesreviewed);
+        }
+
+        // What this site did to the file on Drive is never the backup's to say, nor that the sync trashed it, which
+        // the sync undoes. Nor that Google Meet led to it, or to a document not read yet: the next sync asks Meet.
+        unset($data->timeshared, $data->deleted, $data->timedeleted, $data->trashreason);
+        $data->source = \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH;
+        foreach (['transcripttext' => 'transcriptfileid', 'notestext' => 'notesdocid'] as $text => $document) {
+            if (empty($data->$text)) {
+                unset($data->$document);
+            }
+        }
+        // Last, since the rule above drops the id of a document without a text, which is what the mark is.
+        if ($texterased) {
+            $data->transcripttext = null;
+            $data->notestext = null;
+            $data->transcriptfileid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
+            $data->notesdocid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
         }
 
         $newitemid = $DB->insert_record('googlemeet_recordings', $data);
         $this->set_mapping('googlemeet_recording', $oldid, $newitemid);
+    }
+
+    /**
+     * Keep out of the copy a file somebody deleted in the original.
+     *
+     * @param array $data The data in object form
+     * @return void
+     */
+    protected function process_googlemeet_recordingdeletion($data) {
+        $data = (object)$data;
+        \mod_googlemeet\local\recording_cleanup::add_deletion(
+            (int)$this->get_new_parentid('googlemeet'),
+            (string)($data->recordingid ?? ''),
+            (int)($data->timedeleted ?? 0)
+        );
     }
 
     /**
@@ -391,10 +531,10 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                     COUNT(1) AS participants,
                     SUM(CASE WHEN a.userid > 0 THEN 1 ELSE 0 END) AS matched
                FROM {googlemeet_attendance} a
-              WHERE a.googlemeetid = :googlemeetid
+              WHERE a.googlemeetid = :googlemeetid AND a.matchedby <> :erased
                 AND NOT EXISTS (SELECT 1 FROM {googlemeet_attendance_sync} s WHERE s.eventid = a.eventid)
            GROUP BY a.eventid",
-            ['googlemeetid' => $googlemeetid]
+            ['googlemeetid' => $googlemeetid, 'erased' => \mod_googlemeet\local\attendance\service::MATCH_ERASED]
         );
         foreach ($counts as $count) {
             $DB->insert_record('googlemeet_attendance_sync', (object)[
@@ -422,8 +562,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $oldid = $data->id;
 
         $data->googlemeetid = $this->get_new_parentid('googlemeet');
-        $data->startdate = $this->apply_date_offset($data->startdate);
-        $data->enddate = $this->apply_date_offset($data->enddate);
+        $data->startdate = $this->move_date($data->startdate);
+        $data->enddate = $this->move_date($data->enddate);
         $data->timemodified = $this->apply_date_offset($data->timemodified);
 
         $newitemid = $DB->insert_record('googlemeet_holidays', $data);
@@ -443,7 +583,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $oldid = $data->id;
 
         $data->googlemeetid = $this->get_new_parentid('googlemeet');
-        $data->cancelleddate = $this->apply_date_offset($data->cancelleddate);
+        $data->cancelleddate = $this->move_date($data->cancelleddate);
         $data->timemodified = $this->apply_date_offset($data->timemodified);
 
         $newitemid = $DB->insert_record('googlemeet_cancelled', $data);
@@ -455,19 +595,40 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
      */
     protected function after_execute() {
         $this->restore_attendance_sync();
+        // A session never synced and already over belongs to the original: the copy must neither look for its
+        // recording nor tell its teachers that there is none. One back from the recycle bin goes on where it was.
+        if (!$this->bincourseid) {
+            foreach ($this->oversessions as $sessionid => $end) {
+                \mod_googlemeet\local\schedule::close_session(
+                    (int)$this->get_new_parentid('googlemeet'),
+                    $sessionid,
+                    $end,
+                    time()
+                );
+            }
+        }
+        // The files may have been unshared when the original was deleted.
+        \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'));
         $this->add_related_files('mod_googlemeet', 'intro', null);
         $this->add_related_files('mod_googlemeet', 'attachment', null);
         $this->add_related_files('mod_googlemeet', 'recordingmaterial', 'googlemeet_recording');
     }
 
     /**
-     * Re-bind the restored practice questions to the new activity and recordings.
+     * Re-bind the restored practice questions to the new activity and recordings, and tell Google of moved dates.
      *
      * Runs after the whole restore plan, i.e. once core has created the question categories and
      * moved them (with their tag instances) into this activity's new module context.
      */
     protected function after_restore() {
+        global $DB;
+
         $context = context_module::instance($this->task->get_moduleid());
+        // An activity back from the recycle bin with its Google event, in a course whose start date moved meanwhile.
+        $googlemeet = $DB->get_record('googlemeet', ['id' => $this->task->get_activityid()]);
+        if (!empty($googlemeet->eventid) && array_filter($this->sessionmoves)) {
+            \mod_googlemeet\local\calendar_sync::queue_update($googlemeet, (int)$this->task->get_userid());
+        }
         \mod_googlemeet\question_service::remap_restored_questions(
             $context,
             (int)$this->task->get_old_moduleid(),

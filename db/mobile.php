@@ -46,6 +46,7 @@ $addons = [
             ['to', 'googlemeet'],
             ['at', 'googlemeet'],
             ['recordings', 'googlemeet'],
+            ['recordingextras', 'googlemeet'],
             ['practice_check', 'googlemeet'],
             ['practice_correct', 'googlemeet'],
             ['practice_correct_answer', 'googlemeet'],

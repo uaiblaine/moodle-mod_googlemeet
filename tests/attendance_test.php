@@ -236,9 +236,10 @@ final class attendance_test extends \advanced_testcase {
         $status = service::process($this->googlemeet, $this->sync_row(), $source, $this->start + 5 * HOURSECS);
         $this->assertSame(service::STATUS_DONE, $status);
 
-        // The query is scoped to the meeting code with a margin around the session.
+        // The query is scoped to the meeting code and to the starts that can reach the session.
         $this->assertSame(
-            ['conferences', 'abc-defg-hij', $this->start - HOURSECS, $this->start + 2 * HOURSECS],
+            // Back a day for a conference left running; three hours after the end, the default window.
+            ['conferences', 'abc-defg-hij', $this->start - DAYSECS, $this->start + 4 * HOURSECS],
             $source->calls[0]
         );
 
@@ -344,7 +345,9 @@ final class attendance_test extends \advanced_testcase {
         $this->assertArrayNotHasKey('email', $table['columns']);
         $this->assertCount(count($table['columns']), $table['rows'][0]);
         $this->assertSame("'=HYPERLINK(\"http://x\",\"y\")", $table['rows'][0][0]);
-        $this->assertSame("'@SUM(1)", $table['rows'][0][2]);
+        // Name, role, status, Meet name: a student row has an empty role.
+        $this->assertSame('', $table['rows'][0][1]);
+        $this->assertSame("'@SUM(1)", $table['rows'][0][3]);
 
         set_config('showuseridentity', 'email');
         $table = report::export_table($rows, $context);
@@ -353,7 +356,7 @@ final class attendance_test extends \advanced_testcase {
     }
 
     /**
-     * Changing the schedule never drops a past session that has attendance.
+     * Changing the schedule never drops a session that took place, nor the attendance it has.
      */
     public function test_schedule_change_keeps_sessions_with_attendance(): void {
         global $DB;
@@ -369,7 +372,7 @@ final class attendance_test extends \advanced_testcase {
 
         $this->assertTrue($DB->record_exists('googlemeet_events', ['id' => $this->eventid]));
         $this->assertTrue($DB->record_exists('googlemeet_attendance', ['eventid' => $this->eventid]));
-        $this->assertFalse($DB->record_exists('googlemeet_events', ['id' => $empty]));
+        $this->assertTrue($DB->record_exists('googlemeet_events', ['id' => $empty]));
         $this->assertFalse($DB->record_exists('googlemeet_events', ['id' => $future]));
         $this->assertNotEmpty(service::get_sessions((int)$this->googlemeet->id, time()));
     }
@@ -488,9 +491,10 @@ final class attendance_test extends \advanced_testcase {
             /**
              * Record which user the task runs as and return the double.
              *
+             * @param \stdClass $googlemeet Activity record.
              * @return \mod_googlemeet\local\attendance\source|null
              */
-            protected function get_source(): ?\mod_googlemeet\local\attendance\source {
+            protected function get_source(\stdClass $googlemeet): ?\mod_googlemeet\local\attendance\source {
                 global $USER;
                 $this->runas = (int)$USER->id;
                 return $this->source;
@@ -526,7 +530,7 @@ final class attendance_test extends \advanced_testcase {
 
         // Without a context there is no e-mail column (identity fields are checked per context).
         $table = report::export_table($rows);
-        $this->assertCount(7, $table['columns']);
+        $this->assertCount(8, $table['columns']);
         $this->assertCount(7, $table['rows']);
         $table = report::export_table($rows, \context_module::instance($this->cm->id));
         $this->assertCount(count($table['columns']), $table['rows'][0]);
@@ -556,18 +560,65 @@ final class attendance_test extends \advanced_testcase {
         $this->assertTrue($DB->record_exists('googlemeet_attendance', ['userid' => $this->students['luis']->id]));
 
         \mod_googlemeet\privacy\provider::delete_data_for_all_users_in_context($context);
-        $this->assertFalse($DB->record_exists('googlemeet_attendance', ['googlemeetid' => $this->googlemeet->id]));
+        // All that is left is the empty row that keeps a later read from storing Ana again.
+        $left = $DB->get_records('googlemeet_attendance', ['googlemeetid' => $this->googlemeet->id]);
+        $this->assertSame([service::MATCH_ERASED], array_column($left, 'matchedby'));
     }
 
     /**
-     * The Meet scope is requested only while attendance is enabled on the site; Drive always is.
+     * The Meet scope is requested while attendance is enabled on the site or the recording sync reads
+     * the Meet meeting records; Drive always is. Attendance itself still follows only its own switch.
      */
     public function test_scopes_follow_site_setting(): void {
+        set_config('recordingsources', 'drivesearch', 'googlemeet');
         set_config('attendanceenabled', 0, 'googlemeet');
         $this->assertStringNotContainsString(scope::MEET_SCOPE, client::get_scopes());
         set_config('attendanceenabled', 1, 'googlemeet');
         $this->assertStringContainsString(scope::MEET_SCOPE, client::get_scopes());
         $this->assertStringContainsString('https://www.googleapis.com/auth/drive', client::get_scopes());
+
+        set_config('attendanceenabled', 0, 'googlemeet');
+        set_config('recordingsources', 'meetapi,drivesearch', 'googlemeet');
+        $this->assertStringContainsString(scope::MEET_SCOPE, client::get_scopes());
+        $this->assertTrue(scope::requested());
+        $this->assertFalse(scope::site_enabled());
+    }
+
+    /**
+     * With the Meet recording source on, a grant recorded before it was on (none) shows the organiser
+     * the relink notice even while attendance is off; the grant made afterwards clears it.
+     */
+    public function test_relink_notice_for_the_recording_source(): void {
+        global $DB;
+        set_config('attendanceenabled', 0, 'googlemeet');
+        set_config('recordingsources', 'drivesearch', 'googlemeet');
+        $context = \context_module::instance($this->cm->id);
+        $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->teacher));
+
+        set_config('recordingsources', 'meetapi,drivesearch', 'googlemeet');
+        $this->assertTrue(scope::needs_relink($this->googlemeet, $context, $this->teacher));
+        $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->students['ana']));
+
+        // Somebody who never linked an account has nothing to unlink: the panels of the page ask for a login.
+        $this->setUser($this->teacher);
+        $this->assertSame('', scope::relink_notice($this->googlemeet, $context));
+        $DB->insert_record('oauth2_refresh_token', (object)['userid' => $this->teacher->id, 'issuerid' => 5,
+            'token' => 'x', 'scopehash' => 'old', 'timecreated' => time(), 'timemodified' => time()]);
+        set_config('issuerid', 6, 'googlemeet');
+        $this->assertSame('', scope::relink_notice($this->googlemeet, $context), 'An account of another issuer.');
+        set_config('issuerid', 5, 'googlemeet');
+
+        // The notice speaks of the recordings, not of attendance, while attendance is off.
+        $notice = scope::relink_notice($this->googlemeet, $context);
+        $this->assertStringContainsString('Google Meet meeting records', $notice);
+        $this->assertStringNotContainsString('real attendance', $notice);
+        set_config('attendanceenabled', 1, 'googlemeet');
+        $this->googlemeet->attendanceenabled = 1;
+        $this->assertStringContainsString('real attendance', scope::relink_notice($this->googlemeet, $context));
+        set_config('attendanceenabled', 0, 'googlemeet');
+        scope::after_login((int)$this->teacher->id);
+        $this->assertTrue(scope::granted((int)$this->teacher->id));
+        $this->assertFalse(scope::needs_relink($this->googlemeet, $context, $this->teacher));
     }
 
     /**

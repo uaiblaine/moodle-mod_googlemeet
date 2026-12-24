@@ -95,12 +95,10 @@ foreach ($cms as $instanceid => $cm) {
         break;
     }
 
-    // Recordings: students only count the visible ones; the trash never counts.
-    $countparams = ['googlemeetid' => $googlemeet->id];
-    if (!$isteacher) {
-        $countparams['visible'] = 1;
-    }
-    $recordingcount = \mod_googlemeet\local\recordings::count_recordings($countparams);
+    // Class recordings, the same ones the activity page counts for this user.
+    $recordingcount = \mod_googlemeet\local\recordings::count_recordings(
+        \mod_googlemeet\local\class_recordings::conditions((int)$googlemeet->id, $isteacher)
+    );
 
     $progress = '';
     if (!$isteacher && $recordingcount > 0) {

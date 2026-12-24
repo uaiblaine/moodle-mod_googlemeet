@@ -31,7 +31,7 @@
         "headers": [{"index": 1, "name": "Tema 1", "date": "1 oct", "hidden": false, "url": "#", "completedlabel": "1 de 2"}],
         "rows": [{"fullname": "Ana Pérez", "profileurl": "#", "identity": [{"value": "ana@example.com"}],
                   "completedlabel": "1/2", "lastaccess": "1/10/26, 10:00", "lastaccessago": "8 días", "inactive": false,
-                  "cells": [{"pct": 100, "iscompleted": true, "title": "100%"}]}],
+                  "cells": [{"minutesleft": 5, "state": "partial", "ispartial": true, "title": "Started, 5 min left to count as viewed"}]}],
         "hasfailed": true,
         "failedsections": [{"name": "Tema 1", "url": "#", "items": [{"name": "¿Pregunta?", "wrongpct": 75, "detail": "3 de 4"}]}]
     }
@@ -63,16 +63,16 @@
   </div>
 
   {{^hasrecordings}}
-    <div class="alert alert-info">{{# str }} report_no_recordings, mod_googlemeet {{/ str }}</div>
+    <div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} report_no_recordings, mod_googlemeet {{/ str }}</p></div>
   {{/hasrecordings}}
   {{#hasrecordings}}
     {{^hasrows}}
-      <div class="alert alert-info">{{# str }} report_no_students, mod_googlemeet {{/ str }}</div>
+      <div class="googlemeet-empty"><p class="googlemeet-empty-title">{{# str }} report_no_students, mod_googlemeet {{/ str }}</p></div>
     {{/hasrows}}
     {{#hasrows}}
       <div class="googlemeet-report-legend" aria-hidden="true">
-        <span class="googlemeet-report-cell googlemeet-report-cell-completed">100</span> {{# str }} recording_progress_completed, mod_googlemeet {{/ str }}
-        <span class="googlemeet-report-cell googlemeet-report-cell-partial">40</span> {{# str }} recording_progress_partial, mod_googlemeet {{/ str }}
+        <span class="googlemeet-report-cell googlemeet-report-cell-completed">&#10003;</span> {{# str }} recording_progress_completed, mod_googlemeet {{/ str }}
+        <span class="googlemeet-report-cell googlemeet-report-cell-partial">{{# str }} event_time_minutes, mod_googlemeet, 5 {{/ str }}</span> {{# str }} report_legend_partial, mod_googlemeet {{/ str }}
         <span class="googlemeet-report-cell googlemeet-report-cell-unseen">&ndash;</span> {{# str }} recording_progress_unseen, mod_googlemeet {{/ str }}
       </div>
       <div class="googlemeet-report-scroll" tabindex="0" role="region" aria-label="{{# str }} report_title, mod_googlemeet {{/ str }}">
@@ -87,7 +87,7 @@
               {{#headers}}
                 <th scope="col" class="googlemeet-report-rechead">
                   <a href="{{url}}" title="{{name}} · {{date}}">{{index}}. {{name}}</a>
-                  {{#hidden}}<span class="badge bg-secondary text-dark">{{# str }} hidden {{/ str }}</span>{{/hidden}}
+                  {{#hidden}}<span class="googlemeet-status googlemeet-status--danger">{{# str }} hiddenfromstudents {{/ str }}</span>{{/hidden}}
                   <span class="googlemeet-report-rechead-meta">{{date}} · {{completedlabel}}</span>
                 </th>
               {{/headers}}
@@ -101,11 +101,11 @@
                 <td>{{completedlabel}}</td>
                 <td>
                   {{lastaccess}}
-                  {{#inactive}}<span class="badge bg-warning text-dark">{{# str }} report_badge_inactive, mod_googlemeet {{/ str }}</span>{{/inactive}}
+                  {{#inactive}}<span class="googlemeet-status googlemeet-status--warning">{{# str }} report_badge_inactive, mod_googlemeet {{/ str }}</span>{{/inactive}}
                 </td>
                 {{#cells}}
                   <td class="googlemeet-report-td" title="{{title}}">
-                    <span class="googlemeet-report-cell googlemeet-report-cell-{{state}}">{{#isunseen}}&ndash;{{/isunseen}}{{^isunseen}}{{pct}}{{/isunseen}}</span>
+                    <span class="googlemeet-report-cell googlemeet-report-cell-{{state}}">{{#isunseen}}&ndash;{{/isunseen}}{{#iscompleted}}&#10003;{{/iscompleted}}{{#ispartial}}{{# str }} event_time_minutes, mod_googlemeet, {{minutesleft}} {{/ str }}{{/ispartial}}</span>
                     <span class="visually-hidden">{{title}}</span>
                   </td>
                 {{/cells}}

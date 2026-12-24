@@ -34,6 +34,8 @@ $id = required_param('id', PARAM_INT);
 $sessionid = optional_param('session', 0, PARAM_INT);
 $action = optional_param('action', '', PARAM_ALPHA);
 $download = optional_param('download', '', PARAM_ALPHA);
+// The pairing view of a session (manageattendance only); its forms post it back to return there.
+$pair = optional_param('pair', 0, PARAM_BOOL);
 
 $cm = get_coursemodule_from_id('googlemeet', $id, 0, false, MUST_EXIST);
 $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
@@ -44,6 +46,8 @@ $context = context_module::instance($cm->id);
 require_capability('mod/googlemeet:viewreports', $context);
 // Reading the report is viewreports (given to non-editing teachers); changing it is manageattendance.
 $canmanage = has_capability('mod/googlemeet:manageattendance', $context);
+// Absent staff and the per-staff summary: report::staff_rows() and report::staff_summary() check it again.
+$canviewstaff = has_capability('mod/googlemeet:viewstaffattendance', $context);
 
 $baseurl = new moodle_url('/mod/googlemeet/attendance.php', ['id' => $cm->id]);
 $PAGE->set_url($baseurl, $sessionid ? ['session' => $sessionid] : []);
@@ -70,6 +74,15 @@ if ($action === 'relink') {
         redirect($baseurl);
     }
     scope::reset_link((int)$USER->id);
+    if (!scope::activity_enabled($googlemeet)) {
+        // The relink was for the recording sync: the attendance page would only say attendance is off.
+        redirect(
+            new moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id]),
+            get_string('meetscope_relink_done', 'googlemeet'),
+            null,
+            \core\output\notification::NOTIFY_INFO
+        );
+    }
     redirect($baseurl, get_string('attendance_relink_done', 'googlemeet'), null, \core\output\notification::NOTIFY_INFO);
 }
 if (($action === 'refetch' || $action === 'link') && $session) {
@@ -85,24 +98,9 @@ if ($action === 'refetch' && $session) {
     // session ({@see report::sessions()}). A refetch re-reads the whole session from Google, as the
     // scheduled fetch does, and keeps every teacher's manual link and unlink ({@see service::store()}),
     // so a manager fenced to their own groups overrides no decision taken for another group.
-    service::request_refetch((int)$googlemeet->id, (int)$session->id);
-    redirect(
-        new moodle_url($baseurl, ['session' => $session->id]),
-        get_string('attendance_refetch_queued', 'googlemeet'),
-        null,
-        \core\output\notification::NOTIFY_SUCCESS
-    );
-}
-if ($action === 'link' && $session) {
-    $attendanceid = required_param('attendanceid', PARAM_INT);
-    $userid = required_param('userid', PARAM_INT);
     try {
-        // Only a row this teacher is shown, to a user inside their groups (separate groups fence).
-        if (!report::can_link($googlemeet, (int)$session->id, $attendanceid, $userid, (int)$USER->id)) {
-            throw new moodle_exception('invaliduser');
-        }
-        service::link_manually($googlemeet, $attendanceid, $userid);
-        $message = get_string($userid ? 'attendance_linked' : 'attendance_unlinked', 'googlemeet');
+        service::request_refetch((int)$googlemeet->id, (int)$session->id);
+        $message = get_string('attendance_refetch_queued', 'googlemeet');
         $type = \core\output\notification::NOTIFY_SUCCESS;
     } catch (moodle_exception $e) {
         $message = $e->getMessage();
@@ -110,14 +108,46 @@ if ($action === 'link' && $session) {
     }
     redirect(new moodle_url($baseurl, ['session' => $session->id]), $message, null, $type);
 }
+if ($action === 'link' && $session) {
+    // The pairing form posts both values only when the teacher picked one of each column; the row
+    // forms always post both (userid 0 to unlink).
+    $attendanceid = optional_param('attendanceid', 0, PARAM_INT);
+    $userid = optional_param('userid', null, PARAM_INT);
+    $returnurl = new moodle_url($baseurl, $pair ? ['session' => $session->id, 'pair' => 1] : ['session' => $session->id]);
+    if (!$attendanceid || $userid === null) {
+        redirect(
+            $returnurl,
+            get_string('attendance_pair_choose', 'googlemeet'),
+            null,
+            \core\output\notification::NOTIFY_ERROR
+        );
+    }
+    try {
+        // Only a row this teacher is shown, of this session, to a user inside their groups (separate
+        // groups fence): an attendance id of another activity or session is refused here. The service
+        // asks the same again once nobody else is writing.
+        if (!report::can_link($googlemeet, (int)$session->id, $attendanceid, $userid, (int)$USER->id)) {
+            throw new moodle_exception('invaliduser');
+        }
+        service::link_manually($googlemeet, $attendanceid, $userid, (int)$USER->id);
+        $message = get_string($userid ? 'attendance_linked' : 'attendance_unlinked', 'googlemeet');
+        $type = \core\output\notification::NOTIFY_SUCCESS;
+    } catch (moodle_exception $e) {
+        $message = $e->getMessage();
+        $type = \core\output\notification::NOTIFY_ERROR;
+    }
+    redirect($returnurl, $message, null, $type);
+}
 
 $rows = $session ? report::session_rows($googlemeet, (int)$session->id, null, (int)$USER->id) : [];
+// Staff of the session: present ones for every viewer, absent ones with viewstaffattendance only.
+$staffrows = $session ? report::staff_rows($googlemeet, (int)$session->id, (int)$USER->id) : [];
 
 if ($download !== '' && $session) {
-    $table = report::export_table($rows, $context);
+    $table = report::export_table(array_merge($staffrows, $rows), $context);
     $filename = clean_filename(format_string($googlemeet->name) . '-' . get_string('attendance_title', 'googlemeet')
         . '-' . userdate($session->eventdate, '%Y%m%d-%H%M'));
-    \core\dataformat::download_data($filename, $download, $table['columns'], $table['rows']);
+    \mod_googlemeet\local\table_export::download($filename, $download, $table['columns'], $table['rows']);
     die();
 }
 
@@ -158,7 +188,7 @@ $candidates = [];
 $downloadselector = '';
 if ($sessions && $session) {
     $sync = $DB->get_record('googlemeet_attendance_sync', ['eventid' => $session->id]) ?: null;
-    if ($rows) {
+    if ($rows || $staffrows) {
         $downloadselector = $OUTPUT->download_dataformat_selector(
             get_string('attendance_download', 'googlemeet'),
             new moodle_url('/mod/googlemeet/attendance.php'),
@@ -168,6 +198,9 @@ if ($sessions && $session) {
         $candidates = $canmanage ? report::link_candidates($googlemeet, (int)$USER->id) : [];
     }
 }
+
+// The per-staff summary sits under the sessions list, not in a session's view.
+$staffsummary = $sessions && !$session && $canviewstaff ? report::staff_summary($googlemeet, time(), (int)$USER->id) : [];
 
 echo $OUTPUT->render(new attendance_page(
     $cm,
@@ -179,7 +212,10 @@ echo $OUTPUT->render(new attendance_page(
     $candidates,
     $notices,
     $loginpopup,
-    $downloadselector
+    $downloadselector,
+    $staffrows,
+    $staffsummary,
+    $pair && $canmanage && $session
 ));
 
 echo $OUTPUT->footer();

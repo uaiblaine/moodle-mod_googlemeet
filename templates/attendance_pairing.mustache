@@ -1,0 +1,118 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+{{!
+    @template mod_googlemeet/attendance_pairing
+
+    Pairing view of one session of attendance.php (mod/googlemeet:manageattendance only): the students
+    who did not attend on the left, the Meet participants nobody was matched to on the right. The
+    teacher picks one radio in each column and pairs them; the form posts action=link with the
+    sesskey and pair=1, so the page comes back here. The pairs made by hand are listed below with an
+    Unpair form each (action=link, userid 0).
+
+    Rendered inside attendance_session: formaction, cmid, sessionid and sesskey come from that
+    context. Every value is plain text.
+
+    Example context (json):
+    {
+        "formaction": "#", "cmid": 3, "sessionid": 7, "sesskey": "abc123",
+        "hasabsent": true,
+        "absent": [{"userid": 12, "radioid": "googlemeet-pair-user-12", "name": "Ana Pérez"}],
+        "hasunmatched": true,
+        "unmatched": [{"attendanceid": 42, "radioid": "googlemeet-pair-participant-42", "meetname": "Visitor",
+                       "typelabel": "Signed in to Google", "joined": "4:55 PM", "left": "5:20 PM", "minutes": "25"}],
+        "cansubmit": true,
+        "haspaired": true,
+        "paired": [{"attendanceid": 41, "name": "Bruno Silva", "meetname": "Bruno", "typelabel": "Anonymous",
+                    "unpairtitle": "Undo the match of \"Bruno\" with this student"}],
+        "backurl": "#"
+    }
+}}
+<h4 class="h5">{{#str}} attendance_pair, mod_googlemeet {{/str}}</h4>
+<p class="text-muted">{{#str}} attendance_pair_intro, mod_googlemeet {{/str}}</p>
+<form method="post" action="{{formaction}}" class="googlemeet-attendance-pair">
+    <input type="hidden" name="id" value="{{cmid}}">
+    <input type="hidden" name="session" value="{{sessionid}}">
+    <input type="hidden" name="action" value="link">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    <input type="hidden" name="pair" value="1">
+    <div class="row">
+        <div class="col-md-5 mb-3">
+            <fieldset>
+                <legend class="h6">{{#str}} attendance_pair_absent, mod_googlemeet {{/str}}</legend>
+                {{#absent}}
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="userid" id="{{radioid}}" value="{{userid}}">
+                    <label class="form-check-label" for="{{radioid}}">{{name}}</label>
+                </div>
+                {{/absent}}
+                {{^hasabsent}}
+                <p class="text-muted">{{#str}} attendance_pair_noabsent, mod_googlemeet {{/str}}</p>
+                {{/hasabsent}}
+            </fieldset>
+        </div>
+        <div class="col-md-7 mb-3">
+            <fieldset>
+                <legend class="h6">{{#str}} attendance_pair_unmatched, mod_googlemeet {{/str}}</legend>
+                {{#hasunmatched}}
+                <div class="table-responsive">
+                    <table class="generaltable googlemeet-people googlemeet-attendance-pair-participants">
+                        <thead>
+                            <tr>
+                                <th class="header c0" scope="col">{{#str}} attendance_col_meetname, mod_googlemeet {{/str}}</th>
+                                <th class="header c1" scope="col">{{#str}} attendance_col_participanttype, mod_googlemeet {{/str}}</th>
+                                <th class="header c2" scope="col">{{#str}} attendance_col_joined, mod_googlemeet {{/str}}</th>
+                                <th class="header c3" scope="col">{{#str}} attendance_col_left, mod_googlemeet {{/str}}</th>
+                                <th class="header c4 lastcol" scope="col">{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {{#unmatched}}
+                            <tr>
+                                <td class="cell c0">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="attendanceid" id="{{radioid}}" value="{{attendanceid}}">
+                                        <label class="form-check-label" for="{{radioid}}">{{meetname}}</label>
+                                    </div>
+                                </td>
+                                <td class="cell c1" data-label="{{#str}} attendance_col_participanttype, mod_googlemeet {{/str}}">{{typelabel}}</td>
+                                <td class="cell c2" data-label="{{#str}} attendance_col_joined, mod_googlemeet {{/str}}">{{joined}}</td>
+                                <td class="cell c3" data-label="{{#str}} attendance_col_left, mod_googlemeet {{/str}}">{{left}}</td>
+                                <td class="cell c4 lastcol" data-label="{{#str}} attendance_col_minutes, mod_googlemeet {{/str}}">{{minutes}}</td>
+                            </tr>
+                            {{/unmatched}}
+                        </tbody>
+                    </table>
+                </div>
+                {{/hasunmatched}}
+                {{^hasunmatched}}
+                <p class="text-muted">{{#str}} attendance_pair_nounmatched, mod_googlemeet {{/str}}</p>
+                {{/hasunmatched}}
+            </fieldset>
+        </div>
+    </div>
+    {{#cansubmit}}
+    <button type="submit" class="btn btn-primary">{{#str}} attendance_pair_submit, mod_googlemeet {{/str}}</button>
+    {{/cansubmit}}
+</form>
+{{#haspaired}}
+<h5 class="h6 googlemeet-attendance-heading">{{#str}} attendance_paired, mod_googlemeet {{/str}}</h5>
+<ul class="list-unstyled googlemeet-attendance-paired">
+    {{#paired}}
+    <li class="mb-2">{{name}} · {{meetname}} ({{typelabel}}) <form method="post" action="{{formaction}}" class="d-inline googlemeet-attendance-unpair"><input type="hidden" name="id" value="{{cmid}}"><input type="hidden" name="session" value="{{sessionid}}"><input type="hidden" name="action" value="link"><input type="hidden" name="sesskey" value="{{sesskey}}"><input type="hidden" name="pair" value="1"><input type="hidden" name="attendanceid" value="{{attendanceid}}"><input type="hidden" name="userid" value="0"><button type="submit" class="btn btn-outline-secondary btn-sm" title="{{unpairtitle}}">{{#str}} attendance_unpair, mod_googlemeet {{/str}}</button></form></li>
+    {{/paired}}
+</ul>
+{{/haspaired}}
+<p class="mt-3"><a href="{{backurl}}">{{#str}} attendance_pair_back, mod_googlemeet {{/str}}</a></p>

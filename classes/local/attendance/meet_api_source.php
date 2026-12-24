@@ -74,7 +74,7 @@ class meet_api_source implements source {
     }
 
     /**
-     * Call the API translating authorisation errors.
+     * Call the API translating authorisation errors; an answer that is not a JSON object is an error too.
      *
      * @param string $function Function name.
      * @param array $args Arguments.
@@ -90,7 +90,11 @@ class meet_api_source implements source {
             }
             throw $e;
         }
-        return is_object($response) ? $response : new \stdClass();
+        if (!is_object($response)) {
+            // An empty list is still an object: anything else is an error page or a cut answer.
+            throw new \core\oauth2\rest_exception('Google Meet did not answer with JSON.');
+        }
+        return $response;
     }
 
     /**
@@ -188,19 +192,14 @@ class meet_api_source implements source {
 
             $sessions = [];
             if (!empty($item->name)) {
-                try {
-                    $sessionitems = $this->list_all('participantsessions', ['parent' => $item->name], 'participantSessions');
-                    foreach ($sessionitems as $session) {
-                        $sessions[] = [self::parse_time($session->startTime ?? ''), self::parse_time($session->endTime ?? '')];
-                    }
-                } catch (scope_exception $e) {
-                    throw $e;
-                } catch (\Throwable $e) {
-                    $sessions = [];
+                $sessionitems = $this->list_all('participantsessions', ['parent' => $item->name], 'participantSessions');
+                foreach ($sessionitems as $session) {
+                    $sessions[] = [self::parse_time($session->startTime ?? ''), self::parse_time($session->endTime ?? '')];
                 }
             }
             if (!$sessions) {
-                // Fallback: one span from the first join to the last leave.
+                // Google answered and lists no join: its first join and last leave are all there is. A failed
+                // call throws instead, since this span hides every absence in between.
                 $sessions[] = [self::parse_time($item->earliestStartTime ?? ''), self::parse_time($item->latestEndTime ?? '')];
             }
 
@@ -213,5 +212,38 @@ class meet_api_source implements source {
             ];
         }
         return $participants;
+    }
+
+    /**
+     * Recordings, transcripts or Gemini notes of one conference.
+     *
+     * The three Meet collections share one shape: a state, start and end times, and the Drive file
+     * the artifact was saved to (driveDestination for a recording, docsDestination for a document).
+     *
+     * @param string $conference Conference resource name (conferenceRecords/...).
+     * @param string $kind 'recordings', 'transcripts' or 'smartnotes'.
+     * @return array[] Each: ['name' => string, 'state' => string, 'start' => int, 'end' => int,
+     *                 'fileid' => string ('' until the file is generated), 'exporturi' => string].
+     * @throws scope_exception When the token lacks the Meet scope.
+     * @throws \coding_exception On an unknown kind.
+     */
+    public function list_artifacts(string $conference, string $kind): array {
+        $keys = ['recordings' => 'recordings', 'transcripts' => 'transcripts', 'smartnotes' => 'smartNotes'];
+        if (!isset($keys[$kind])) {
+            throw new \coding_exception('Unknown Meet artifact kind: ' . $kind);
+        }
+        $artifacts = [];
+        foreach ($this->list_all($kind, ['parent' => $conference], $keys[$kind]) as $item) {
+            $destination = $item->driveDestination ?? $item->docsDestination ?? null;
+            $artifacts[] = [
+                'name' => (string)($item->name ?? ''),
+                'state' => (string)($item->state ?? ''),
+                'start' => self::parse_time($item->startTime ?? ''),
+                'end' => self::parse_time($item->endTime ?? ''),
+                'fileid' => (string)($destination->file ?? $destination->document ?? ''),
+                'exporturi' => (string)($destination->exportUri ?? ''),
+            ];
+        }
+        return $artifacts;
     }
 }

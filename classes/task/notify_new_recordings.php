@@ -16,6 +16,7 @@
 
 namespace mod_googlemeet\task;
 
+use mod_googlemeet\local\class_recordings;
 use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recordings;
 use mod_googlemeet\local\reminders;
@@ -86,6 +87,7 @@ class notify_new_recordings extends \core\task\adhoc_task {
         $newcount = count($lessons);
 
         $context = \context_module::instance($cm->id);
+        $course = get_course($cm->course);
         $subscribers = $DB->get_records('googlemeet_recording_subs', ['googlemeetid' => $googlemeetid]);
 
         foreach ($subscribers as $subscriber) {
@@ -96,19 +98,34 @@ class notify_new_recordings extends \core\task\adhoc_task {
                     '*',
                     IGNORE_MISSING
                 );
-                if (
-                    !$user || !is_enrolled($context, $user, 'mod/googlemeet:view', true) ||
-                        !has_capability('mod/googlemeet:view', $context, $user) ||
-                        !\core_availability\info_module::is_user_visible($cm, $user->id, false)
-                ) {
+                if (!$user || !self::can_open($user, $course, $cm, $context)) {
                     continue;
                 }
                 message_send(self::build_message($user, $googlemeet, $cm, $newcount, $lessons));
             } catch (\Throwable $e) {
                 mtrace('mod_googlemeet recording notification failed for user ' . $subscriber->userid . ': ' .
-                    $e->getMessage());
+                    \mod_googlemeet\local\log_text::one_line($e->getMessage()));
             }
         }
+    }
+
+    /**
+     * Whether a subscriber can open the course and the activity now.
+     *
+     * A subscription outlives the access it was made with. is_user_visible() says nothing about the
+     * course being hidden, so can_access_course() is asked as well; being enrolled is asked apart,
+     * because that one also answers yes for a course open to guests.
+     *
+     * @param \stdClass $user Subscriber.
+     * @param \stdClass $course Course record.
+     * @param \stdClass $cm Course-module record.
+     * @param \context_module $context Module context.
+     * @return bool
+     */
+    protected static function can_open(\stdClass $user, \stdClass $course, \stdClass $cm, \context_module $context): bool {
+        return is_enrolled($context, $user, 'mod/googlemeet:view', true)
+            && can_access_course($course, $user, '', true)
+            && \core_availability\info_module::is_user_visible($cm, $user->id, false);
     }
 
     /**
@@ -156,7 +173,7 @@ class notify_new_recordings extends \core\task\adhoc_task {
     }
 
     /**
-     * Lessons to announce: visible, non-deleted new recordings with their readable title and,
+     * Lessons to announce: the new class recordings students can see, with their readable title and,
      * when available and allowed, a short AI summary and the chapter list.
      *
      * @param \stdClass $googlemeet Activity record.
@@ -172,12 +189,12 @@ class notify_new_recordings extends \core\task\adhoc_task {
 
         [$insql, $params] = $DB->get_in_or_equal($recordingids, SQL_PARAMS_NAMED);
         $params['googlemeetid'] = (int)$googlemeet->id;
-        $recordings = $DB->get_records_select(
-            'googlemeet_recordings',
-            "googlemeetid = :googlemeetid AND deleted = 0 AND visible = 1 AND id $insql",
-            $params,
-            'createdtime ASC, id ASC',
-            'id, name, createdtime'
+        $recordings = $DB->get_records_sql(
+            "SELECT r.id, r.name, r.createdtime
+               FROM {googlemeet_recordings} r
+              WHERE r.googlemeetid = :googlemeetid AND " . class_recordings::sql('r') . " AND r.id $insql
+           ORDER BY r.createdtime ASC, r.id ASC",
+            $params
         );
         if (!$recordings) {
             return [];

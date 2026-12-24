@@ -198,7 +198,11 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
                 [$this->rec[$i]->id]
             ),
             'attempts' => $DB->count_records_select('googlemeet_practice_attempts', 'googlemeetid = ?' . $u, [$gmid]),
-            'attendance' => $DB->count_records_select('googlemeet_attendance', 'googlemeetid = ?' . $u, [$gmid]),
+            'attendance' => $DB->count_records_select(
+                'googlemeet_attendance',
+                "googlemeetid = ? AND matchedby <> 'erased'" . $u,
+                [$gmid]
+            ),
             'reviewer' => $DB->count_records_select(
                 'googlemeet_ai_analysis',
                 'recordingid = ? AND reviewedby ' . ($userid === null ? '> 0' : '= ' . $userid),

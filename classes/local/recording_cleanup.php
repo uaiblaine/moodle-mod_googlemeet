@@ -27,9 +27,10 @@ require_once($CFG->libdir . '/questionlib.php');
  * Central cascade delete of recordings and everything that hangs off them, the trash retention
  * purge, orphan detection for cli/cleanup_orphans.php and course reset.
  *
- * Every place that permanently removes recordings must go through purge_recordings() so no
- * dependent row (AI analysis, progress, practice attempts, material files, per-recording user
- * preferences, tagged practice questions) is left behind.
+ * Every place that permanently removes recordings must go through purge_recordings(), or
+ * delete_recordings() when their activity goes too, so no dependent row (AI analysis, progress,
+ * practice attempts, material files, per-recording user preferences, tagged practice questions) is
+ * left behind.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -44,6 +45,12 @@ class recording_cleanup {
 
     /** @var string trashreason of a recording the Drive sync moved to the trash (never purged automatically). */
     public const TRASH_SYNC = 'sync';
+
+    /**
+     * @var string trashreason of a recording deleted for good. The row stays, emptied, only so that the sync knows the
+     *     file and does not import it again: no list, count, restore, report or backup may show it.
+     */
+    public const TRASH_PURGED = 'purged';
 
     /** @var int Maximum recordings purged by one run of the retention task. */
     public const PURGE_BATCH = 500;
@@ -73,7 +80,136 @@ class recording_cleanup {
     }
 
     /**
-     * Permanently delete recordings and all their dependents.
+     * Whether the sync may bring a trashed recording back when it finds its file.
+     *
+     * Only what the sync itself trashed comes back. What a person trashed or deleted for good stays so
+     * whatever Drive holds, and so does a row that does not say who trashed it.
+     *
+     * @param \stdClass $recording Row with deleted and trashreason.
+     * @return bool
+     */
+    public static function sync_may_restore(\stdClass $recording): bool {
+        return !empty($recording->deleted) && (string)$recording->trashreason === self::TRASH_SYNC;
+    }
+
+    /**
+     * Whether a person may take a recording out of the trash or delete it for good.
+     *
+     * @param \stdClass|false $recording Row with deleted and trashreason, false when there is none.
+     * @return bool
+     */
+    public static function is_in_trash($recording): bool {
+        return $recording && !empty($recording->deleted) && (string)$recording->trashreason !== self::TRASH_PURGED;
+    }
+
+    /**
+     * The trash of an activity as teachers see it, last trashed first: nothing deleted for good.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return \stdClass[] Rows with id, name, createdtime, timedeleted and trashreason.
+     */
+    public static function trashed_recordings(int $googlemeetid): array {
+        global $DB;
+        return $DB->get_records_select(
+            'googlemeet_recordings',
+            'googlemeetid = ? AND deleted = 1 AND trashreason <> ?',
+            [$googlemeetid, self::TRASH_PURGED],
+            'timedeleted DESC, createdtime DESC',
+            'id, name, createdtime, timedeleted, trashreason'
+        );
+    }
+
+    /**
+     * Permanently delete recordings of an activity that stays, and all their dependents.
+     *
+     * The files stay on the organiser's Drive, so each row is emptied and kept as {@see self::TRASH_PURGED}:
+     * without it the next sync would import the file as a new recording. The caller is responsible for
+     * checking that the recordings belong to the activity of $context.
+     *
+     * @param int[] $recordingids Recording ids.
+     * @param \context_module|null $context Module context of the activity that owns them.
+     * @return array Counters, see empty_stats().
+     */
+    public static function purge_recordings(array $recordingids, ?\context_module $context): array {
+        global $DB;
+
+        $recordingids = self::clean_ids($recordingids);
+        // Emptied before the dependents go: whatever is still writing about the recording finds it deleted.
+        $purged = 0;
+        foreach (array_chunk($recordingids, self::CHUNK) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED);
+            $purged += $DB->count_records_select('googlemeet_recordings', "id $insql", $params);
+            $now = time();
+            // The Drive id stays, and timeshared until the file is unshared.
+            $DB->execute(
+                "UPDATE {googlemeet_recordings}
+                    SET deleted = 1, visible = 0, trashreason = :reason, timedeleted = :now1, timemodified = :now2,
+                        name = '', createdtime = 0, duration = '', durationseconds = NULL, webviewlink = '',
+                        transcripttext = NULL, transcriptfileid = NULL, notestext = NULL, notesdocid = NULL,
+                        notesreviewed = 0, sessionid = NULL, conferencerecord = NULL, recordingstart = 0,
+                        recordingend = 0, placementmanual = 0, timelinked = 0
+                  WHERE id $insql",
+                $params + ['reason' => self::TRASH_PURGED, 'now1' => $now, 'now2' => $now]
+            );
+        }
+        $stats = self::delete_dependents($recordingids, $context, $context !== null);
+        $stats['recordings'] = $purged;
+        if ($recordingids) {
+            recording_sharing::queue_for_rows($recordingids);
+        }
+        return $stats;
+    }
+
+    /**
+     * Store that a file was deleted for good in an activity that never had it: the row {@see self::purge_recordings()}
+     * leaves, for a copy of the activity it was deleted in.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param string $driveid Drive id; anything else is ignored, and so is a file the activity has a row of.
+     * @param int $timedeleted When it was deleted.
+     * @return void
+     */
+    public static function add_deletion(int $googlemeetid, string $driveid, int $timedeleted): void {
+        global $DB;
+
+        if (
+            !preg_match('/^[\w-]{1,255}$/D', $driveid)
+                || $DB->record_exists('googlemeet_recordings', ['googlemeetid' => $googlemeetid, 'recordingid' => $driveid])
+        ) {
+            return;
+        }
+        $now = time();
+        $DB->insert_record('googlemeet_recordings', (object)[
+            'googlemeetid' => $googlemeetid,
+            'recordingid' => $driveid,
+            'name' => '',
+            'duration' => '',
+            'webviewlink' => '',
+            'visible' => 0,
+            'deleted' => 1,
+            'trashreason' => self::TRASH_PURGED,
+            'timedeleted' => max(0, min($now, $timedeleted)),
+            'timemodified' => $now,
+        ]);
+    }
+
+    /**
+     * Whether a stored row makes its file belong to the row's activity, for another activity whose sync found it.
+     *
+     * What a person trashed or deleted for good keeps the file out of the other activities of the course too: they
+     * have the same students. Another course may have it.
+     *
+     * @param \stdClass $row deleted, trashreason and course (of its activity) of a stored row.
+     * @param int $course Course of the activity asking.
+     * @return bool
+     */
+    public static function keeps_file_from(\stdClass $row, int $course): bool {
+        $bypeople = !empty($row->deleted) && !self::sync_may_restore($row);
+        return !$bypeople || (int)$row->course === $course;
+    }
+
+    /**
+     * Delete the rows of recordings whose activity goes too, and all their dependents.
      *
      * The caller is responsible for checking that the recordings belong to the activity of
      * $context. With a null context (the activity is already gone) material files are looked up
@@ -84,7 +220,7 @@ class recording_cleanup {
      * @param bool $includequestions Also delete (or hide when in use) the tagged practice questions.
      * @return array Counters, see empty_stats().
      */
-    public static function purge_recordings(
+    public static function delete_recordings(
         array $recordingids,
         ?\context_module $context,
         bool $includequestions = true
@@ -191,7 +327,7 @@ class recording_cleanup {
      * @param int[] $recordingids Recording ids.
      * @return int Number of preference rows deleted.
      */
-    protected static function delete_preferences(array $recordingids): int {
+    public static function delete_preferences(array $recordingids): int {
         global $DB;
 
         $names = [];
@@ -319,7 +455,7 @@ class recording_cleanup {
      *     false: core deletes the whole module question bank itself right after.
      * @return array Counters, see empty_stats().
      */
-    public static function purge_instance_recordings(
+    public static function delete_instance_recordings(
         int $googlemeetid,
         ?\context_module $context,
         bool $includequestions = true
@@ -327,7 +463,7 @@ class recording_cleanup {
         global $DB;
 
         $ids = $DB->get_fieldset_select('googlemeet_recordings', 'id', 'googlemeetid = ?', [$googlemeetid]);
-        return self::purge_recordings($ids, $context, $includequestions);
+        return self::delete_recordings($ids, $context, $includequestions);
     }
 
     /**
@@ -335,16 +471,16 @@ class recording_cleanup {
      *
      * Recordings, AI content and questions are kept; viewing progress, practice attempts,
      * recording subscriptions, notification bookkeeping, per-recording preferences and Meet
-     * attendance go.
+     * attendance go. The attendance comes last: it alone waits for a lock, which can stay taken.
      *
      * @param int[] $googlemeetids Activity instance ids.
-     * @return array Counters keyed by kind.
+     * @return array Counters keyed by kind; 'attendancebusy' counts the activities whose attendance is still there.
      */
     public static function delete_user_data(array $googlemeetids): array {
         global $DB;
 
         $stats = ['progress' => 0, 'attempts' => 0, 'subscriptions' => 0, 'preferences' => 0, 'notifications' => 0,
-            'attendance' => 0];
+            'attendance' => 0, 'attendancebusy' => 0];
         $googlemeetids = self::clean_ids($googlemeetids);
         if (!$googlemeetids) {
             return $stats;
@@ -368,13 +504,17 @@ class recording_cleanup {
         $stats['notifications'] = $DB->count_records_select('googlemeet_notify_done', $eventselect, $params);
         $DB->delete_records_select('googlemeet_notify_done', $eventselect, $params);
 
-        // Attendance read from Google Meet is student data too (names, Google ids). The fetch state
-        // is kept but marked done and emptied, so the task does not read those sessions again.
-        $stats['attendance'] = $DB->count_records_select('googlemeet_attendance', "googlemeetid $insql", $params);
-        $DB->delete_records_select('googlemeet_attendance', "googlemeetid $insql", $params);
-        $DB->execute("UPDATE {googlemeet_attendance_sync}
-                         SET status = 'done', participants = 0, matched = 0, message = NULL, nextattempt = 0
-                       WHERE googlemeetid $insql", $params);
+        // Attendance read from Google Meet is student data too (names, Google ids).
+        foreach ($googlemeetids as $googlemeetid) {
+            try {
+                $stats['attendance'] += attendance\privacy::delete($googlemeetid);
+            } catch (\moodle_exception $e) {
+                if ($e->errorcode !== 'attendance_busy') {
+                    throw $e;
+                }
+                $stats['attendancebusy']++;
+            }
+        }
 
         return $stats;
     }
@@ -480,12 +620,47 @@ class recording_cleanup {
         foreach ($bygooglemeet as $googlemeetid => $ids) {
             $cm = get_coursemodule_from_instance('googlemeet', $googlemeetid, 0, false, IGNORE_MISSING);
             $context = $cm ? \context_module::instance($cm->id, IGNORE_MISSING) : null;
-            $result = self::purge_recordings($ids, $context ?: null);
+            // An activity that is gone has no sync to keep the file from.
+            $result = $DB->record_exists('googlemeet', ['id' => $googlemeetid])
+                ? self::purge_recordings($ids, $context ?: null)
+                : self::delete_recordings($ids, null);
             foreach ($result as $key => $value) {
                 $stats[$key] += $value;
             }
         }
         return $stats;
+    }
+
+    /**
+     * Empty the transcripts and notes that hold the error Google answered instead of the document.
+     *
+     * Only a text that is that JSON error and nothing else is emptied; the document ids stay, so a sync of a
+     * recent recording reads the document again. Notes a teacher released were never notes: what arrives
+     * later waits for its own release.
+     *
+     * @return int Rows changed.
+     */
+    public static function drop_error_bodies(): int {
+        global $DB;
+
+        $changed = 0;
+        foreach (['transcripttext' => [], 'notestext' => ['notesreviewed' => 0]] as $field => $also) {
+            $rows = $DB->get_recordset_select(
+                'googlemeet_recordings',
+                $DB->sql_like($field, ':pattern'),
+                ['pattern' => '{%error%'],
+                '',
+                "id, $field"
+            );
+            foreach ($rows as $row) {
+                if (\mod_googlemeet\rest::is_error_body($row->$field)) {
+                    $DB->update_record('googlemeet_recordings', (object)(['id' => $row->id, $field => null] + $also));
+                    $changed++;
+                }
+            }
+            $rows->close();
+        }
+        return $changed;
     }
 
     /**
@@ -505,7 +680,8 @@ class recording_cleanup {
               WHERE g.id IS NULL"
         );
 
-        // Rows whose recording no longer exists.
+        // Rows whose recording no longer exists. An emptied row of a recording deleted for good is no recording.
+        $purged = "r.trashreason = '" . self::TRASH_PURGED . "'";
         foreach (
             [
             'analysis' => 'googlemeet_ai_analysis',
@@ -515,14 +691,14 @@ class recording_cleanup {
             $orphans[$key] = self::ids_sql(
                 "SELECT x.id FROM {{$table}} x
               LEFT JOIN {googlemeet_recordings} r ON r.id = x.recordingid
-                  WHERE r.id IS NULL"
+                  WHERE r.id IS NULL OR $purged"
             );
         }
         $orphans['attempts'] = self::ids_sql(
             "SELECT x.id FROM {googlemeet_practice_attempts} x
           LEFT JOIN {googlemeet_recordings} r ON r.id = x.recordingid
           LEFT JOIN {googlemeet} g ON g.id = x.googlemeetid
-              WHERE r.id IS NULL OR g.id IS NULL"
+              WHERE r.id IS NULL OR g.id IS NULL OR $purged"
         );
 
         // Rows whose activity no longer exists.
@@ -566,7 +742,7 @@ class recording_cleanup {
         $orphans['files'] = self::ids_sql(
             "SELECT f.id FROM {files} f
           LEFT JOIN {googlemeet_recordings} r ON r.id = f.itemid
-              WHERE f.component = :component AND f.filearea = :filearea AND r.id IS NULL",
+              WHERE f.component = :component AND f.filearea = :filearea AND (r.id IS NULL OR $purged)",
             ['component' => 'mod_googlemeet', 'filearea' => 'recordingmaterial']
         );
 
@@ -651,7 +827,7 @@ class recording_cleanup {
 
         $result = [];
         if (!empty($orphans['recordings'])) {
-            $stats = self::purge_recordings($orphans['recordings'], null);
+            $stats = self::delete_recordings($orphans['recordings'], null);
             $result['recordings'] = $stats['recordings'];
         }
 
@@ -713,7 +889,7 @@ class recording_cleanup {
     }
 
     /**
-     * Which of the given recording ids still exist.
+     * Which of the given recording ids still exist; one deleted for good does not.
      *
      * @param int[] $ids Recording ids.
      * @return array Map id => true.
@@ -724,7 +900,9 @@ class recording_cleanup {
         $existing = [];
         foreach (array_chunk(self::clean_ids($ids), self::CHUNK) as $chunk) {
             [$insql, $params] = $DB->get_in_or_equal($chunk);
-            foreach ($DB->get_fieldset_select('googlemeet_recordings', 'id', "id $insql", $params) as $id) {
+            $params[] = self::TRASH_PURGED;
+            $select = "id $insql AND trashreason <> ?";
+            foreach ($DB->get_fieldset_select('googlemeet_recordings', 'id', $select, $params) as $id) {
                 $existing[(int)$id] = true;
             }
         }

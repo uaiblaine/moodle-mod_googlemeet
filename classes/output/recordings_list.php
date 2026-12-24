@@ -19,9 +19,12 @@ namespace mod_googlemeet\output;
 use context_module;
 use mod_googlemeet\client;
 use mod_googlemeet\local\recording_format;
+use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recording_search;
+use mod_googlemeet\local\recording_span;
 use mod_googlemeet\local\recordings;
+use mod_googlemeet\local\report_builder;
 use moodle_url;
 use single_button;
 use stdClass;
@@ -29,7 +32,7 @@ use stdClass;
 /**
  * The recordings panel of the activity view (mod_googlemeet/recordingstable and
  * mod_googlemeet/syncbutton): filters, pagination, per-lesson progress or the students' counts
- * for teachers, the trash and the Google Drive sync panel.
+ * for teachers, the other videos of the meeting, the trash and the Google Drive sync panel.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -120,6 +123,8 @@ class recordings_list {
             if (isset($lessontitles[$recording->id])) {
                 $recording->displayname = $lessontitles[$recording->id]['title'];
             }
+            // The text quotes the name, so it is built plain and escaped whole where it becomes an attribute.
+            $recording->actionslabel = get_string('list_actions_aria', 'googlemeet', $recording->displayname);
         }
 
         // Apply filters in PHP (topics are stored as JSON; this stays DB-portable).
@@ -132,6 +137,10 @@ class recordings_list {
         if (trim((string)$topic) !== '') {
             $allrecordings = recording_search::filter_recordings_by_topic($allrecordings, (string)$topic);
         }
+        // Other videos of the meeting are listed apart, below the class recordings and outside their
+        // pages, their count and the viewing filter.
+        [$allrecordings, $extras] = self::split_by_placement($allrecordings);
+
         $progresssummary = hero::get_progress_summary($googlemeet, $context);
         $showprogresssummary = !$hascapability && $progresssummary['total'] > 0;
         $pendingonly = $pendingonly && $showprogresssummary;
@@ -165,7 +174,11 @@ class recordings_list {
 
         // Teachers see their students' activity per lesson instead of their own viewing progress.
         $teacherstats = ($hascapability && !empty($recordings))
-            ? self::get_recordings_student_stats($context, $recordingids) : [];
+            ? self::get_recordings_student_stats(
+                $context,
+                $recordingids,
+                (new report_builder($googlemeet, $cm, $context))->get_fenced_student_ids()
+            ) : [];
 
         // Page-level aggregates instead of one question/file query per recording.
         $pagerecordingids = array_map(static fn($r) => (int)$r->id, $recordings);
@@ -225,6 +238,28 @@ class recordings_list {
                 ['id' => $cm->id, 'recording' => $recording->id]
             ))->out(false);
         }
+        // Recorded span beside the schedule, for the class recordings of the page and every extra.
+        $spansessions = recording_span::sessions_for(array_merge($recordings, $extras));
+        foreach ($recordings as $recording) {
+            foreach (recording_span::context($recording, $spansessions) as $key => $value) {
+                $recording->$key = $value;
+            }
+        }
+        foreach ($extras as $extra) {
+            $extra->isextra = true;
+            $extra->huburl = (new moodle_url(
+                '/mod/googlemeet/view.php',
+                ['id' => $cm->id, 'recording' => $extra->id]
+            ))->out(false);
+            $extra->managematerialsurl = (new moodle_url(
+                '/mod/googlemeet/material.php',
+                ['id' => $cm->id, 'recording' => $extra->id]
+            ))->out(false);
+            $extra->materialcount = 0;
+            foreach (recording_span::context($extra, $spansessions) as $key => $value) {
+                $extra->$key = $value;
+            }
+        }
         $prevgroup = null;
         foreach ($recordings as $recording) {
             $recording->showdategroup = ($recording->dategroup !== $prevgroup);
@@ -249,12 +284,7 @@ class recordings_list {
         $canpurge = has_capability('mod/googlemeet:removerecording', $context);
         $deletedrecordings = [];
         if ($hascapability) {
-            $deletedrecords = $DB->get_records(
-                'googlemeet_recordings',
-                ['googlemeetid' => $googlemeet->id, 'deleted' => 1],
-                'timedeleted DESC, createdtime DESC',
-                'id,name,createdtime,timedeleted,trashreason'
-            );
+            $deletedrecords = \mod_googlemeet\local\recording_cleanup::trashed_recordings((int)$googlemeet->id);
             $retentiondays = \mod_googlemeet\local\recording_cleanup::get_retention_days();
             foreach ($deletedrecords as $deletedrecording) {
                 $deletedrecordings[] = [
@@ -351,6 +381,11 @@ class recordings_list {
         $html .= $OUTPUT->render_from_template('mod_googlemeet/recordingstable', [
             'recordings' => $recordings,
             'hasrecordings' => !empty($recordings),
+            // Students only get the visible extras ($params above); with none, the section is absent.
+            'extras' => array_values($extras),
+            'hasextras' => !empty($extras),
+            'extracount' => count($extras),
+            'extrashelp' => get_string('recordingextras_help', 'googlemeet', recording_locator::extra_minutes()),
             'coursemoduleid' => $cm->id,
             'hascapability' => $hascapability,
             'aienabled' => $aienabled,
@@ -433,7 +468,12 @@ class recordings_list {
                 if ($cansync) {
                     $url = new moodle_url($PAGE->url);
                     $url->param('sync', true);
-                    $syncbutton = new single_button($url, get_string('syncwithgoogledrive', 'googlemeet'), 'post', true);
+                    $syncbutton = new single_button(
+                        $url,
+                        get_string('syncwithgoogledrive', 'googlemeet'),
+                        'post',
+                        single_button::BUTTON_PRIMARY
+                    );
                     $syncbutton = $OUTPUT->render($syncbutton);
                 }
             }
@@ -461,6 +501,25 @@ class recordings_list {
     }
 
     /**
+     * Split recordings into class recordings and other videos of the meeting, keeping their order.
+     *
+     * @param stdClass[] $recordings Recordings as {@see recordings::list_recordings()} returns them.
+     * @return array [class recordings, extras], both lists.
+     */
+    public static function split_by_placement(array $recordings): array {
+        $main = [];
+        $extras = [];
+        foreach ($recordings as $recording) {
+            if (($recording->placement ?? recording_locator::PLACEMENT_MAIN) === recording_locator::PLACEMENT_EXTRA) {
+                $extras[] = $recording;
+            } else {
+                $main[] = $recording;
+            }
+        }
+        return [$main, $extras];
+    }
+
+    /**
      * Per-recording count of students who opened / completed each recording (teacher list view).
      *
      * "Opened" means a googlemeet_recording_progress row exists (some viewing time was recorded). Users who can
@@ -468,12 +527,17 @@ class recordings_list {
      *
      * @param context_module $context Module context.
      * @param int[] $recordingids Recordings on the current page.
+     * @param int[]|null $studentids Only these students, for a viewer fenced to groups; null = everybody.
      * @return stdClass[] Keyed by recording id: {recordingid, opened, completedcount}.
      */
-    public static function get_recordings_student_stats(context_module $context, array $recordingids): array {
+    public static function get_recordings_student_stats(
+        context_module $context,
+        array $recordingids,
+        ?array $studentids = null
+    ): array {
         global $DB;
 
-        if (empty($recordingids)) {
+        if (empty($recordingids) || $studentids === []) {
             return [];
         }
         [$insql, $params] = $DB->get_in_or_equal($recordingids, SQL_PARAMS_NAMED, 'statsrid');
@@ -483,6 +547,11 @@ class recordings_list {
             [$notinsql, $notinparams] = $DB->get_in_or_equal($editorids, SQL_PARAMS_NAMED, 'statsuid', false);
             $where .= " AND p.userid {$notinsql}";
             $params += $notinparams;
+        }
+        if ($studentids !== null) {
+            [$studentsql, $studentparams] = $DB->get_in_or_equal($studentids, SQL_PARAMS_NAMED, 'statsstu');
+            $where .= " AND p.userid {$studentsql}";
+            $params += $studentparams;
         }
         return $DB->get_records_sql(
             "SELECT p.recordingid, COUNT(1) AS opened, SUM(p.completed) AS completedcount

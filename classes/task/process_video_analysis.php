@@ -19,6 +19,9 @@ namespace mod_googlemeet\task;
 use mod_googlemeet\gemini_client;
 use mod_googlemeet\gemini_transient_exception;
 use mod_googlemeet\ai_service;
+use mod_googlemeet\local\erased_texts;
+use mod_googlemeet\local\http;
+use mod_googlemeet\local\log_text;
 use mod_googlemeet\subtitle_extractor;
 use core\task\adhoc_task;
 use stdClass;
@@ -39,6 +42,9 @@ use stdClass;
 class process_video_analysis extends adhoc_task {
     /** @var int Largest video the task downloads and uploads (2 GiB, the Gemini File API limit). */
     const MAX_VIDEO_BYTES = 2147483648;
+
+    /** @var int Largest page read while looking for Drive's virus-scan confirmation. */
+    const MAX_PROBE_BYTES = 2097152;
 
     /**
      * Get the task name.
@@ -75,17 +81,28 @@ class process_video_analysis extends adhoc_task {
             return;
         }
 
+        $aiservice = new ai_service();
         if (!empty($recording->deleted)) {
             mtrace("Recording {$recordingid} is in trash, marking analysis as non-processable.");
-            $aiservice = new ai_service();
             $aiservice->record_permanent_failure($analysisid, 'recording_deleted');
             return;
         }
 
-        // Update status to processing.
-        $analysis->status = 'processing';
-        $analysis->timemodified = time();
-        $DB->update_record('googlemeet_ai_analysis', $analysis);
+        // Neither the subtitles nor the video of a recording whose texts were erased make them again.
+        try {
+            erased_texts::require_not_erased((int)$recordingid);
+        } catch (\moodle_exception $e) {
+            mtrace("The texts of recording {$recordingid} were erased; nothing to analyse.");
+            $aiservice->record_permanent_failure($analysisid, $e->getMessage());
+            return;
+        }
+
+        // The stamp of this run: its result is stored only while the row still carries it.
+        $run = $aiservice->begin_run((int)$analysisid);
+        if ($run === null) {
+            mtrace("Analysis {$analysisid} was saved by a teacher while this task waited; nothing to do.");
+            return;
+        }
 
         try {
             $client = new gemini_client();
@@ -106,8 +123,9 @@ class process_video_analysis extends adhoc_task {
                 if (!empty($transcript)) {
                     mtrace("Subtitles extracted (" . strlen($transcript) . " chars). Using text-based analysis...");
 
-                    // Save transcript to recording for future use.
-                    $DB->set_field('googlemeet_recordings', 'transcripttext', $transcript, ['id' => $recording->id]);
+                    // Save transcript to recording for future use, unless its texts were erased while they were read.
+                    erased_texts::require_not_erased((int)$recording->id);
+                    erased_texts::store_transcript((int)$recording->id, $transcript);
                     $recording->transcripttext = $transcript;
 
                     $result = $this->analyze_with_transcript($client, $recording);
@@ -121,58 +139,55 @@ class process_video_analysis extends adhoc_task {
                     // in a transient-retry state would otherwise be re-picked by
                     // ai_service::get_due_analyses() on every run.
                     mtrace("Subtitle extraction failed and forcedownload=false. Aborting without video download.");
-                    $analysis->status = 'failed';
-                    $analysis->error = 'ai_subtitles_unavailable';
-                    $analysis->nextretry = 0;
-                    $analysis->timemodified = time();
-                    $DB->update_record('googlemeet_ai_analysis', $analysis);
+                    $aiservice->finish_run((int)$analysisid, $run, [
+                        'status' => 'failed',
+                        'error' => 'ai_subtitles_unavailable',
+                        'nextretry' => 0,
+                    ]);
                     return;
                 }
             }
 
             // Update the analysis record with results.
-            $analysis->summary = $result->summary;
-            $analysis->keypoints = json_encode($result->keypoints);
-            $analysis->topics = json_encode($result->topics);
-            $analysis->chapters = json_encode($result->chapters ?? []);
-            // The analysis transcript is Gemini's (empty for a transcript-based analysis); readers fall
-            // back to the recording's own transcript, which is not copied here.
-            $analysis->transcript = $result->transcript;
-            $analysis->language = $result->language;
-            $analysis->status = 'completed';
-            $analysis->error = null;
-            $analysis->aimodel = $client->get_last_used_model() ?? $client->get_model();
-            // Clear the retry bookkeeping now the analysis has succeeded.
-            $analysis->retrycount = 0;
-            $analysis->nextretry = 0;
-            $analysis->timemodified = time();
-            // New AI text waits for a teacher review before students see it.
-            foreach (\mod_googlemeet\local\ai_review::unreviewed_fields() as $key => $value) {
-                $analysis->$key = $value;
-            }
-            $DB->update_record('googlemeet_ai_analysis', $analysis);
+            $stored = $aiservice->finish_run((int)$analysisid, $run, [
+                'summary' => $result->summary,
+                'keypoints' => json_encode($result->keypoints),
+                'topics' => json_encode($result->topics),
+                'chapters' => json_encode($result->chapters ?? []),
+                // The analysis transcript is Gemini's (empty for a transcript-based analysis); readers fall
+                // back to the recording's own transcript, which is not copied here.
+                'transcript' => $result->transcript,
+                'language' => $result->language,
+                'status' => 'completed',
+                'error' => null,
+                'aimodel' => $client->get_last_used_model() ?? $client->get_model(),
+                // Clear the retry bookkeeping now the analysis has succeeded.
+                'retrycount' => 0,
+                'nextretry' => 0,
+                'forcedownload' => 0,
+                // New AI text waits for a teacher review before students see it.
+            ] + \mod_googlemeet\local\ai_review::unreviewed_fields());
 
-            mtrace("Analysis saved successfully.");
+            mtrace($stored ? "Analysis saved successfully."
+                : "The analysis was saved or requested again meanwhile; this result is discarded.");
         } catch (gemini_transient_exception $e) {
             // Transient error (rate limit / overload): schedule a bounded retry with back-off. The
             // scheduled process_ai_analysis task re-picks the row once nextretry elapses, up to
             // ai_service::MAX_TRANSIENT_RETRIES.
-            mtrace("Transient error: " . $e->getMessage() . " (scheduling retry if attempts remain).");
-            $aiservice = new ai_service();
-            $aiservice->record_transient_failure($analysisid, (int) ($analysis->retrycount ?? 0), $e->getMessage());
+            mtrace("Transient error: " . log_text::one_line($e->getMessage()) . " (scheduling retry if attempts remain).");
+            $fields = ai_service::transient_failure_fields((int)($analysis->retrycount ?? 0), $e->getMessage());
+            $aiservice->finish_run((int)$analysisid, $run, $fields);
         } catch (\mod_googlemeet\gemini_safety_exception $e) {
             // Content blocked by Gemini's safety filters. Retrying the same content gives the same
             // result, so no automatic retry, but the stored error explains it to the teacher.
-            mtrace("Blocked by Gemini safety filters: " . ($e->debuginfo ?? ''));
-            $aiservice = new ai_service();
-            $aiservice->record_permanent_failure($analysisid, $e->get_user_message());
+            mtrace("Blocked by Gemini safety filters: " . log_text::one_line($e->debuginfo ?? ''));
+            $aiservice->finish_run((int)$analysisid, $run, ai_service::permanent_failure_fields($e->get_user_message()));
         } catch (\Throwable $e) {
-            mtrace("Error: " . $e->getMessage());
+            mtrace("Error: " . log_text::one_line($e->getMessage()));
 
             // Permanent error, PHP errors included (they would leave the row 'processing' until the stuck
             // check): mark failed and do not retry automatically.
-            $aiservice = new ai_service();
-            $aiservice->record_permanent_failure($analysisid, $e->getMessage());
+            $aiservice->finish_run((int)$analysisid, $run, ai_service::permanent_failure_fields($e->getMessage()));
         }
     }
 
@@ -197,7 +212,7 @@ class process_video_analysis extends adhoc_task {
      * @param stdClass $recording The recording record
      * @return string|null The parsed transcript or null on failure
      */
-    private function try_extract_subtitles(stdClass $recording): ?string {
+    protected function try_extract_subtitles(stdClass $recording): ?string {
         $extractor = new subtitle_extractor(get_config('googlemeet', 'subtitlelanguage') ?: 'es');
         return $extractor->extract($recording->webviewlink);
     }
@@ -233,7 +248,7 @@ class process_video_analysis extends adhoc_task {
             // Upload to Gemini File API.
             mtrace("Uploading to Gemini File API...");
             $filedata = $client->upload_video_file($tempfile, $mimetype, $recording->name);
-            mtrace("Uploaded successfully. File name: {$filedata->name}");
+            mtrace("Uploaded successfully. File name: " . log_text::one_line($filedata->name));
 
             // Wait for file to be processed.
             mtrace("Waiting for file processing...");
@@ -260,7 +275,7 @@ class process_video_analysis extends adhoc_task {
                     $client->delete_file($filedata->name);
                     mtrace("Cleaned up Gemini file.");
                 } catch (\Throwable $e) {
-                    mtrace("Warning: could not delete Gemini file {$filedata->name}: " . $e->getMessage());
+                    mtrace("Warning: could not delete the Gemini file: " . log_text::one_line($e->getMessage()));
                 }
             }
 
@@ -338,44 +353,6 @@ class process_video_analysis extends adhoc_task {
     }
 
     /**
-     * The \curl options of a Drive download: timeouts, redirects and the byte cap.
-     *
-     * A huge response is cut early instead of filling the disk before the size check after the
-     * download. CURLOPT_MAXFILESIZE_LARGE refuses a body whose announced length is above
-     * {@see self::MAX_VIDEO_BYTES}; libcurl before 8.4.0 does not apply it to a body of unknown length
-     * (chunked), so the progress callback aborts the transfer once it passes the cap.
-     *
-     * @param int $timeout Total timeout in seconds.
-     * @param int $maxredirs Most redirects to follow.
-     * @return array
-     */
-    public static function download_curl_options(int $timeout, int $maxredirs): array {
-        return [
-            'CURLOPT_CONNECTTIMEOUT' => 60,
-            'CURLOPT_TIMEOUT' => $timeout,
-            'CURLOPT_FOLLOWLOCATION' => true,
-            'CURLOPT_MAXREDIRS' => $maxredirs,
-            'CURLOPT_MAXFILESIZE_LARGE' => self::MAX_VIDEO_BYTES,
-            'CURLOPT_NOPROGRESS' => false,
-            'CURLOPT_PROGRESSFUNCTION' => [self::class, 'download_progress'],
-        ];
-    }
-
-    /**
-     * cURL progress callback of a Drive download: abort once the body passes the byte cap.
-     *
-     * @param mixed $handle The cURL handle (unused).
-     * @param int|float $downloadtotal Bytes expected, 0 when unknown (unused).
-     * @param int|float $downloaded Bytes received so far.
-     * @param int|float $uploadtotal Bytes to send (unused).
-     * @param int|float $uploaded Bytes sent (unused).
-     * @return int Non-zero aborts the transfer with CURLE_ABORTED_BY_CALLBACK.
-     */
-    public static function download_progress($handle, $downloadtotal, $downloaded, $uploadtotal, $uploaded): int {
-        return $downloaded > self::MAX_VIDEO_BYTES ? 1 : 0;
-    }
-
-    /**
      * Download a file from Google Drive.
      *
      * @param string $fileid The Google Drive file ID
@@ -404,13 +381,7 @@ class process_video_analysis extends adhoc_task {
         mtrace("Attempting download from: {$downloadurl}");
 
         // First, try to get file size with a HEAD request.
-        $curl = new \curl();
-        $curl->setopt([
-            'CURLOPT_NOBODY' => true,
-            'CURLOPT_FOLLOWLOCATION' => true,
-            'CURLOPT_MAXREDIRS' => 5,
-            'CURLOPT_TIMEOUT' => 30,
-        ]);
+        $curl = http::create(30, self::MAX_VIDEO_BYTES);
         $curl->head($downloadurl);
         $info = $curl->get_info();
         $expectedsize = isset($info['download_content_length']) ? (int)$info['download_content_length'] : 0;
@@ -436,7 +407,7 @@ class process_video_analysis extends adhoc_task {
         } else {
             // Unknown file size - check for minimum 500MB free as safety.
             $freespace = disk_free_space($tempdir);
-            if ($freespace !== false && $freespace < 524288000) { // 500MB.
+            if ($freespace !== false && $freespace < 500 * 1024 * 1024) {
                 throw new \moodle_exception(
                     'ai_error',
                     'googlemeet',
@@ -450,13 +421,10 @@ class process_video_analysis extends adhoc_task {
         // (an HTML page) instead of the file. Probe the URL once: if the response is that page,
         // take its confirm token into the download URL. A direct (small-file) response is
         // discarded; the real download is the streaming pass below. The probe asks for the first
-        // MiB only, so a file Drive serves directly is never buffered whole in memory.
-        $probe = new \curl();
-        $probehtml = $probe->get(
-            $downloadurl,
-            [],
-            self::download_curl_options(120, 5) + ['CURLOPT_RANGE' => '0-1048575']
-        );
+        // MiB only and is cut soon after it, so a file Drive serves directly is never buffered whole
+        // in memory.
+        $probe = http::create(120, self::MAX_PROBE_BYTES);
+        $probehtml = $probe->get($downloadurl, [], ['CURLOPT_RANGE' => '0-1048575']);
         $confirm = is_string($probehtml) ? self::extract_confirm_token($probehtml) : null;
         if ($confirm !== null) {
             $downloadurl = self::build_drive_download_url($fileid, $confirm);
@@ -470,11 +438,10 @@ class process_video_analysis extends adhoc_task {
             throw new \moodle_exception('ai_error', 'googlemeet', '', 'Cannot create temp file');
         }
 
-        $curl2 = new \curl();
-        $curl2->setopt(self::download_curl_options(1800, 10) + ['CURLOPT_FILE' => $fp]);
+        $curl2 = http::create(1800, self::MAX_VIDEO_BYTES);
 
         try {
-            $curl2->get($downloadurl);
+            $curl2->get($downloadurl, [], ['CURLOPT_FILE' => $fp]);
         } finally {
             // Guarantee the handle is closed even if get() throws.
             if (is_resource($fp)) {
@@ -483,15 +450,21 @@ class process_video_analysis extends adhoc_task {
         }
 
         // A transfer cut by the byte cap (or by a timeout) leaves a truncated file: never upload it.
-        $errno = $curl2->get_errno();
-        if ($errno) {
+        $errno = (int)$curl2->get_errno();
+        $httpcode = (int)($curl2->get_info()['http_code'] ?? 0);
+        if ($errno || http::was_blocked($curl2) || http::is_transient(0, $httpcode)) {
             if (file_exists($tempfile)) {
                 unlink($tempfile);
             }
             if ($errno === CURLE_FILESIZE_EXCEEDED || $errno === CURLE_ABORTED_BY_CALLBACK) {
                 throw new \moodle_exception('ai_error', 'googlemeet', '', 'Video file exceeds 2GB limit');
             }
-            throw new \moodle_exception('ai_error', 'googlemeet', '', 'Download failed: ' . $curl2->error);
+            $message = 'Download failed: ' . ($curl2->error ?: ($httpcode ? "HTTP error {$httpcode}"
+                : get_string('curlsecurityurlblocked', 'admin')));
+            if (http::is_transient($errno, $httpcode)) {
+                throw new gemini_transient_exception($message);
+            }
+            throw new \moodle_exception('ai_error', 'googlemeet', '', $message);
         }
 
         $info = $curl2->get_info();

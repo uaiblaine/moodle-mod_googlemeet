@@ -16,21 +16,138 @@
 
 namespace mod_googlemeet\local;
 
-use core_date;
-use DateTime;
 use mod_googlemeet\helper;
+use mod_googlemeet\local\attendance\service as attendance_service;
 use stdClass;
 
 /**
  * The session schedule of an activity: holiday periods and cancelled dates, the session day, the
  * googlemeet_events rows built from the recurrence settings and their core calendar mirrors, the
- * upcoming-session list and the auto-sync retry reset.
+ * upcoming-session list and the auto-sync retry reset. Every date is a day of the schedule's timezone
+ * ({@see schedule_zone}).
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class schedule {
+    /** @var int Seconds a save waits for another one of the same activity. */
+    private const LOCK_TIMEOUT = 10;
+
+    /**
+     * Take the lock every writer of an activity's schedule holds. The caller releases it in a finally.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return \core\lock\lock
+     * @throws \moodle_exception When another save holds it for too long.
+     */
+    public static function lock(int $googlemeetid): \core\lock\lock {
+        $lock = \core\lock\lock_config::get_lock_factory('mod_googlemeet')
+            ->get_lock('schedule_' . $googlemeetid, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            throw new \moodle_exception('locktimeout');
+        }
+        return $lock;
+    }
+
+    /**
+     * Store an edited activity with its holidays, cancelled dates and sessions, and queue the Google Calendar
+     * patch when the edit changed what the Google event holds.
+     *
+     * The patch is queued last: a task that starts at once must find everything it sends already stored.
+     *
+     * @param stdClass $googlemeet Form data ready for update_record(): days as JSON, null without recurrence.
+     * @return bool Result of the update.
+     */
+    public static function save_edited(stdClass $googlemeet): bool {
+        global $DB, $USER;
+
+        $id = (int)$googlemeet->id;
+        $lock = self::lock($id);
+        try {
+            schedule_zone::ensure_locked($id);
+            $before = $DB->get_record('googlemeet', ['id' => $id], '*', MUST_EXIST);
+            // The timezone belongs to the activity, not to whoever saves it.
+            $googlemeet->timezone = $before->timezone;
+            $holidaysbefore = self::get_holidays($id);
+            $bodybefore = calendar_sync::current_body($before);
+
+            $updated = $DB->update_record('googlemeet', $googlemeet);
+            self::save_holidays($googlemeet);
+            self::save_cancelled($googlemeet);
+
+            $movedfrom = null;
+            if (empty($before->addmultiply) && empty($googlemeet->addmultiply)) {
+                $movedfrom = self::start_on(schedule_zone::day((int)$before->eventdate, $before->timezone), $before);
+            }
+            self::merge_events($googlemeet, self::construct_events_data_for_add($googlemeet), $holidaysbefore, $movedfrom);
+        } finally {
+            $lock->release();
+        }
+
+        // Neither Google nor the task queue ever keeps the form from being saved.
+        try {
+            $after = $DB->get_record('googlemeet', ['id' => $id], '*', MUST_EXIST);
+            if (calendar_sync::needs_patch($bodybefore, calendar_sync::current_body($after))) {
+                calendar_sync::queue_update($after, (int)$USER->id);
+            }
+        } catch (\Throwable $e) {
+            debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);
+        }
+        return $updated;
+    }
+
+    /**
+     * Holiday periods in submitted form data: rows with both dates, in order, and recurrence on.
+     *
+     * @param stdClass $googlemeet Form data (addmultiply, holiday_repeats, holidayname, holidaystartdate, holidayenddate).
+     * @return stdClass[] name, startdate, enddate and timezone.
+     */
+    public static function holidays_from_form(stdClass $googlemeet): array {
+        $holidays = [];
+        if (empty($googlemeet->addmultiply)) {
+            return $holidays;
+        }
+        for ($i = 0; $i < (int)($googlemeet->holiday_repeats ?? 0); $i++) {
+            $startdate = (int)($googlemeet->holidaystartdate[$i] ?? 0);
+            $enddate = (int)($googlemeet->holidayenddate[$i] ?? 0);
+            if ($startdate && $enddate >= $startdate) {
+                $holidays[] = (object)[
+                    'name' => $googlemeet->holidayname[$i] ?? '',
+                    'startdate' => $startdate,
+                    'enddate' => $enddate,
+                    'timezone' => $googlemeet->timezone ?? null,
+                ];
+            }
+        }
+        return $holidays;
+    }
+
+    /**
+     * Cancelled dates in submitted form data: one per day, in calendar order, keeping the reason when a day is repeated.
+     *
+     * @param stdClass $googlemeet Form data (id or timezone, cancelled_repeats, cancelleddate, cancelledreason).
+     * @return stdClass[] cancelleddate, reason and timezone.
+     */
+    public static function cancelled_from_form(stdClass $googlemeet): array {
+        $timezone = schedule_zone::of($googlemeet);
+        $byday = [];
+        for ($i = 0; $i < (int)($googlemeet->cancelled_repeats ?? 0); $i++) {
+            $date = (int)($googlemeet->cancelleddate[$i] ?? 0);
+            $reason = trim((string)($googlemeet->cancelledreason[$i] ?? ''));
+            if (!$date) {
+                continue;
+            }
+            $day = schedule_zone::day($date, $timezone);
+            if (isset($byday[$day]) && $byday[$day]->reason !== '' && $reason === '') {
+                continue;
+            }
+            $byday[$day] = (object)['cancelleddate' => $date, 'reason' => $reason, 'timezone' => $timezone];
+        }
+        ksort($byday);
+        return array_values($byday);
+    }
+
     /**
      * Save holiday/exclusion periods for a googlemeet instance.
      *
@@ -43,33 +160,14 @@ class schedule {
         // Delete all existing holiday periods for this instance.
         $DB->delete_records('googlemeet_holidays', ['googlemeetid' => $googlemeet->id]);
 
-        // Only save holidays if recurrence is enabled.
-        if (empty($googlemeet->addmultiply) || empty($googlemeet->holiday_repeats)) {
-            return;
-        }
-
-        // Save new holiday periods.
-        for ($i = 0; $i < $googlemeet->holiday_repeats; $i++) {
-            $startkeyarr = "holidaystartdate";
-            $endkeyarr = "holidayenddate";
-            $namekeyarr = "holidayname";
-
-            // Get data from the repeat elements (they come as arrays).
-            $startdate = $googlemeet->{$startkeyarr}[$i] ?? null;
-            $enddate = $googlemeet->{$endkeyarr}[$i] ?? null;
-            $name = $googlemeet->{$namekeyarr}[$i] ?? '';
-
-            // Only save if both dates are set and valid.
-            if ($startdate && $enddate && $enddate >= $startdate) {
-                $holiday = new stdClass();
-                $holiday->googlemeetid = $googlemeet->id;
-                $holiday->name = $name;
-                $holiday->startdate = $startdate;
-                $holiday->enddate = $enddate;
-                $holiday->timemodified = time();
-
-                $DB->insert_record('googlemeet_holidays', $holiday);
-            }
+        foreach (self::holidays_from_form($googlemeet) as $holiday) {
+            $DB->insert_record('googlemeet_holidays', (object)[
+                'googlemeetid' => $googlemeet->id,
+                'name' => $holiday->name,
+                'startdate' => $holiday->startdate,
+                'enddate' => $holiday->enddate,
+                'timemodified' => time(),
+            ]);
         }
     }
 
@@ -77,46 +175,51 @@ class schedule {
      * Get holiday/exclusion periods for a googlemeet instance.
      *
      * @param int $googlemeetid The googlemeet instance ID.
-     * @return array Array of holiday period objects.
+     * @return array Array of holiday period objects, each with the timezone its dates are read in.
      */
     public static function get_holidays($googlemeetid) {
         global $DB;
-        return $DB->get_records('googlemeet_holidays', ['googlemeetid' => $googlemeetid], 'startdate ASC');
+        return self::with_zone(
+            $DB->get_records('googlemeet_holidays', ['googlemeetid' => $googlemeetid], 'startdate ASC'),
+            (int)$googlemeetid
+        );
     }
 
     /**
-     * Calendar day of a session timestamp, in the site's default timezone.
+     * Give date rows the timezone of their activity, so that whoever compares a day with them needs no other fact.
      *
-     * Every session-day decision (cancelled dates, holidays, the "today" flag) goes through this, so
-     * a viewer in another timezone and cron, which runs as a user in the site timezone, agree on the
-     * day of a session near midnight. The viewer's own timezone is only for displaying times.
-     *
-     * @param int $timestamp Unix timestamp.
-     * @return string Day as Y-m-d; such keys compare in calendar order.
+     * @param stdClass[] $rows Holiday or cancelled rows of one activity.
+     * @param int $googlemeetid Activity id.
+     * @return stdClass[] The same rows, with a timezone property.
      */
-    public static function session_day(int $timestamp): string {
-        $date = new DateTime('@' . $timestamp);
-        $date->setTimezone(core_date::get_server_timezone_object());
-        return $date->format('Y-m-d');
+    private static function with_zone(array $rows, int $googlemeetid): array {
+        if ($rows) {
+            $timezone = schedule_zone::of((object)['id' => $googlemeetid]);
+            foreach ($rows as $row) {
+                $row->timezone = $timezone;
+            }
+        }
+        return $rows;
     }
 
     /**
-     * Check if a given date falls within any holiday period.
+     * Check if a session falls within any holiday period.
      *
-     * Days are site days ({@see self::session_day()}).
+     * The day is the one of the timezone each period carries ({@see self::get_holidays()}), so a viewer
+     * elsewhere and cron, which runs as a user in the site timezone, agree on it near midnight.
      *
      * @param int $timestamp The timestamp to check.
-     * @param array $holidays Array of holiday period objects.
+     * @param array $holidays Array of holiday period objects (startdate, enddate, timezone).
      * @return bool True if the date is within a holiday period.
      */
     public static function is_holiday($timestamp, $holidays) {
-        $datestart = self::session_day((int)$timestamp);
-
         foreach ($holidays as $holiday) {
-            $holidaystart = self::session_day((int)$holiday->startdate);
-            $holidayend = self::session_day((int)$holiday->enddate);
-
-            if ($datestart >= $holidaystart && $datestart <= $holidayend) {
+            $timezone = schedule_zone::of((object)['timezone' => $holiday->timezone ?? null]);
+            $day = schedule_zone::day((int)$timestamp, $timezone);
+            if (
+                $day >= schedule_zone::day((int)$holiday->startdate, $timezone)
+                    && $day <= schedule_zone::day((int)$holiday->enddate, $timezone)
+            ) {
                 return true;
             }
         }
@@ -136,35 +239,13 @@ class schedule {
         // Delete all existing cancelled dates for this instance.
         $DB->delete_records('googlemeet_cancelled', ['googlemeetid' => $googlemeet->id]);
 
-        if (empty($googlemeet->cancelled_repeats)) {
-            return;
-        }
-
-        $cancelledbydate = [];
-        for ($i = 0; $i < $googlemeet->cancelled_repeats; $i++) {
-            $cancelleddate = $googlemeet->cancelleddate[$i] ?? null;
-            $reason = trim((string)($googlemeet->cancelledreason[$i] ?? ''));
-
-            if (empty($cancelleddate)) {
-                continue;
-            }
-
-            $datekey = self::session_day((int)$cancelleddate);
-            if (isset($cancelledbydate[$datekey]) && $cancelledbydate[$datekey]->reason !== '' && $reason === '') {
-                continue;
-            }
-
-            $cancelled = new stdClass();
-            $cancelled->googlemeetid = $googlemeet->id;
-            $cancelled->cancelleddate = (int)$cancelleddate;
-            $cancelled->reason = $reason;
-            $cancelled->timemodified = time();
-            $cancelledbydate[$datekey] = $cancelled;
-        }
-
-        ksort($cancelledbydate);
-        foreach ($cancelledbydate as $cancelled) {
-            $DB->insert_record('googlemeet_cancelled', $cancelled);
+        foreach (self::cancelled_from_form($googlemeet) as $cancelled) {
+            $DB->insert_record('googlemeet_cancelled', (object)[
+                'googlemeetid' => $googlemeet->id,
+                'cancelleddate' => $cancelled->cancelleddate,
+                'reason' => $cancelled->reason,
+                'timemodified' => time(),
+            ]);
         }
     }
 
@@ -172,29 +253,32 @@ class schedule {
      * Get cancelled dates for a googlemeet instance.
      *
      * @param int $googlemeetid The googlemeet instance ID.
-     * @return array Array of cancelled date objects.
+     * @return array Array of cancelled date objects, each with the timezone its date is read in.
      */
     public static function get_cancelled($googlemeetid) {
         global $DB;
-        return $DB->get_records('googlemeet_cancelled', ['googlemeetid' => $googlemeetid], 'cancelleddate ASC');
+        return self::with_zone(
+            $DB->get_records('googlemeet_cancelled', ['googlemeetid' => $googlemeetid], 'cancelleddate ASC'),
+            (int)$googlemeetid
+        );
     }
 
     /**
      * Check if a given date is in the cancelled list.
      *
-     * Days are site days ({@see self::session_day()}).
+     * The day is the one of the timezone each date carries, as in {@see self::is_holiday()}.
      *
      * @param int $timestamp The timestamp to check.
-     * @param array $cancelleddates Array of cancelled date objects.
+     * @param array $cancelleddates Array of cancelled date objects (cancelleddate, timezone).
      * @return object|false The cancelled date object if found, false otherwise.
      */
     public static function is_cancelled($timestamp, $cancelleddates) {
-        $datestart = self::session_day((int)$timestamp);
-
         foreach ($cancelleddates as $cancelled) {
-            $cancelledstart = self::session_day((int)$cancelled->cancelleddate);
-
-            if ($datestart === $cancelledstart) {
+            $timezone = schedule_zone::of((object)['timezone' => $cancelled->timezone ?? null]);
+            if (
+                schedule_zone::day((int)$timestamp, $timezone)
+                    === schedule_zone::day((int)$cancelled->cancelleddate, $timezone)
+            ) {
                 return $cancelled;
             }
         }
@@ -203,87 +287,88 @@ class schedule {
     }
 
     /**
+     * The days with class a schedule describes: the first one always, then the ticked weekdays of every Nth week,
+     * counted from the week of the first day, up to and including the last day.
+     *
+     * The only place that walks a recurrence: the sessions, the form's validation and the dates left out of the
+     * Google series all come from it. It walks calendar days, so a clock change neither drops nor moves a class.
+     *
+     * @param stdClass $settings eventdate and, with addmultiply, days, period and eventenddate.
+     * @param string $timezone Timezone of the schedule.
+     * @return string[] Days as Y-m-d, in order.
+     */
+    public static function session_days(stdClass $settings, string $timezone): array {
+        $first = schedule_zone::day((int)$settings->eventdate, $timezone);
+        $days = [$first];
+        if (empty($settings->addmultiply) || empty($settings->eventenddate)) {
+            return $days;
+        }
+        $weekdays = calendar_sync::normalise_days($settings->days ?? null);
+        $period = max(1, (int)($settings->period ?? 1));
+        $last = schedule_zone::day((int)$settings->eventenddate, $timezone);
+        // Days between the start of the first week and the first day.
+        $into = (int)gmdate('w', strtotime($first . ' 12:00 UTC'));
+        $into = self::week_starts_on_sunday() ? $into : ($into + 6) % 7;
+
+        for ($n = 1, $day = schedule_zone::add_days($first, 1); $day <= $last; $n++, $day = schedule_zone::add_days($day, 1)) {
+            $weekday = gmdate('D', strtotime($day . ' 12:00 UTC'));
+            if (isset($weekdays[$weekday]) && intdiv($into + $n, 7) % $period === 0) {
+                $days[] = $day;
+            }
+        }
+        return $days;
+    }
+
+    /**
+     * Whether the weeks of a recurrence start on Sunday (core's calendar setting) rather than on Monday.
+     *
+     * @return bool
+     */
+    public static function week_starts_on_sunday(): bool {
+        global $CFG;
+        return (string)($CFG->calendar_startwday ?? '1') === '0';
+    }
+
+    /**
+     * When the class of a day starts.
+     *
+     * @param string $day Y-m-d.
+     * @param stdClass $settings starthour, startminute and timezone (or id).
+     * @return int
+     */
+    public static function start_on(string $day, stdClass $settings): int {
+        return schedule_zone::at($day, (int)$settings->starthour, (int)$settings->startminute, schedule_zone::of($settings));
+    }
+
+    /**
      * Build the unsaved googlemeet_events rows from the date, time and recurrence settings.
      *
      * Holiday periods are read from the database, so self::save_holidays() must run first.
      * Cancelled dates still produce rows; self::reconcile_cancelled_calendar_events() hides them
-     * from the core calendar. The form validation mirrors this loop in
-     * {@see \mod_googlemeet_mod_form::has_events_with_period()}; keep them in step.
+     * from the core calendar.
      *
      * @param stdClass $googlemeet Activity data from the form (id, eventdate, start/end hour and minute,
      *     addmultiply, days, period, eventenddate).
      * @return array list of events
      */
     public static function construct_events_data_for_add($googlemeet) {
-        global $CFG;
-
-        $eventstarttime = $googlemeet->starthour * HOURSECS + $googlemeet->startminute * MINSECS;
-        $eventendtime = $googlemeet->endhour * HOURSECS + $googlemeet->endminute * MINSECS;
-        $eventdate = $googlemeet->eventdate + $eventstarttime;
-        $duration = $eventendtime - $eventstarttime;
-
-        // Get holiday/exclusion periods for this instance.
+        $timezone = schedule_zone::of($googlemeet);
+        $duration = ($googlemeet->endhour - $googlemeet->starthour) * HOURSECS
+            + ($googlemeet->endminute - $googlemeet->startminute) * MINSECS;
         $holidays = self::get_holidays($googlemeet->id);
 
         $events = [];
-
-        // Add the first event only if it's not during a holiday period.
-        if (!self::is_holiday($eventdate, $holidays)) {
-            $event = new stdClass();
-            $event->googlemeetid = $googlemeet->id;
-            $event->eventdate = $eventdate;
-            $event->duration = $duration;
-            $event->timemodified = time();
-            $events[] = $event;
-        }
-
-        if (isset($googlemeet->addmultiply)) {
-            $startdate = $eventdate + DAYSECS;
-            $enddate = $googlemeet->eventenddate + $eventendtime;
-
-            // Getting first day of week.
-            $sdate = $startdate;
-            $dayinfo = usergetdate($sdate);
-            if ($CFG->calendar_startwday === '0') { // Week start from sunday.
-                $startweek = $sdate - $dayinfo['wday'] * DAYSECS;
-            } else {
-                $wday = $dayinfo['wday'] === 0 ? 7 : $dayinfo['wday'];
-                $startweek = $sdate - ($wday - 1) * DAYSECS;
-            }
-
-            $wdaydesc = [0 => 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-            while ($sdate < $enddate) {
-                if ($sdate < $startweek + WEEKSECS) {
-                    $dayinfo = usergetdate($sdate);
-                    if (isset($googlemeet->days) && property_exists((object)$googlemeet->days, $wdaydesc[$dayinfo['wday']])) {
-                        $eventtime = make_timestamp(
-                            $dayinfo['year'],
-                            $dayinfo['mon'],
-                            $dayinfo['mday'],
-                            $googlemeet->starthour,
-                            $googlemeet->startminute
-                        );
-
-                        // Only add event if it's not during a holiday period.
-                        if (!self::is_holiday($eventtime, $holidays)) {
-                            $event = new stdClass();
-                            $event->googlemeetid = $googlemeet->id;
-                            $event->eventdate = $eventtime;
-                            $event->duration = $duration;
-                            $event->timemodified = time();
-
-                            $events[] = $event;
-                        }
-                    }
-                    $sdate += DAYSECS;
-                } else {
-                    $startweek += WEEKSECS * $googlemeet->period;
-                    $sdate = $startweek;
-                }
+        foreach (self::session_days($googlemeet, $timezone) as $day) {
+            $start = self::start_on($day, $googlemeet);
+            if (!self::is_holiday($start, $holidays)) {
+                $events[] = (object)[
+                    'googlemeetid' => $googlemeet->id,
+                    'eventdate' => $start,
+                    'duration' => $duration,
+                    'timemodified' => time(),
+                ];
             }
         }
-
         return $events;
     }
 
@@ -304,6 +389,7 @@ class schedule {
         }
 
         $DB->delete_records('googlemeet_events', ['googlemeetid' => $googlemeetid]);
+        self::release_recordings((int)$googlemeetid);
 
         // Delete Calendar Events.
         $DB->delete_records('event', [
@@ -316,15 +402,14 @@ class schedule {
     /**
      * Replace every session of an instance with $events (wipe and recreate), with calendar mirrors.
      *
-     * Used on add; updates go through self::merge_events() to keep existing rows.
+     * Used on add; updates go through self::merge_events() to keep existing rows. Sessions already over are
+     * created closed ({@see self::insert_session()}).
      *
      * @param stdClass $googlemeet moodleform
      * @param array $events list of events
      * @return void
      */
     public static function set_events($googlemeet, $events) {
-        global $DB;
-
         self::delete_events($googlemeet->id);
 
         if (empty($events)) {
@@ -332,8 +417,7 @@ class schedule {
         }
 
         foreach ($events as $event) {
-            $event->id = $DB->insert_record('googlemeet_events', $event);
-            helper::create_calendar_event($googlemeet, $event);
+            self::insert_session($googlemeet, $event, time());
         }
 
         self::reconcile_cancelled_calendar_events($googlemeet);
@@ -385,204 +469,359 @@ class schedule {
     }
 
     /**
-     * Incrementally merge the regenerated events with the existing ones.
+     * Bring the stored sessions in line with the regenerated ones. What took place is history: an edit rewrites
+     * only what is still to come.
      *
-     * Unlike self::set_events() (used on add), which wipes and recreates every event row, this
-     * function preserves rows whose eventdate still matches one of the regenerated events. Preserving
-     * the row keeps its id intact, which in turn preserves:
-     *   - the `autosynced` timestamp (so an already auto-synced session is not re-processed), and
-     *   - the related googlemeet_notify_done rows (so already-sent notifications are not re-sent).
+     *  - A session already over, or running and no longer scheduled, keeps its row: id, start, length, auto-sync
+     *    state, attendance and recordings.
+     *  - A session to come that the schedule no longer has is deleted; one whose start did not change keeps its row,
+     *    with the new length. A running one moved to later the same day is the same class, moved.
+     *  - A past date is added only where the teacher opened it: before the first known session, or in a period that
+     *    was excluded until now. It enters closed ({@see self::insert_session()}).
+     *  - An activity with one single date is the exception, since there the teacher edits that very class: its
+     *    session moves to the new date with all it holds. Only when it already took place, holds a recording or
+     *    attendance, and the new date is to come, it stays and the new date is another class.
      *
-     * Only new dates are inserted, and only dates that are no longer scheduled are deleted, except past
-     * sessions with attendance read from Google Meet, which are kept. Events are matched by eventdate
-     * (the start timestamp), which uniquely identifies a session for an instance. When a persisting
-     * event's duration changes, the row and its calendar mirror are updated in place without touching
-     * its id, autosynced or notify_done.
-     *
-     * @param stdClass $googlemeet moodleform
+     * @param stdClass $googlemeet Activity data (id, addmultiply and what the calendar event needs).
      * @param array $events list of regenerated events (output of self::construct_events_data_for_add)
+     * @param array $reopened Holiday periods in force before the edit.
+     * @param int|null $movedfrom Start of the only session before the edit, when the activity had and has one date.
      * @return void
      */
-    public static function merge_events($googlemeet, $events) {
+    public static function merge_events($googlemeet, $events, array $reopened = [], ?int $movedfrom = null) {
         global $DB;
 
-        $googlemeetid = $googlemeet->id;
-
-        // Existing events keyed by eventdate.
-        $existingevents = $DB->get_records('googlemeet_events', ['googlemeetid' => $googlemeetid]);
-        $existingbydate = [];
-        foreach ($existingevents as $existing) {
-            // In the unlikely case of duplicate dates, keep the first; extras are treated as stale.
-            if (!isset($existingbydate[$existing->eventdate])) {
-                $existingbydate[$existing->eventdate] = $existing;
+        $now = time();
+        $googlemeetid = (int)$googlemeet->id;
+        $timezone = schedule_zone::of($googlemeet);
+        $existing = $DB->get_records('googlemeet_events', ['googlemeetid' => $googlemeetid], 'eventdate ASC, id ASC');
+        $ends = static fn(stdClass $session): int => (int)$session->eventdate + (int)$session->duration;
+        $bystart = [];
+        $history = [];
+        $running = [];
+        foreach ($existing as $session) {
+            $bystart[(int)$session->eventdate] ??= $session;
+            $day = schedule_zone::day((int)$session->eventdate, $timezone);
+            if ($ends($session) <= $now) {
+                $history[$day] = true;
+            } else if ((int)$session->eventdate <= $now) {
+                $running[$day] = $session;
             }
         }
+        $firstday = $existing ? schedule_zone::day((int)reset($existing)->eventdate, $timezone) : null;
 
-        // Track which existing event ids are still wanted, so the rest can be removed.
-        $keptids = [];
+        $kept = [];
+        $single = $movedfrom === null ? null : ($bystart[$movedfrom] ?? null);
+        if ($single && count($events) === 1) {
+            $event = reset($events);
+            $another = $bystart[(int)$event->eventdate] ?? $single;
+            $nextclass = $ends($single) <= $now && $ends($event) > $now && self::holds_records((int)$single->id);
+            if ((int)$another->id === (int)$single->id && !$nextclass) {
+                self::move_session($googlemeetid, $single, $event, $now);
+                $kept[$single->id] = true;
+                $events = [];
+            }
+        }
 
         foreach ($events as $event) {
-            if (isset($existingbydate[$event->eventdate])) {
-                // Same date already exists: preserve the row (id, autosynced, notify_done).
-                $existing = $existingbydate[$event->eventdate];
-                $keptids[$existing->id] = true;
-
-                // Update duration in place only if it actually changed; keep autosynced untouched.
-                if ((int) $existing->duration !== (int) $event->duration) {
-                    $update = new stdClass();
-                    $update->id = $existing->id;
-                    $update->duration = $event->duration;
-                    $update->timemodified = time();
-                    $DB->update_record('googlemeet_events', $update);
-
-                    // Refresh the calendar mirror for this date so its duration stays in sync.
-                    $DB->delete_records('event', [
-                        'modulename' => 'googlemeet',
-                        'instance' => $googlemeetid,
-                        'eventtype' => helper::GOOGLEMEET_EVENT_START,
-                        'timestart' => $event->eventdate,
-                    ]);
-                    $calendarevent = clone $event;
-                    $calendarevent->id = $existing->id;
-                    helper::create_calendar_event($googlemeet, $calendarevent);
+            $over = $ends($event) <= $now;
+            $same = $bystart[(int)$event->eventdate] ?? null;
+            $day = schedule_zone::day((int)$event->eventdate, $timezone);
+            if ($same) {
+                $kept[$same->id] = true;
+                if ($ends($same) > $now || !$over) {
+                    self::move_session($googlemeetid, $same, $event, $now);
                 }
-            } else {
-                // Brand new date: insert event + calendar mirror.
-                $event->id = $DB->insert_record('googlemeet_events', $event);
-                helper::create_calendar_event($googlemeet, $event);
+            } else if ($over) {
+                if (
+                    $firstday === null || $day < $firstday || self::is_holiday((int)$event->eventdate, $reopened)
+                        || (empty($googlemeet->addmultiply) && empty($history[$day]))
+                ) {
+                    self::insert_session($googlemeet, $event, $now);
+                }
+            } else if (isset($running[$day]) && empty($kept[$running[$day]->id])) {
+                $kept[$running[$day]->id] = true;
+                self::move_session($googlemeetid, $running[$day], $event, $now);
+            } else if (empty($history[$day]) || empty($googlemeet->addmultiply)) {
+                self::insert_session($googlemeet, $event, $now);
             }
         }
 
-        // A past session with attendance read from Google Meet is history, not schedule. Changing the
-        // start time or the recurrence must not orphan that attendance (Google keeps it about 30 days
-        // only, so it cannot be fetched again later), so such sessions are kept as they are.
-        $now = time();
-        $withattendance = [];
-        $pastids = [];
-        foreach ($existingevents as $existing) {
-            if (empty($keptids[$existing->id]) && (int)$existing->eventdate < $now) {
-                $pastids[] = (int)$existing->id;
-            }
-        }
-        if ($pastids) {
-            [$pinsql, $pparams] = $DB->get_in_or_equal($pastids);
-            foreach ($DB->get_fieldset_select('googlemeet_attendance', 'DISTINCT eventid', "eventid $pinsql", $pparams) as $eid) {
-                $withattendance[(int)$eid] = true;
-            }
-            foreach (
-                $DB->get_fieldset_select(
-                    'googlemeet_attendance_sync',
-                    'eventid',
-                    "eventid $pinsql AND participants > 0",
-                    $pparams
-                ) as $eid
-            ) {
-                $withattendance[(int)$eid] = true;
-            }
-        }
-        foreach (array_keys($withattendance) as $eid) {
-            $keptids[$eid] = true;
-        }
-
-        // Delete existing events whose date is no longer scheduled, along with their dependents.
-        $deleteids = [];
-        foreach ($existingevents as $existing) {
-            if (empty($keptids[$existing->id])) {
-                $deleteids[] = $existing->id;
-            }
-        }
-
-        if (!empty($deleteids)) {
-            [$insql, $params] = $DB->get_in_or_equal($deleteids);
-
-            // Remove notify_done rows for removed events.
+        $delete = array_filter(
+            $existing,
+            static fn(stdClass $session): bool => empty($kept[$session->id]) && (int)$session->eventdate > $now
+        );
+        if ($delete) {
+            [$insql, $params] = $DB->get_in_or_equal(array_keys($delete));
             $DB->delete_records_select('googlemeet_notify_done', "eventid $insql", $params);
-            // And the attendance fetch state of removed sessions (no attendance rows by construction).
             $DB->delete_records_select('googlemeet_attendance_sync', "eventid $insql", $params);
-
-            // Remove the calendar mirrors for the removed dates.
-            foreach ($existingevents as $existing) {
-                if (empty($keptids[$existing->id])) {
-                    $DB->delete_records('event', [
-                        'modulename' => 'googlemeet',
-                        'instance' => $googlemeetid,
-                        'eventtype' => helper::GOOGLEMEET_EVENT_START,
-                        'timestart' => $existing->eventdate,
-                    ]);
-                }
-            }
-
-            // Remove the event rows themselves.
             $DB->delete_records_select('googlemeet_events', "id $insql", $params);
+            foreach ($delete as $session) {
+                self::delete_calendar_event($googlemeetid, (int)$session->eventdate);
+            }
         }
+        self::release_recordings($googlemeetid);
 
         self::reconcile_cancelled_calendar_events($googlemeet);
     }
 
     /**
-     * Move the sessions, holiday periods, cancelled dates and calendar mirrors of activities by a course reset's shift.
+     * Give a stored session a new start or length, and the state that goes with being over or to come.
      *
-     * The plugin-table half of moving a course start date; the googlemeet columns themselves are moved by
-     * shift_course_mod_dates() in googlemeet_reset_userdata(). The fields are the schedule dates the
-     * restore step offsets ({@see \restore_googlemeet_activity_structure_step}): the two lists must stay
-     * in step. Restore also offsets bookkeeping stamps (timecreated, timemodified) and the attendance join
-     * and leave times; reset leaves those, as core modules do: they record when something happened.
+     * Its calendar mirror is removed; self::reconcile_cancelled_calendar_events() creates the new one.
      *
-     * Core moves no activity calendar event on reset, so the mirrors are moved here. As in restore, a
-     * session moved into the future has not been synced yet: its auto-sync state is cleared, and an
-     * attendance fetch state with no attendance stored is dropped so the new session gets read (a state
-     * that still holds attendance is kept, or a fetch would replace that attendance).
+     * @param int $googlemeetid Activity id.
+     * @param stdClass $session Stored row.
+     * @param stdClass $event Row with the new eventdate and duration.
+     * @param int $now Current time.
+     * @return void
+     */
+    private static function move_session(int $googlemeetid, stdClass $session, stdClass $event, int $now): void {
+        global $DB;
+
+        $moved = (int)$session->eventdate !== (int)$event->eventdate;
+        if (!$moved && (int)$session->duration === (int)$event->duration) {
+            return;
+        }
+        $wasover = (int)$session->eventdate + (int)$session->duration <= $now;
+        $isover = (int)$event->eventdate + (int)$event->duration <= $now;
+        $DB->update_record('googlemeet_events', (object)[
+            'id' => $session->id, 'eventdate' => $event->eventdate, 'duration' => $event->duration, 'timemodified' => $now,
+        ]);
+        self::delete_calendar_event($googlemeetid, (int)$session->eventdate);
+        if ($isover && !$wasover) {
+            self::close_session($googlemeetid, (int)$session->id, (int)$event->eventdate + (int)$event->duration, $now);
+        } else if (!$isover) {
+            if ($wasover) {
+                self::reopen_sessions([(int)$session->id]);
+            }
+            if ($moved) {
+                // Reminders already sent named another time.
+                $DB->delete_records('googlemeet_notify_done', ['eventid' => $session->id]);
+            }
+        }
+    }
+
+    /**
+     * Insert a session with its calendar mirror.
+     *
+     * One already over when it is created is stored closed: nobody was waiting for its recording or attendance, and
+     * auto-sync would report every one of them as missing.
+     *
+     * @param stdClass $googlemeet Activity data.
+     * @param stdClass $event Unsaved row; its id is set.
+     * @param int $now Current time.
+     * @return void
+     */
+    private static function insert_session(stdClass $googlemeet, stdClass $event, int $now): void {
+        global $DB;
+
+        $event->id = $DB->insert_record('googlemeet_events', $event);
+        $end = (int)$event->eventdate + (int)$event->duration;
+        if ($end <= $now) {
+            self::close_session((int)$googlemeet->id, (int)$event->id, $end, $now);
+        }
+        helper::create_calendar_event($googlemeet, $event);
+    }
+
+    /**
+     * Close a session for auto-sync and for the attendance reading; a teacher can still sync and fetch by hand.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $sessionid Session id.
+     * @param int $end When it ended.
+     * @param int $now Current time.
+     * @return void
+     */
+    public static function close_session(int $googlemeetid, int $sessionid, int $end, int $now): void {
+        global $DB;
+
+        $DB->update_record('googlemeet_events', (object)['id' => $sessionid, 'autosynced' => $now]);
+        // Older sessions are never queued, so only these need the row that says "no more attempts".
+        if (
+            $end >= $now - attendance_service::LOOKBACK
+                && !$DB->record_exists('googlemeet_attendance_sync', ['eventid' => $sessionid])
+        ) {
+            $DB->insert_record('googlemeet_attendance_sync', (object)[
+                'googlemeetid' => $googlemeetid,
+                'eventid' => $sessionid,
+                'status' => attendance_service::STATUS_NODATA,
+                'attempts' => attendance_service::MAX_ATTEMPTS,
+                'timemodified' => $now,
+            ]);
+        }
+    }
+
+    /**
+     * Give sessions that are to come again a fresh auto-sync and attendance state.
+     *
+     * A fetch state that still has attendance is kept, or a new fetch would replace that attendance. The
+     * empty row of an erased person is none: it is about the class that was, and goes with its state.
+     *
+     * @param int[] $sessionids Session ids.
+     * @return void
+     */
+    private static function reopen_sessions(array $sessionids): void {
+        global $DB;
+
+        foreach (array_chunk($sessionids, 1000) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'ev');
+            $DB->execute("UPDATE {googlemeet_events}
+                             SET autosynced = 0, syncattempts = 0, nextsyncattempt = 0, noticesent = 0
+                           WHERE id $insql", $params);
+            $read = $DB->get_fieldset_select(
+                'googlemeet_attendance',
+                'DISTINCT eventid',
+                "eventid $insql AND matchedby <> :erased",
+                $params + ['erased' => attendance_service::MATCH_ERASED]
+            );
+            $unread = array_diff($chunk, array_map('intval', $read));
+            if ($unread) {
+                [$insql, $params] = $DB->get_in_or_equal($unread, SQL_PARAMS_NAMED, 'un');
+                $DB->delete_records_select('googlemeet_attendance_sync', "eventid $insql", $params);
+                $DB->delete_records_select('googlemeet_attendance', "eventid $insql", $params);
+            }
+        }
+    }
+
+    /**
+     * Whether a recording or attendance hangs from a session.
+     *
+     * @param int $sessionid Session id.
+     * @return bool
+     */
+    private static function holds_records(int $sessionid): bool {
+        global $DB;
+        return $DB->record_exists('googlemeet_recordings', ['sessionid' => $sessionid])
+            || $DB->record_exists('googlemeet_attendance', ['eventid' => $sessionid])
+            || $DB->record_exists_select('googlemeet_attendance_sync', 'eventid = ? AND participants > 0', [$sessionid]);
+    }
+
+    /**
+     * Leave the recordings of an activity whose session no longer exists without one, trashed ones included.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return void
+     */
+    private static function release_recordings(int $googlemeetid): void {
+        global $DB;
+        $DB->set_field_select(
+            'googlemeet_recordings',
+            'sessionid',
+            null,
+            'googlemeetid = :googlemeetid AND sessionid IS NOT NULL
+                AND sessionid NOT IN (SELECT id FROM {googlemeet_events} WHERE googlemeetid = :sessionsof)',
+            ['googlemeetid' => $googlemeetid, 'sessionsof' => $googlemeetid]
+        );
+    }
+
+    /**
+     * Delete the core calendar event that mirrors the session starting at a time.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $start Start of the session.
+     * @return void
+     */
+    private static function delete_calendar_event(int $googlemeetid, int $start): void {
+        global $DB;
+        $DB->delete_records('event', [
+            'modulename' => 'googlemeet',
+            'instance' => $googlemeetid,
+            'eventtype' => helper::GOOGLEMEET_EVENT_START,
+            'timestart' => $start,
+        ]);
+    }
+
+    /**
+     * Move the schedule of activities by a course reset's shift: their dates, sessions, holiday periods, cancelled
+     * dates and calendar mirrors, and the recorded span of the recordings that belong to a session.
+     *
+     * The dates are the ones the restore step moves ({@see \restore_googlemeet_activity_structure_step}): the two
+     * lists must stay in step. Restore also offsets bookkeeping stamps (timecreated, timemodified) and the attendance
+     * join and leave times; reset leaves those, as core modules do: they record when something happened. The recorded
+     * span moves because it is only ever shown and judged beside its session.
+     *
+     * Core moves no activity calendar event on reset, so the mirrors are moved here. As in restore, a session moved
+     * into the future is opened again, and one moved into the past before it took place is closed.
      *
      * @param int[] $googlemeetids Activity ids.
-     * @param int $timeshift Seconds to add (negative moves back).
+     * @param int $timeshift Seconds between the old and the new start date ({@see schedule_zone::shift()}).
      * @param int $now Current time.
      * @return void
      */
     public static function shift_dates(array $googlemeetids, int $timeshift, int $now): void {
         global $DB;
 
-        $googlemeetids = array_map('intval', $googlemeetids);
-        if (!$googlemeetids || !$timeshift) {
-            return;
-        }
-        [$insql, $params] = $DB->get_in_or_equal($googlemeetids, SQL_PARAMS_NAMED);
-        $columns = [
-            'googlemeet_events' => ['eventdate'],
-            'googlemeet_holidays' => ['startdate', 'enddate'],
-            'googlemeet_cancelled' => ['cancelleddate'],
-        ];
-        foreach ($columns as $table => $fields) {
-            foreach ($fields as $field) {
-                $DB->execute(
-                    "UPDATE {{$table}} SET $field = $field + :shift WHERE googlemeetid $insql AND $field <> 0",
-                    ['shift' => $timeshift] + $params
-                );
+        foreach ($timeshift ? $googlemeetids : [] as $googlemeetid) {
+            $googlemeetid = (int)$googlemeetid;
+            $lock = self::lock($googlemeetid);
+            try {
+                schedule_zone::ensure_locked($googlemeetid);
+                self::shift_activity($DB->get_record('googlemeet', ['id' => $googlemeetid], '*', MUST_EXIST), $timeshift, $now);
+            } finally {
+                $lock->release();
             }
         }
-        $DB->execute(
-            "UPDATE {event}
-                SET timestart = timestart + :shift, timesort = timesort + :shiftsort
-              WHERE modulename = :modulename AND eventtype = :eventtype AND instance $insql",
-            ['shift' => $timeshift, 'shiftsort' => $timeshift, 'modulename' => 'googlemeet',
-                'eventtype' => helper::GOOGLEMEET_EVENT_START] + $params
-        );
+    }
 
-        $future = $DB->get_fieldset_select(
-            'googlemeet_events',
-            'id',
-            "googlemeetid $insql AND eventdate + duration > :now",
-            ['now' => $now] + $params
+    /**
+     * {@see self::shift_dates()} for one activity, under its schedule lock.
+     *
+     * @param stdClass $googlemeet Activity record with its timezone recorded.
+     * @param int $timeshift Seconds between the old and the new start date.
+     * @param int $now Current time.
+     * @return void
+     */
+    private static function shift_activity(stdClass $googlemeet, int $timeshift, int $now): void {
+        global $DB;
+
+        $sessions = $DB->get_records('googlemeet_events', ['googlemeetid' => $googlemeet->id], '', 'id, eventdate, duration');
+        $owned = ['googlemeetid' => $googlemeet->id];
+        $mirrors = ['modulename' => 'googlemeet', 'instance' => $googlemeet->id, 'eventtype' => helper::GOOGLEMEET_EVENT_START];
+        $columns = [
+            ['googlemeet', ['id' => $googlemeet->id], ['eventdate', 'eventenddate']],
+            ['googlemeet_events', $owned, ['eventdate']],
+            ['googlemeet_holidays', $owned, ['startdate', 'enddate']],
+            ['googlemeet_cancelled', $owned, ['cancelleddate']],
+            ['event', $mirrors, ['timestart', 'timesort']],
+        ];
+        foreach ($columns as [$table, $conditions, $fields]) {
+            foreach ($DB->get_records($table, $conditions, '', 'id, ' . implode(', ', $fields)) as $row) {
+                foreach ($fields as $field) {
+                    $row->$field = schedule_zone::shift((int)$row->$field, $timeshift, $googlemeet->timezone);
+                }
+                $DB->update_record($table, $row);
+            }
+        }
+
+        $reopened = [];
+        foreach ($sessions as $session) {
+            $start = schedule_zone::shift((int)$session->eventdate, $timeshift, $googlemeet->timezone);
+            $end = $start + (int)$session->duration;
+            if ($end > $now) {
+                $reopened[] = (int)$session->id;
+            } else if ((int)$session->eventdate + (int)$session->duration > $now) {
+                self::close_session((int)$googlemeet->id, (int)$session->id, $end, $now);
+            }
+        }
+        self::reopen_sessions($reopened);
+
+        $recordings = $DB->get_records_select(
+            'googlemeet_recordings',
+            'googlemeetid = ? AND sessionid IS NOT NULL AND recordingstart > 0',
+            [$googlemeet->id],
+            '',
+            'id, sessionid, recordingstart, recordingend'
         );
-        foreach (array_chunk(array_map('intval', $future), 1000) as $chunk) {
-            [$esql, $eparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'ev');
-            $DB->execute("UPDATE {googlemeet_events}
-                             SET autosynced = 0, syncattempts = 0, nextsyncattempt = 0
-                           WHERE id $esql", $eparams);
-            $read = $DB->get_fieldset_select('googlemeet_attendance', 'DISTINCT eventid', "eventid $esql", $eparams);
-            $unread = array_diff($chunk, array_map('intval', $read));
-            if ($unread) {
-                [$usql, $uparams] = $DB->get_in_or_equal($unread, SQL_PARAMS_NAMED, 'un');
-                $DB->delete_records_select('googlemeet_attendance_sync', "eventid $usql", $uparams);
+        foreach ($recordings as $recording) {
+            if (isset($sessions[$recording->sessionid])) {
+                $start = (int)$sessions[$recording->sessionid]->eventdate;
+                $delta = schedule_zone::shift($start, $timeshift, $googlemeet->timezone) - $start;
+                $DB->update_record('googlemeet_recordings', (object)[
+                    'id' => $recording->id,
+                    'recordingstart' => (int)$recording->recordingstart + $delta,
+                    'recordingend' => (int)$recording->recordingend > 0 ? (int)$recording->recordingend + $delta : 0,
+                ]);
             }
         }
     }
@@ -645,6 +884,7 @@ class schedule {
 
         // Get cancelled dates for this instance.
         $cancelleddates = self::get_cancelled($googlemeetid);
+        $timezone = schedule_zone::of((object)['id' => $googlemeetid]);
 
         // Ensure maxevents is within bounds unless the full schedule explicitly requests all rows.
         $maxevents = max(1, min(10, (int)$maxevents));
@@ -666,16 +906,13 @@ class schedule {
                 $duration = $event->duration;
 
                 $upcomingevent = new stdClass();
-                $upcomingevent->today = (self::session_day($now) === self::session_day((int)$start));
-                $upcomingevent->startdate = userdate($start, get_string('strftimedmy', 'googlemeet'), $USER->timezone);
-                $upcomingevent->compactdate = recording_format::format_date_chip(
-                    userdate($start, get_string('strftimedmweekday', 'googlemeet'), $USER->timezone)
-                );
+                $upcomingevent->today = schedule_zone::day($now, $timezone) === schedule_zone::day((int)$start, $timezone);
+                $upcomingevent->startdate = recording_format::short_date((int)$start, 'strftimedmy', $USER->timezone);
                 $upcomingevent->starttime = userdate($start, get_string('strftimehm', 'googlemeet'), $USER->timezone);
                 $upcomingevent->endtime = userdate($end, get_string('strftimehm', 'googlemeet'), $USER->timezone);
                 $upcomingevent->timestamp = $start;
                 $upcomingevent->duration = $duration;
-                $upcomingevent->durationformatted = self::format_time_diff($duration);
+                $upcomingevent->durationformatted = self::format_length((int)$duration);
 
                 // Check if this event is cancelled.
                 $cancelled = self::is_cancelled($start, $cancelleddates);
@@ -746,7 +983,24 @@ class schedule {
     }
 
     /**
-     * Format time difference for display.
+     * Length of a class as text, exact to the minute: it stands beside the start and end times.
+     *
+     * @param int $seconds Length in seconds.
+     * @return string
+     */
+    public static function format_length(int $seconds): string {
+        $minutes = (int)round($seconds / MINSECS);
+        if ($minutes < 60) {
+            return get_string('event_time_minutes', 'googlemeet', $minutes);
+        }
+        $a = (object)['hours' => intdiv($minutes, 60), 'minutes' => $minutes % 60];
+        return $a->minutes === 0
+            ? get_string('length_hours', 'googlemeet', $a->hours)
+            : get_string('length_hoursminutes', 'googlemeet', $a);
+    }
+
+    /**
+     * Format the time left or gone by for display, rounded to its largest unit; a length is self::format_length().
      *
      * @param int $seconds Time difference in seconds
      * @return string Formatted time string

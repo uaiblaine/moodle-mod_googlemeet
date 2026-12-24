@@ -82,8 +82,35 @@ Feature: Interactions of the recordings list and the practice session
     And I press the enter key
     Then I should see "Tema 1 renamed"
     And ".googlemeet-edit-input" "css_element" should not exist
+    And the focused element is ".googlemeet-recordings-listview .recording-name-text" "css_element"
     And I reload the page
     And I should see "Tema 1 renamed"
+
+  Scenario: Tab goes to Save and Cancel, and leaving the inline rename saves what was typed
+    Given I am on the "Live class" "googlemeet activity" page logged in as teacher1
+    When I click on "Actions" "button" in the "#googlemeet_recordings_table" "css_element"
+    And I click on "Rename" "button" in the "#googlemeet_recordings_table" "css_element"
+    And I type "Tema 1 by tab"
+    And I press the tab key
+    Then the focused element is "Save" "button" in the ".googlemeet-rename" "css_element"
+    When I press the tab key
+    Then the focused element is "Cancel" "button" in the ".googlemeet-rename" "css_element"
+    When I press the tab key
+    Then ".googlemeet-edit-input" "css_element" should not exist
+    And I should see "Tema 1 by tab"
+    And I reload the page
+    And I should see "Tema 1 by tab"
+
+  Scenario: Cancel leaves the inline rename without saving
+    Given I am on the "Live class" "googlemeet activity" page logged in as teacher1
+    When I click on "Actions" "button" in the "#googlemeet_recordings_table" "css_element"
+    And I click on "Rename" "button" in the "#googlemeet_recordings_table" "css_element"
+    And I type "Discarded name"
+    And I click on "Cancel" "button" in the ".googlemeet-rename" "css_element"
+    Then ".googlemeet-edit-input" "css_element" should not exist
+    And I should see "Tema 1 intro"
+    And I should not see "Discarded name"
+    And the focused element is ".googlemeet-recordings-listview .recording-name-text" "css_element"
 
   Scenario: Escape leaves the inline rename without saving
     Given I am on the "Live class" "googlemeet activity" page logged in as teacher1
@@ -99,8 +126,8 @@ Feature: Interactions of the recordings list and the practice session
     Given I am on the "Live class" "googlemeet activity" page logged in as teacher1
     When I click on "Actions" "button" in the "#googlemeet_recordings_table" "css_element"
     And I click on "Hide from students" "button" in the "#googlemeet_recordings_table" "css_element"
-    Then I should see "Hidden from students"
-    And ".googlemeet-recording-hidden" "css_element" should exist
+    Then I should see "Hidden from students" in the ".googlemeet-recording-hidden" "css_element"
+    And the focused element is ".googlemeet-row-actions-toggle" "css_element"
     And I reload the page
     And I click on "Actions" "button" in the "#googlemeet_recordings_table" "css_element"
     And I should see "Show to students" in the ".googlemeet-row-actions-menu" "css_element"
@@ -111,13 +138,14 @@ Feature: Interactions of the recordings list and the practice session
     Given I am on the "Live class" "googlemeet activity" page logged in as teacher1
     When I click on "Actions" "button" in the "#googlemeet_recordings_table" "css_element"
     And I click on "Move to trash" "button" in the "#googlemeet_recordings_table" "css_element"
-    Then I should see "This recording will be moved to the trash. You can restore it later." in the "Delete" "dialogue"
+    Then I should see "This recording will be moved to the trash." in the "Delete" "dialogue"
     And I click on "Cancel" "button" in the "Delete" "dialogue"
     And I should not see "Trash (1)"
     When I click on "Actions" "button" in the "#googlemeet_recordings_table" "css_element"
     And I click on "Move to trash" "button" in the "#googlemeet_recordings_table" "css_element"
     And I click on "Delete" "button" in the "Delete" "dialogue"
     Then I should see "Trash (1)"
+    And the focused element is ".googlemeet-recordings-trash summary" "css_element"
     When I click on ".googlemeet-recordings-trash summary" "css_element"
     And I click on "Restore" "button" in the ".googlemeet-recordings-trash-panel" "css_element"
     Then ".googlemeet-recordings-trash" "css_element" should not exist
