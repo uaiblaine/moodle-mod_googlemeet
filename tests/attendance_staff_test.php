@@ -26,9 +26,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
 /**
  * Staff attendance: the staff section of a session, lateness, the per-staff summary and the export.
  *
- * Staff are the enrolled users holding mod/googlemeet:viewreports in the module; absent staff and the
- * summary need mod/googlemeet:viewstaffattendance (managers by default). The organiser is an editing
- * teacher, who does not hold it, so the same user is the viewer without the capability.
+ * Staff are the enrolled users holding mod/googlemeet:viewreports or moodle/grade:edit in the module;
+ * absent staff and the summary need mod/googlemeet:viewstaffattendance (editing teachers and managers by
+ * default). The non-editing teacher does not hold it, so they are the viewer without the capability.
  *
  * @package     mod_googlemeet
  * @category    test
@@ -180,8 +180,8 @@ final class attendance_staff_test extends \advanced_testcase {
         );
         $this->assertEmpty(array_intersect($staffids, array_column($rows, 'userid')));
 
-        // The organiser (an editing teacher) does not hold viewstaffattendance: present staff only.
-        $staff = report::staff_rows($this->googlemeet, $this->eventid, (int)$this->organiser->id);
+        // The tutor (a non-editing teacher) does not hold viewstaffattendance: present staff only.
+        $staff = report::staff_rows($this->googlemeet, $this->eventid, (int)$this->tutor->id);
         $this->assertSame([(int)$this->organiser->id], array_column($staff, 'userid'));
         $this->assertSame(7, $staff[0]['minuteslate']);
         $this->assertTrue($staff[0]['organiser']);
@@ -189,8 +189,8 @@ final class attendance_staff_test extends \advanced_testcase {
         // A staff row is a shown row: a wrong match to a teacher can be undone.
         $this->assertTrue(report::can_link($this->googlemeet, $this->eventid, $organiserrow, 0, (int)$this->organiser->id));
 
-        // The manager also sees the absent staff; the organiser leads although her name sorts last.
-        $staff = report::staff_rows($this->googlemeet, $this->eventid, (int)$this->manager->id);
+        // An editing teacher also sees the absent staff; the organiser leads although her name sorts last.
+        $staff = report::staff_rows($this->googlemeet, $this->eventid, (int)$this->organiser->id);
         $staffids = [(int)$this->organiser->id, (int)$this->manager->id, (int)$this->tutor->id];
         $this->assertSame($staffids, array_column($staff, 'userid'));
         $this->assertSame([report::ROW_PRESENT, report::ROW_ABSENT, report::ROW_ABSENT], array_column($staff, 'kind'));
@@ -201,8 +201,8 @@ final class attendance_staff_test extends \advanced_testcase {
             array_column($staff, 'userid')
         ));
 
-        // Control: the capability, not the role, opens the absent staff to the organiser.
-        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        // Control: the capability, not the role, opens the absent staff to the tutor.
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
         assign_capability(
             'mod/googlemeet:viewstaffattendance',
             CAP_ALLOW,
@@ -210,8 +210,48 @@ final class attendance_staff_test extends \advanced_testcase {
             \context_course::instance($this->course->id)->id,
             true
         );
-        $staff = report::staff_rows($this->googlemeet, $this->eventid, (int)$this->organiser->id);
+        $staff = report::staff_rows($this->googlemeet, $this->eventid, (int)$this->tutor->id);
         $this->assertCount(3, $staff);
+    }
+
+    /**
+     * A role that grades without reading the reports is staff, enrolled or assigned above the course: out
+     * of the student list, present or absent. The same role without the grading capability is a student.
+     */
+    public function test_whoever_grades_is_staff(): void {
+        $this->build();
+        $gen = $this->getDataGenerator();
+        $roleid = $gen->create_role(['shortname' => 'moderator', 'name' => 'Moderator']);
+        $system = \context_system::instance();
+        assign_capability('mod/googlemeet:view', CAP_ALLOW, $roleid, $system);
+        assign_capability('mod/googlemeet:viewreports', CAP_PROHIBIT, $roleid, $system);
+        $present = $gen->create_and_enrol($this->course, 'moderator', ['firstname' => 'Marta', 'lastname' => 'Mediadora']);
+        $absent = $gen->create_and_enrol($this->course, 'moderator', ['firstname' => 'Nuno', 'lastname' => 'Mediador']);
+        $above = $gen->create_user(['firstname' => 'Paula', 'lastname' => 'Polo']);
+        role_assign($roleid, $above->id, \context_coursecat::instance($this->course->category));
+        $this->attend($this->eventid, $present, $this->start, 600);
+        $this->attend($this->eventid, $above, $this->start, 600);
+        $moderators = [(int)$present->id, (int)$absent->id, (int)$above->id];
+        $viewerid = (int)$this->manager->id;
+        $listed = fn(array $rows): array => array_values(array_intersect($moderators, array_column($rows, 'userid')));
+
+        // Control: without the grading capability they attend the class like a student.
+        $students = report::session_rows($this->googlemeet, $this->eventid, null, $viewerid);
+        $this->assertSame($moderators, $listed($students));
+        $this->assertSame([], $listed(report::staff_rows($this->googlemeet, $this->eventid, $viewerid)));
+
+        assign_capability('moodle/grade:edit', CAP_ALLOW, $roleid, $system);
+        $context = \context_module::instance($this->cm->id);
+        $this->assertFalse(has_capability('mod/googlemeet:viewreports', $context, $present), 'They read the reports.');
+        $students = report::session_rows($this->googlemeet, $this->eventid, null, $viewerid);
+        $this->assertSame([], $listed($students));
+        $staff = report::staff_rows($this->googlemeet, $this->eventid, $viewerid);
+        $this->assertSame($moderators, $listed($staff));
+        $kinds = array_column($staff, 'kind', 'userid');
+        $this->assertSame(report::ROW_PRESENT, $kinds[$present->id]);
+        $this->assertSame(report::ROW_ABSENT, $kinds[$absent->id]);
+        $summary = array_column(report::staff_summary($this->googlemeet, time(), $viewerid), 'userid');
+        $this->assertContains((int)$absent->id, $summary);
     }
 
     /**
@@ -242,9 +282,9 @@ final class attendance_staff_test extends \advanced_testcase {
         $this->attend($this->eventid, $this->organiser, $this->start + 1200, 999);
         $this->attend($this->eventid, $this->tutor, $this->start, 3600);
 
-        $this->assertSame([], report::staff_summary($this->googlemeet, time(), (int)$this->organiser->id));
+        $this->assertSame([], report::staff_summary($this->googlemeet, time(), (int)$this->tutor->id));
 
-        $summary = report::staff_summary($this->googlemeet, time(), (int)$this->manager->id);
+        $summary = report::staff_summary($this->googlemeet, time(), (int)$this->organiser->id);
         $staffids = [(int)$this->organiser->id, (int)$this->manager->id, (int)$this->tutor->id];
         $this->assertSame($staffids, array_column($summary, 'userid'));
         $this->assertSame([2, 0, 1], array_column($summary, 'attended'));
@@ -274,7 +314,7 @@ final class attendance_staff_test extends \advanced_testcase {
             ), $context);
         };
 
-        $table = $export((int)$this->organiser->id);
+        $table = $export((int)$this->tutor->id);
         $this->assertSame(get_string('attendance_col_name', 'googlemeet'), $table['columns']['name']);
         $this->assertSame(get_string('attendance_col_role', 'googlemeet'), $table['columns']['role']);
         $roleindex = array_search('role', array_keys($table['columns']), true);
@@ -358,7 +398,7 @@ final class attendance_staff_test extends \advanced_testcase {
     }
 
     /**
-     * The capability is a module read for managers only, with the personal-data risk and a name.
+     * The capability is a module read for editing teachers and managers, with the personal-data risk and a name.
      */
     public function test_viewstaffattendance_definition(): void {
         global $CFG;
@@ -369,7 +409,7 @@ final class attendance_staff_test extends \advanced_testcase {
         $this->assertSame('read', $cap['captype']);
         $this->assertSame(CONTEXT_MODULE, $cap['contextlevel']);
         $this->assertSame(RISK_PERSONAL, $cap['riskbitmask']);
-        $this->assertSame(['manager'], array_keys($cap['archetypes']));
+        $this->assertSame(['editingteacher' => CAP_ALLOW, 'manager' => CAP_ALLOW], $cap['archetypes']);
         $this->assertTrue(get_string_manager()->string_exists('googlemeet:viewstaffattendance', 'mod_googlemeet'));
     }
 

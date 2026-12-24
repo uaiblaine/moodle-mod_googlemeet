@@ -138,7 +138,7 @@ Feature: AI analysis panel and draft question review in the Google Meet activity
       | Tema 1 intro | What is second? | A2, B2, C2, D2 | 1       | 0     |
     And I am on the "Live class" "googlemeet activity" page logged in as teacher1
     And I click on "Open class" "link"
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     And the "Publish selected (0)" "button" should be disabled
     When I click on "#googlemeet-question-select-all" "css_element"
     Then I should see "Deselect all" in the ".googlemeet-question-bulkbar" "css_element"
@@ -152,7 +152,7 @@ Feature: AI analysis panel and draft question review in the Google Meet activity
     And I click on "Discard selected" "button" in the "Discard selected" "dialogue"
     And I wait "2" seconds
     And I wait until the page is ready
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     Then I should see "What is second?" in the ".googlemeet-question-list" "css_element"
     And I should not see "What is first?" in the ".googlemeet-question-list" "css_element"
 
@@ -163,12 +163,12 @@ Feature: AI analysis panel and draft question review in the Google Meet activity
       | Tema 1 intro | What is second? | A2, B2, C2, D2 | 1       | 0     |
     And I am on the "Live class" "googlemeet activity" page logged in as teacher1
     And I click on "Open class" "link"
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     And I should not see "Unpublish" in the ".googlemeet-question-list" "css_element"
     When I click on "Publish" "button" in the "//div[contains(concat(' ', normalize-space(@class), ' '), ' googlemeet-question-card ')][contains(., 'What is first?')]" "xpath_element"
     And I wait "2" seconds
     And I wait until the page is ready
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     Then I should see "Unpublish" in the "//div[contains(concat(' ', normalize-space(@class), ' '), ' googlemeet-question-card ')][contains(., 'What is first?')]" "xpath_element"
     And I should not see "Unpublish" in the "//div[contains(concat(' ', normalize-space(@class), ' '), ' googlemeet-question-card ')][contains(., 'What is second?')]" "xpath_element"
 
@@ -179,13 +179,13 @@ Feature: AI analysis panel and draft question review in the Google Meet activity
       | Tema 1 intro | What is second? | A2, B2, C2, D2 | 1       | 0     |
     And I am on the "Live class" "googlemeet activity" page logged in as teacher1
     And I click on "Open class" "link"
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     When I click on "Publish all for this class (2)" "button"
     Then I should see "The 2 draft questions of this class will be published" in the "Publish all for this class" "dialogue"
     And I click on "Publish all for this class" "button" in the "Publish all for this class" "dialogue"
     And I wait "2" seconds
     And I wait until the page is ready
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     Then I should not see "Publish all for this class" in the ".googlemeet-question-bulkbar" "css_element"
     And I should see "Unpublish" in the "//div[contains(concat(' ', normalize-space(@class), ' '), ' googlemeet-question-card ')][contains(., 'What is second?')]" "xpath_element"
 
@@ -195,11 +195,11 @@ Feature: AI analysis panel and draft question review in the Google Meet activity
       | Tema 1 intro | What is first?  | A1, B1, C1, D1 | 0       | 0     |
     And I am on the "Live class" "googlemeet activity" page logged in as teacher1
     And I click on "Open class" "link"
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     When I click on "Publish all drafts in the activity (1)" "button"
     And I click on "Publish all draft questions in the activity" "button" in the "Publish all draft questions in the activity" "dialogue"
     And I wait "2" seconds
     And I wait until the page is ready
-    And I click on "#googlemeet-questions-tab" "css_element"
+    And I open the "questions" tab of the recording hub
     Then I should see "Unpublish" in the ".googlemeet-question-list" "css_element"
     And I should not see "Publish all drafts in the activity" in the "#googlemeet-questions-panel" "css_element"

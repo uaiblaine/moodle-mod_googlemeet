@@ -1,0 +1,45 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/attendance_pair_students
+
+    The students who did not attend a session, one radio each (name userid): the student side of the
+    pairing form and the choice of the form that moves a participant (mod_googlemeet/attendance_pairing).
+
+    email is empty for a viewer the site does not show it to. Every value is plain text.
+
+    Example context (json):
+    {
+        "hasabsent": true,
+        "absent": [
+            {"userid": 12, "radioid": "googlemeet-pair-user-12", "name": "Ana Pérez", "email": "ana@example.com"},
+            {"userid": 13, "radioid": "googlemeet-pair-user-13", "name": "Ana Pérez", "email": ""}
+        ]
+    }
+}}
+<fieldset>
+    <legend class="h6">{{#str}} attendance_pair_absent, mod_googlemeet {{/str}}</legend>
+    {{#absent}}
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="userid" id="{{radioid}}" value="{{userid}}">
+        <label class="form-check-label" for="{{radioid}}">{{name}}{{#email}} <small class="text-muted">{{email}}</small>{{/email}}</label>
+    </div>
+    {{/absent}}
+    {{^hasabsent}}
+    <p class="text-muted">{{#str}} attendance_pair_noabsent, mod_googlemeet {{/str}}</p>
+    {{/hasabsent}}
+</fieldset>

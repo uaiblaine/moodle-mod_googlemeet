@@ -31,6 +31,9 @@ class report {
     /** @var string Student who did not attend. */
     public const ROW_ABSENT = 'absent';
 
+    /** @var string[] Whoever holds one of these in the activity runs the class rather than attends it. */
+    public const STAFF_CAPABILITIES = ['mod/googlemeet:viewreports', 'moodle/grade:edit'];
+
     /**
      * Users a viewer may see in the attendance of this activity, or null when the viewer is not fenced.
      *
@@ -198,12 +201,13 @@ class report {
     }
 
     /**
-     * The staff of the activity: enrolled users who hold mod/googlemeet:viewreports in its module.
+     * The staff of the activity: enrolled users who hold one of {@see self::STAFF_CAPABILITIES} in its module.
      *
-     * They run the class rather than attend it (teachers, non-editing teachers, enrolled managers),
-     * so the attendance lists them in a section of their own ({@see self::staff_rows()}) and never
-     * among the students. Without $onlyactive a suspended enrolment still counts, so that a row
-     * already read for such a user never lands among the students.
+     * They run the class rather than attend it (teachers, non-editing teachers, enrolled managers, a
+     * moderator role that grades without reading the reports), so the attendance lists them in a section
+     * of their own ({@see self::staff_rows()}) and never among the students. Without $onlyactive a
+     * suspended enrolment still counts, so that a row already read for such a user never lands among
+     * the students.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param bool $onlyactive Only users whose enrolment is active (the ones who can be absent).
@@ -217,7 +221,7 @@ class report {
         ));
         return get_enrolled_users(
             \context_module::instance($cm->id),
-            'mod/googlemeet:viewreports',
+            self::STAFF_CAPABILITIES,
             0,
             $fields,
             null,
@@ -231,7 +235,7 @@ class report {
      * The staff, and whoever among the users of these attendance rows ran the class and left it since.
      *
      * Somebody no longer enrolled still counts as staff when they are the activity's organiser or
-     * hold mod/googlemeet:viewreports in it. Nothing recorded tells any other teacher who left from a student.
+     * hold one of {@see self::STAFF_CAPABILITIES} in it. Nothing recorded tells any other teacher who left from a student.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass[] $rows Attendance rows (userid).
@@ -251,7 +255,7 @@ class report {
         $others = array_diff($others, array_map('intval', array_keys(get_enrolled_users($context, '', 0, 'u.id'))));
         $organiserid = (int)($googlemeet->creatoruserid ?? 0);
         $left = array_filter($others, static fn(int $userid): bool => $userid === $organiserid
-            || has_capability('mod/googlemeet:viewreports', $context, $userid));
+            || has_any_capability(self::STAFF_CAPABILITIES, $context, $userid));
         if (!$left) {
             return $staff;
         }
@@ -643,6 +647,17 @@ class report {
     }
 
     /**
+     * Whether the current user is shown the e-mail of other people here: the site lists it among the
+     * identity fields (showuseridentity) and they hold moodle/site:viewuseridentity.
+     *
+     * @param \context $context Module context.
+     * @return bool
+     */
+    public static function shows_email(\context $context): bool {
+        return in_array('email', \core_user\fields::get_identity_fields($context), true);
+    }
+
+    /**
      * Neutralise spreadsheet formulas in exported text (a Meet display name is chosen by the participant).
      *
      * @param string $value
@@ -658,8 +673,7 @@ class report {
     /**
      * Export columns and rows.
      *
-     * The e-mail column is only included when the site shows e-mail as an identity field to the
-     * current user in this context (showuseridentity + moodle/site:viewuseridentity). The role
+     * The e-mail column is only included for whom {@see self::shows_email()} allows it. The role
      * column holds the course roles of a staff row ({@see self::staff_rows()}) and is empty for a
      * student or unmatched row; which staff rows are exported is the caller's choice (staff_rows()
      * already leaves the absent staff out for a viewer without mod/googlemeet:viewstaffattendance).
@@ -669,7 +683,7 @@ class report {
      * @return array ['columns' => [...], 'rows' => [[...], ...]]
      */
     public static function export_table(array $rows, ?\context $context = null): array {
-        $showemail = $context && in_array('email', \core_user\fields::get_identity_fields($context), true);
+        $showemail = $context && self::shows_email($context);
         $columns = [
             'name' => get_string('attendance_col_name', 'googlemeet'),
             'email' => get_string('email'),

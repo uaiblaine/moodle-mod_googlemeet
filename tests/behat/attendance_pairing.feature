@@ -21,11 +21,11 @@ Feature: Pair a Meet participant with an absent student
     And the following "activities" exist:
       | activity   | name       | course | idnumber |
       | googlemeet | Live class | C1     | gm1      |
-    And the googlemeet "Live class" has a read session with the unmatched participant "Visitante Gmail"
 
   @javascript
   Scenario: A teacher pairs an unmatched participant with an absent student
-    Given I am on the "Live class" "googlemeet activity" page logged in as teacher1
+    Given the googlemeet "Live class" has a read session with the unmatched participant "Visitante Gmail"
+    And I am on the "Live class" "googlemeet activity" page logged in as teacher1
     And I navigate to "Attendance" in current page administration
     And I click on "View" "link" in the ".googlemeet-attendance-sessions" "css_element"
     And I should see "Visitante Gmail" in the ".googlemeet-attendance-table" "css_element"
@@ -34,7 +34,32 @@ Feature: Pair a Meet participant with an absent student
     And I click on "Visitante Gmail" "radio"
     And I press "Pair"
     Then I should see "Participant linked."
-    And I should see "Sofia Ausente" in the ".googlemeet-attendance-paired" "css_element"
+    And I should see "Sofia Ausente" in the ".googlemeet-attendance-matched" "css_element"
     And I click on "Back to the session" "link"
     And I should see "Attended" in the ".googlemeet-attendance-table" "css_element"
     And I should not see "Did not attend" in the ".googlemeet-attendance-table" "css_element"
+
+  @javascript
+  Scenario: A teacher moves a participant matched by name to another student
+    Given the following "users" exist:
+      | username | firstname | lastname | email                |
+      | student2 | Sofia     | Homonima | student2@example.com |
+    And the following "course enrolments" exist:
+      | user     | course | role    |
+      | student2 | C1     | student |
+    And the googlemeet "Live class" has a read session with the participant "Sofia Ausente" matched by name with "student1"
+    And I am on the "Live class" "googlemeet activity" page logged in as teacher1
+    And I navigate to "Attendance" in current page administration
+    And I click on "View" "link" in the ".googlemeet-attendance-sessions" "css_element"
+    When I click on "Pair participants" "link"
+    And I should see "by name" in the ".googlemeet-attendance-matched" "css_element"
+    And I should see "student2@example.com"
+    And I click on "Move to another student" "link" in the "Sofia Ausente" "table_row"
+    And I press "Move"
+    Then I should see "Choose the student this participant really is."
+    When I click on "Sofia Homonima" "radio"
+    And I press "Move"
+    Then I should see "Participant moved to the chosen student."
+    And I should see "Sofia Homonima" in the ".googlemeet-attendance-matched" "css_element"
+    And I should see "linked by hand" in the ".googlemeet-attendance-matched" "css_element"
+    And I should see "Sofia Ausente" in the ".googlemeet-attendance-pair" "css_element"

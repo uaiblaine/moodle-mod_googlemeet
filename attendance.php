@@ -36,6 +36,8 @@ $action = optional_param('action', '', PARAM_ALPHA);
 $download = optional_param('download', '', PARAM_ALPHA);
 // The pairing view of a session (manageattendance only); its forms post it back to return there.
 $pair = optional_param('pair', 0, PARAM_BOOL);
+// The matched participant whose student is being changed in the pairing view (attendance id).
+$move = optional_param('move', 0, PARAM_INT);
 
 $cm = get_coursemodule_from_id('googlemeet', $id, 0, false, MUST_EXIST);
 $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
@@ -113,11 +115,13 @@ if ($action === 'link' && $session) {
     // forms always post both (userid 0 to unlink).
     $attendanceid = optional_param('attendanceid', 0, PARAM_INT);
     $userid = optional_param('userid', null, PARAM_INT);
+    // The student the page showed for the participant, 0 for nobody: the forms that unlink or move one post it.
+    $from = optional_param('from', 0, PARAM_INT);
     $returnurl = new moodle_url($baseurl, $pair ? ['session' => $session->id, 'pair' => 1] : ['session' => $session->id]);
     if (!$attendanceid || $userid === null) {
         redirect(
-            $returnurl,
-            get_string('attendance_pair_choose', 'googlemeet'),
+            $from && $attendanceid ? new moodle_url($returnurl, ['move' => $attendanceid]) : $returnurl,
+            get_string($from ? 'attendance_move_choose' : 'attendance_pair_choose', 'googlemeet'),
             null,
             \core\output\notification::NOTIFY_ERROR
         );
@@ -129,8 +133,12 @@ if ($action === 'link' && $session) {
         if (!report::can_link($googlemeet, (int)$session->id, $attendanceid, $userid, (int)$USER->id)) {
             throw new moodle_exception('invaliduser');
         }
-        service::link_manually($googlemeet, $attendanceid, $userid, (int)$USER->id);
-        $message = get_string($userid ? 'attendance_linked' : 'attendance_unlinked', 'googlemeet');
+        service::link_manually($googlemeet, $attendanceid, $userid, (int)$USER->id, $from);
+        $message = match (true) {
+            !$userid => get_string('attendance_unlinked', 'googlemeet'),
+            $from > 0 => get_string('attendance_moved', 'googlemeet'),
+            default => get_string('attendance_linked', 'googlemeet'),
+        };
         $type = \core\output\notification::NOTIFY_SUCCESS;
     } catch (moodle_exception $e) {
         $message = $e->getMessage();
@@ -215,7 +223,9 @@ echo $OUTPUT->render(new attendance_page(
     $downloadselector,
     $staffrows,
     $staffsummary,
-    $pair && $canmanage && $session
+    $pair && $canmanage && $session,
+    $move,
+    report::shows_email($context)
 ));
 
 echo $OUTPUT->footer();

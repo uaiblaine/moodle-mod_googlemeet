@@ -279,6 +279,36 @@ final class attendance_rules_test extends \advanced_testcase {
     }
 
     /**
+     * A participant without an account moved to another student is not matched to the first one by that
+     * name again, nor to the second: a typed name is no proof. The name of somebody else still matches.
+     */
+    public function test_a_moved_anonymous_name_is_left_to_the_teacher(): void {
+        global $DB;
+        $ids = [];
+        foreach ([0, 1] as $day) {
+            $t = $this->base - $day * DAYSECS;
+            $sid = $this->session($t);
+            $this->read($sid, $this->source([[$t, $t + 3600, [
+                $this->person('Ana Costa', '', [[$t, $t + 60]]),
+                $this->person(fullname($this->luis), '', [[$t, $t + 60]]),
+            ]]]));
+            $ids[$day] = $DB->get_records_menu('googlemeet_attendance', ['eventid' => $sid], '', 'displayname, userid');
+            if ($day === 0) {
+                $this->assertEquals($this->ana->id, $ids[0]['Ana Costa'], 'The name must match, or nothing is moved.');
+                // Luis's own row goes first, so that he can take the other participant.
+                foreach ([fullname($this->luis) => 0, 'Ana Costa' => (int)$this->luis->id] as $name => $userid) {
+                    $id = $DB->get_field('googlemeet_attendance', 'id', ['eventid' => $sid, 'displayname' => $name]);
+                    service::link_manually($this->googlemeet, (int)$id, $userid);
+                }
+                // Control for the second session: undo the refusal of Luis's own name.
+                $DB->set_field('googlemeet_attendance', 'displayname', 'x', ['eventid' => $sid, 'userid' => 0]);
+            }
+        }
+        $this->assertEquals(0, $ids[1]['Ana Costa']);
+        $this->assertEquals($this->luis->id, $ids[1][fullname($this->luis)]);
+    }
+
+    /**
      * Two classes back to back, each with its meeting: every meeting counts for its own class only.
      */
     public function test_back_to_back_sessions_share_no_meeting(): void {

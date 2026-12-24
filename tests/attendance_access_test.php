@@ -202,7 +202,8 @@ final class attendance_access_test extends \advanced_testcase {
     public function test_link_requires_manageattendance(): void {
         global $DB;
         $this->build(NOGROUPS);
-        $unlink = ['session' => $this->eventid, 'action' => 'link', 'attendanceid' => $this->rows['a'], 'userid' => 0];
+        $unlink = ['session' => $this->eventid, 'action' => 'link', 'attendanceid' => $this->rows['a'], 'userid' => 0,
+            'from' => (int)$this->students['a']->id];
 
         $this->setUser($this->teacher);
         $this->assertTrue($this->denied($unlink), 'A viewreports-only teacher changed a match.');
@@ -210,7 +211,7 @@ final class attendance_access_test extends \advanced_testcase {
             $this->students['a']->id,
             $DB->get_field('googlemeet_attendance', 'userid', ['id' => $this->rows['a']])
         );
-        $link = ['userid' => (int)$this->students['none']->id, 'attendanceid' => $this->rows['guest']] + $unlink;
+        $link = ['userid' => (int)$this->students['none']->id, 'attendanceid' => $this->rows['guest'], 'from' => 0] + $unlink;
         $this->assertTrue($this->denied($link));
         $this->assertEquals(0, $DB->get_field('googlemeet_attendance', 'userid', ['id' => $this->rows['guest']]));
 
@@ -334,11 +335,11 @@ final class attendance_access_test extends \advanced_testcase {
         $link = ['session' => $this->eventid, 'action' => 'link'];
         $this->assertFalse($this->denied($link + ['attendanceid' => $this->rows['guest'], 'userid' => $b]));
         $this->assertEquals(0, $DB->get_field('googlemeet_attendance', 'userid', ['id' => $this->rows['guest']]));
-        $this->assertFalse($this->denied($link + ['attendanceid' => $this->rows['b'], 'userid' => 0]));
+        $this->assertFalse($this->denied($link + ['attendanceid' => $this->rows['b'], 'userid' => 0, 'from' => $b]));
         $this->assertEquals($b, $DB->get_field('googlemeet_attendance', 'userid', ['id' => $this->rows['b']]));
 
         // Control: unlinking the group A student, then linking the participant to them, both go through.
-        $this->assertFalse($this->denied($link + ['attendanceid' => $this->rows['a'], 'userid' => 0]));
+        $this->assertFalse($this->denied($link + ['attendanceid' => $this->rows['a'], 'userid' => 0, 'from' => $a]));
         $this->assertFalse($this->denied($link + ['attendanceid' => $this->rows['guest'], 'userid' => $a]));
         $this->assertEquals($a, $DB->get_field('googlemeet_attendance', 'userid', ['id' => $this->rows['guest']]));
     }
