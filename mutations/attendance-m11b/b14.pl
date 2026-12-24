@@ -1,0 +1,1 @@
+s/assign_legacy_capabilities\(\$capability, \['editingteacher' => CAP_ALLOW\]\);/foreach (get_archetype_roles('editingteacher') as \$role) { assign_capability(\$capability, CAP_ALLOW, \$role->id, SYSCONTEXTID, true); }/;

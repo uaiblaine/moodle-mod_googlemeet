@@ -77,19 +77,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   span, and a flag when it ran more than a minute past the scheduled end, in the list and in the
   recording page.
 - Staff attendance. The course users who hold
-  `mod/googlemeet:viewreports` (teachers, non-editing teachers, enrolled managers) leave the student
+  `mod/googlemeet:viewreports` or core's `moodle/grade:edit` (teachers, non-editing teachers, enrolled
+  managers, a role that only grades) leave the student
   list of a session's attendance and get a "Staff" section above it, the organiser first, with their
   course roles, first join, last leave, minutes and minutes late against the scheduled start. Every
   viewer of the report sees the staff who attended; absent staff, and a per-staff summary under the
   sessions list (sessions attended out of those read, total minutes, average lateness), need the new
-  capability `mod/googlemeet:viewstaffattendance` (managers by default). No group fence applies to
+  capability `mod/googlemeet:viewstaffattendance` (editing teachers and managers by default; a site
+  that already had it for managers only gets the new default on upgrade, except in a role with a
+  permission of its own for it). No group fence applies to
   staff rows. The export carries the staff rows with a new "Role" column (absent staff only for that
   capability) and its first column is now "Name".
 - Pairing screen: "Pair participants" on a session lists the absent students next to the
   Meet participants nobody was matched to (name, how they joined, first join, last leave, minutes);
-  a teacher with `mod/googlemeet:manageattendance` pairs one of each, and can unpair the pairs made
-  by hand. Every link and unlink is logged (`attendance_participant_linked`,
-  `attendance_participant_unlinked`, with the student as the related user).
+  a teacher with `mod/googlemeet:manageattendance` pairs one of each. Below, the participants already
+  matched, by name or by hand, can be unpaired or moved to another student in one step, for the namesake
+  matched by mistake. Moving or undoing a match is refused when somebody else changed it meanwhile. The e-mail of the
+  students is shown where the site shows it as an identity field. Every link and unlink is logged
+  (`attendance_participant_linked`, `attendance_participant_unlinked`, with the student as the related
+  user); a move logs both.
+- Meet participants are matched by the middle and the alternate name of the profile too, still only when
+  one person fits. Those names never take a match from the first and last name of somebody else, and an
+  alternate name alone counts with two words or more. The staff section says how each person was matched.
 
 ### Changed
 
@@ -115,7 +124,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   directory stays English-only and is built apart.
 - A Google account seen in Meet stands for one student per activity: linking it to a student while a
   manual link or an e-mail match of another session of the activity ties it to someone else is
-  refused, naming that student. Later fetches follow the latest decision on that account in the
+  refused, naming that student and the session. Later fetches follow the latest decision on that account in the
   activity (a link, an unlink, or an e-mail match), so undoing a pairing stops the automatic match;
   the memory no longer reaches the other activities of the course. A re-fetch keeps the time of each
   teacher decision, so re-reading an older session never makes its decision the latest.

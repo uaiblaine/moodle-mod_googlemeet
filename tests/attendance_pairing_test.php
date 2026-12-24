@@ -121,16 +121,17 @@ final class attendance_pairing_test extends \advanced_testcase {
      *
      * @param int $eventid Session id.
      * @param \stdClass|null $googlemeet Activity (defaults to the one of setUp()).
+     * @param string $signedin Name of the signed-in participant.
      * @return void
      */
-    private function fetch(int $eventid, ?\stdClass $googlemeet = null): void {
+    private function fetch(int $eventid, ?\stdClass $googlemeet = null, string $signedin = 'Visitante X'): void {
         global $DB;
         $googlemeet = $googlemeet ?? $this->googlemeet;
         $start = (int)$DB->get_field('googlemeet_events', 'eventdate', ['id' => $eventid]);
         $source = new attendance_source_double();
         $source->conferences = [['name' => 'conferenceRecords/c', 'start' => $start, 'end' => $start + 3600]];
         $source->participants['conferenceRecords/c'] = [
-            ['type' => 'signedin', 'displayname' => 'Visitante X', 'googleuserid' => 'users/x', 'email' => '',
+            ['type' => 'signedin', 'displayname' => $signedin, 'googleuserid' => 'users/x', 'email' => '',
                 'sessions' => [[$start + 60, $start + 3000]]],
             ['type' => 'anonymous', 'displayname' => 'Convidado Anonimo', 'googleuserid' => '', 'email' => '',
                 'sessions' => [[$start + 120, $start + 2000]]],
@@ -203,9 +204,10 @@ final class attendance_pairing_test extends \advanced_testcase {
 
     /**
      * A Google account linked by hand to one student cannot be paired with another student of the
-     * activity: refused with that student's name; a free account pairs.
+     * activity: refused with that student's name and the session that ties them; a free account pairs.
      */
     public function test_pairing_refused_for_google_id_tied_to_another_student(): void {
+        global $DB;
         $s1 = $this->session(2);
         $s2 = $this->session(1);
         $ana = $this->students['ana'];
@@ -223,6 +225,11 @@ final class attendance_pairing_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('attendance_link_taken', $e->errorcode);
             $this->assertStringContainsString(fullname($ana), $e->getMessage());
+            $start = (int)$DB->get_field('googlemeet_events', 'eventdate', ['id' => $s1]);
+            $this->assertStringContainsString(
+                userdate($start, get_string('strftimedatetimeshort', 'langconfig')),
+                $e->getMessage()
+            );
         }
         $this->assertEquals(0, $this->row($s2, 'Visitante X')->userid);
 
@@ -231,6 +238,13 @@ final class attendance_pairing_test extends \advanced_testcase {
         $this->assertEquals($bruno->id, $this->row($s2, 'Convidado Anonimo')->userid);
         // Control: once the first link is undone, the account is free for Bruno.
         service::link_manually($this->googlemeet, (int)$this->row($s1, 'Visitante X')->id, 0);
+        service::link_manually($this->googlemeet, (int)$x2->id, (int)$this->students['carla']->id);
+        $this->assertEquals($this->students['carla']->id, $this->row($s2, 'Visitante X')->userid);
+
+        // A session that is gone ties nobody: there would be no place to undo it.
+        service::link_manually($this->googlemeet, (int)$x2->id, 0);
+        service::link_manually($this->googlemeet, (int)$this->row($s1, 'Visitante X')->id, (int)$ana->id);
+        $DB->delete_records('googlemeet_events', ['id' => $s1]);
         service::link_manually($this->googlemeet, (int)$x2->id, (int)$this->students['carla']->id);
         $this->assertEquals($this->students['carla']->id, $this->row($s2, 'Visitante X')->userid);
     }
@@ -544,5 +558,228 @@ final class attendance_pairing_test extends \advanced_testcase {
                 . $x . '"(?:(?!</form>).)*name="userid" value="0"~s',
             $html
         );
+    }
+
+    /**
+     * A participant matched by name to the wrong student goes to the right one in one step: both events, the
+     * counts kept, and the account followed in the next session.
+     */
+    public function test_move_to_another_student(): void {
+        $s1 = $this->session(2);
+        $s2 = $this->session(1);
+        $ana = (int)$this->students['ana']->id;
+        $bruno = (int)$this->students['bruno']->id;
+        $this->fetch($s1, null, 'Ana Pereira');
+        $x = $this->row($s1, 'Ana Pereira');
+        $this->assertSame([$ana, 'name'], [(int)$x->userid, $x->matchedby], 'The name must match, or nothing is moved.');
+        $counts = report::sessions($this->googlemeet, time(), (int)$this->teacher->id)[$s1];
+
+        $this->setUser($this->teacher);
+        $sink = $this->redirectEvents();
+        $post = ['session' => $s1, 'pair' => 1, 'action' => 'link', 'attendanceid' => (int)$x->id, 'from' => $ana];
+        $this->assertNull($this->run_page($post + ['userid' => $bruno], true));
+        $events = array_values(array_filter(
+            $sink->get_events(),
+            static fn($e): bool => $e->objecttable === 'googlemeet_attendance'
+        ));
+        $sink->close();
+
+        $x = $this->row($s1, 'Ana Pereira');
+        $this->assertSame([$bruno, service::MATCH_MANUAL], [(int)$x->userid, $x->matchedby]);
+        $this->assertCount(2, $events);
+        $this->assertInstanceOf(attendance_participant_unlinked::class, $events[0]);
+        $this->assertInstanceOf(attendance_participant_linked::class, $events[1]);
+        $this->assertSame([$ana, $bruno], array_map(static fn($e): int => (int)$e->relateduserid, $events));
+        $after = report::sessions($this->googlemeet, time(), (int)$this->teacher->id)[$s1];
+        $this->assertEquals([$counts->matched, $counts->participants], [$after->matched, $after->participants]);
+
+        $this->fetch($s2, null, 'Ana Pereira');
+        $this->assertSame([$bruno, 'googleuser'], [
+            (int)$this->row($s2, 'Ana Pereira')->userid,
+            $this->row($s2, 'Ana Pereira')->matchedby,
+        ]);
+    }
+
+    /**
+     * A decision is taken on the match the page showed: when somebody changed it meanwhile, neither the
+     * move, the pairing form nor any form that undoes a match touches what they did.
+     */
+    public function test_a_match_changed_meanwhile_is_not_undone(): void {
+        $s1 = $this->session(1);
+        $ana = (int)$this->students['ana']->id;
+        $bruno = (int)$this->students['bruno']->id;
+        $carla = (int)$this->students['carla']->id;
+        $this->fetch($s1, null, 'Ana Pereira');
+        $x = (int)$this->row($s1, 'Ana Pereira')->id;
+        $anon = (int)$this->row($s1, 'Convidado Anonimo')->id;
+        // Another teacher, after both pages were opened.
+        service::link_manually($this->googlemeet, $x, $carla);
+        service::link_manually($this->googlemeet, $anon, $ana);
+
+        $this->setUser($this->teacher);
+        $post = ['session' => $s1, 'pair' => 1, 'action' => 'link', 'userid' => $bruno];
+        $this->run_page($post + ['attendanceid' => $x, 'from' => $ana], true);
+        $this->assertEquals($carla, $this->row($s1, 'Ana Pereira')->userid);
+        $this->run_page($post + ['attendanceid' => $anon], true);
+        $this->assertEquals($ana, $this->row($s1, 'Convidado Anonimo')->userid);
+        try {
+            service::link_manually($this->googlemeet, $x, $bruno, (int)$this->teacher->id, $ana);
+            $this->fail('A match somebody changed meanwhile was undone.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('attendance_link_changed', $e->errorcode);
+        }
+
+        $this->run_page(['userid' => 0] + $post + ['attendanceid' => $x, 'from' => $ana], true);
+        $this->assertEquals($carla, $this->row($s1, 'Ana Pereira')->userid, 'A pair nobody showed them was undone.');
+
+        // Control: from the match stored now, it moves, and the forms of both views that undo it carry it.
+        $this->run_page($post + ['attendanceid' => $x, 'from' => $carla], true);
+        $this->assertEquals($bruno, $this->row($s1, 'Ana Pereira')->userid);
+        foreach (['unlink' => [], 'unpair' => ['pair' => 1]] as $class => $view) {
+            $this->assertMatchesRegularExpression(
+                '~<form method="post"[^>]*googlemeet-attendance-' . $class . '">(?:(?!</form>).)*name="attendanceid" value="' . $x
+                    . '"(?:(?!</form>).)*name="from" value="' . $bruno . '"~s',
+                $this->run_page(['session' => $s1] + $view, false)
+            );
+        }
+        $this->run_page(['userid' => 0] + $post + ['attendanceid' => $x, 'from' => $bruno], true);
+        $this->assertEquals(0, $this->row($s1, 'Ana Pereira')->userid);
+    }
+
+    /**
+     * Moving is linking: a non-editing teacher moves nobody, and a teacher fenced to their groups neither
+     * moves a participant of another group nor sends one of theirs out of it.
+     */
+    public function test_move_follows_the_link_rules(): void {
+        global $DB;
+        $s1 = $this->session(1);
+        $ana = (int)$this->students['ana']->id;
+        $bruno = (int)$this->students['bruno']->id;
+        $carla = (int)$this->students['carla']->id;
+        $this->fetch($s1, null, 'Ana Pereira');
+        $x = (int)$this->row($s1, 'Ana Pereira')->id;
+        $move = fn(int $from, int $to): array => ['session' => $s1, 'pair' => 1, 'action' => 'link', 'attendanceid' => $x,
+            'from' => $from, 'userid' => $to];
+        $this->setUser($this->tutor);
+        try {
+            $this->run_page($move($ana, $bruno), true);
+            $this->fail('A viewreports-only teacher moved a participant.');
+        } catch (\required_capability_exception $e) {
+            $this->assertEquals($ana, $this->row($s1, 'Ana Pereira')->userid);
+        }
+
+        // The tutor may pair now, in a group with Bruno and Carla.
+        $DB->update_record('course', (object)['id' => $this->course->id, 'groupmode' => SEPARATEGROUPS, 'groupmodeforce' => 1]);
+        rebuild_course_cache($this->course->id, true);
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        foreach ([$bruno, $carla, (int)$this->tutor->id] as $userid) {
+            groups_add_member($group->id, $userid);
+        }
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'teacher'], MUST_EXIST);
+        assign_capability(
+            'mod/googlemeet:manageattendance',
+            CAP_ALLOW,
+            $roleid,
+            \context_course::instance($this->course->id)
+        );
+        $page = ['session' => $s1, 'pair' => 1];
+        $this->run_page($move($ana, $bruno), true);
+        $this->assertEquals($ana, $this->row($s1, 'Ana Pereira')->userid, 'A participant of another group was moved.');
+        $this->assertStringNotContainsString('Ana Pereira', $this->run_page($page + ['move' => $x], false));
+
+        service::link_manually($this->googlemeet, $x, $bruno);
+        $this->run_page($move($bruno, $ana), true);
+        $this->assertEquals($bruno, $this->row($s1, 'Ana Pereira')->userid, 'A participant left the group.');
+
+        // Control: inside the group it moves.
+        $this->run_page($move($bruno, $carla), true);
+        $this->assertEquals($carla, $this->row($s1, 'Ana Pereira')->userid);
+    }
+
+    /**
+     * The pairing view lists every matched participant with how they were matched, staff included, and opens
+     * the move of one: the absent students, the student they have now, and no other form.
+     */
+    public function test_matched_list_and_move_view(): void {
+        $s1 = $this->session(1);
+        $ana = (int)$this->students['ana']->id;
+        $bruno = (int)$this->students['bruno']->id;
+        $this->fetch($s1, null, 'Ana Pereira');
+        $x = (int)$this->row($s1, 'Ana Pereira')->id;
+        $anon = (int)$this->row($s1, 'Convidado Anonimo')->id;
+        service::link_manually($this->googlemeet, $anon, (int)$this->tutor->id);
+        $pair = ['session' => $s1, 'pair' => 1];
+
+        $this->setUser($this->teacher);
+        // Everybody is matched: the session still leads to the view, since a match can be wrong.
+        $this->assertStringContainsString('googlemeet-attendance-pairlink', $this->run_page(['session' => $s1], false));
+        $html = $this->run_page($pair, false);
+        $this->assertStringContainsString('googlemeet-attendance-matched', $html);
+        foreach ([$x => 'attendance_matchedby_name', $anon => 'attendance_matchedby_manual'] as $id => $how) {
+            $this->assertMatchesRegularExpression(
+                '~<tr>(?:(?!</tr>).)*' . preg_quote(get_string($how, 'googlemeet'), '~') . '(?:(?!</tr>).)*move=' . $id . '"~s',
+                $html
+            );
+        }
+
+        $html = $this->run_page($pair + ['move' => $x], false);
+        $this->assertMatchesRegularExpression(
+            '~<form method="post"[^>]*class="googlemeet-attendance-move">(?:(?!</form>).)*name="sesskey"'
+                . '(?:(?!</form>).)*name="attendanceid" value="' . $x . '"(?:(?!</form>).)*name="from" value="' . $ana . '"'
+                . '(?:(?!</form>).)*name="userid" id="googlemeet-pair-user-' . $bruno . '"~s',
+            $html
+        );
+        $this->assertStringNotContainsString('id="googlemeet-pair-user-' . $ana . '"', $html);
+        $this->assertStringNotContainsString('googlemeet-attendance-unpair', $html);
+
+        // Nobody chosen: nothing changes. An id that is no matched participant of the session opens the pairing view.
+        $this->assertNull($this->run_page($pair + ['action' => 'link', 'attendanceid' => $x, 'from' => $ana], true));
+        $this->assertEquals($ana, $this->row($s1, 'Ana Pereira')->userid);
+        $html = $this->run_page($pair + ['move' => $x + $anon + 1000], false);
+        $this->assertStringNotContainsString('googlemeet-attendance-move"', $html);
+        $this->assertStringContainsString('googlemeet-attendance-matched', $html);
+    }
+
+    /**
+     * The e-mail of the students, absent and matched, is shown where the site shows it as an identity field and
+     * the viewer may see those.
+     */
+    public function test_pairing_view_shows_emails_as_identity(): void {
+        $s1 = $this->session(1);
+        $this->fetch($s1, null, 'Ana Pereira');
+        $x = (int)$this->row($s1, 'Ana Pereira')->id;
+        $emails = [$this->students['ana']->email, $this->students['bruno']->email];
+        $this->setUser($this->teacher);
+        $pages = fn(): array => [
+            $this->run_page(['session' => $s1, 'pair' => 1], false),
+            $this->run_page(['session' => $s1, 'pair' => 1, 'move' => $x], false),
+        ];
+
+        set_config('showuseridentity', 'email');
+        [$pairing, $moving] = $pages();
+        $this->assertStringContainsString($emails[0], $pairing);
+        $this->assertStringContainsString($emails[1], $pairing);
+        $this->assertStringContainsString($emails[1], $moving);
+        $this->assertStringContainsString('Ana Pereira (' . $emails[0] . ')', $moving);
+
+        set_config('showuseridentity', 'idnumber');
+        foreach ($pages() as $html) {
+            $this->assertStringContainsString('Bruno Costa', $html);
+            $this->assertStringNotContainsString($emails[0], $html);
+            $this->assertStringNotContainsString($emails[1], $html);
+        }
+
+        set_config('showuseridentity', 'email');
+        $roleid = (int)\core\di::get(\moodle_database::class)->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability(
+            'moodle/site:viewuseridentity',
+            CAP_PROHIBIT,
+            $roleid,
+            \context_course::instance($this->course->id),
+            true
+        );
+        foreach ($pages() as $html) {
+            $this->assertStringNotContainsString($emails[1], $html);
+        }
     }
 }

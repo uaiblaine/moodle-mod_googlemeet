@@ -122,5 +122,17 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042005, 'googlemeet');
     }
 
+    if ($oldversion < 2026042006) {
+        // The staff summary is for editing teachers too, and core reads a changed archetype only when it adds the
+        // capability. A role with a permission of its own for it keeps that; a site that does not have the
+        // capability yet gets it from db/access.php after these steps.
+        $capability = 'mod/googlemeet:viewstaffattendance';
+        if ($DB->record_exists('capabilities', ['name' => $capability])) {
+            assign_legacy_capabilities($capability, ['editingteacher' => CAP_ALLOW]);
+        }
+
+        upgrade_mod_savepoint(true, 2026042006, 'googlemeet');
+    }
+
     return true;
 }

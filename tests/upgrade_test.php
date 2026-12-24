@@ -28,6 +28,9 @@ use PHPUnit\Framework\Attributes\CoversFunction;
  */
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
+    /** @var string The last step, whose number every upgrade ends with. */
+    private const LATEST_STEP = '2026042006';
+
     /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
         'placement', 'placementmanual', 'timelinked'];
@@ -94,7 +97,7 @@ final class upgrade_test extends \advanced_testcase {
         $this->assertSame(0, (int)$row->placementmanual);
         $this->assertSame(0, (int)$row->timelinked);
         $this->assertNull($DB->get_field('googlemeet', 'sessionwindowbefore', ['id' => $gm->id]));
-        $this->assertSame('2026042005', (string)get_config('mod_googlemeet', 'version'));
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
     }
 
     /**
@@ -145,7 +148,63 @@ final class upgrade_test extends \advanced_testcase {
         $this->assertNull($activity->timezone);
         $this->assertFalse(get_config('googlemeet', 'roomurlexpanded'));
         $this->assertSame('25', (string)get_config('googlemeet', 'minutesbefore'), 'Control: a setting in use stays.');
-        $this->assertSame('2026042005', (string)get_config('mod_googlemeet', 'version'));
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042006: the roles made from the editing teacher get the staff attendance, except one that
+     * has a permission of its own for it; no other role changes.
+     */
+    public function test_staff_attendance_step(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $capability = 'mod/googlemeet:viewstaffattendance';
+        $system = \context_system::instance();
+        $roles = $DB->get_records_menu('role', null, '', 'shortname, id');
+        $own = $this->getDataGenerator()->create_role(['shortname' => 'coordinator', 'archetype' => 'editingteacher']);
+        assign_capability($capability, CAP_PREVENT, $own, $system, true);
+        // The defaults of 2026042005.
+        unassign_capability($capability, $roles['editingteacher'], $system);
+        $permission = fn(int $roleid) => $DB->get_field(
+            'role_capabilities',
+            'permission',
+            ['roleid' => $roleid, 'capability' => $capability, 'contextid' => $system->id]
+        );
+        $this->assertFalse($permission((int)$roles['editingteacher']), 'Control: the role does not have it.');
+
+        set_config('version', 2026042005, 'mod_googlemeet');
+        $this->assertTrue(xmldb_googlemeet_upgrade(2026042005));
+
+        $this->assertEquals(CAP_ALLOW, $permission((int)$roles['editingteacher']));
+        $this->assertEquals(CAP_PREVENT, $permission($own));
+        $this->assertFalse($permission((int)$roles['teacher']));
+        $this->assertEquals(CAP_ALLOW, $permission((int)$roles['manager']));
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042006 on a site older than the capability leaves it to db/access.php.
+     */
+    public function test_staff_attendance_step_before_the_capability(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $capability = 'mod/googlemeet:viewstaffattendance';
+        $DB->delete_records('role_capabilities', ['capability' => $capability]);
+        $DB->delete_records('capabilities', ['name' => $capability]);
+        \cache::make('core', 'capabilities')->purge();
+
+        set_config('version', 2026042005, 'mod_googlemeet');
+        $this->assertTrue(xmldb_googlemeet_upgrade(2026042005));
+        $this->assertFalse($DB->record_exists('role_capabilities', ['capability' => $capability]));
+
+        // Control: core then adds it with its defaults.
+        update_capabilities('mod_googlemeet');
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        $this->assertTrue($DB->record_exists('role_capabilities', ['capability' => $capability, 'roleid' => $roleid]));
     }
 
     /**

@@ -210,6 +210,34 @@ class behat_mod_googlemeet extends behat_base {
      * @param string $participant Meet display name of the participant.
      */
     public function the_googlemeet_has_a_read_session_with_an_unmatched_participant(string $name, string $participant): void {
+        $this->create_read_session($name, $participant, 0);
+    }
+
+    /**
+     * The same session with a participant matched to a user by the name.
+     *
+     * @Given /^the googlemeet "(?P<name_string>[^"]*)" has a read session with the participant "(?P<participant_string>[^"]*)" matched by name with "(?P<username_string>[^"]*)"$/
+     * @param string $name Activity name.
+     * @param string $participant Meet display name of the participant.
+     * @param string $username User the participant is matched to.
+     */
+    public function the_googlemeet_has_a_read_session_with_a_matched_participant(
+        string $name,
+        string $participant,
+        string $username
+    ): void {
+        global $DB;
+        $this->create_read_session($name, $participant, (int)$DB->get_field('user', 'id', ['username' => $username], MUST_EXIST));
+    }
+
+    /**
+     * A session that ended two hours ago with one signed-in participant.
+     *
+     * @param string $name Activity name.
+     * @param string $participant Meet display name of the participant.
+     * @param int $userid User the participant is matched to by the name, 0 for none.
+     */
+    protected function create_read_session(string $name, string $participant, int $userid): void {
         global $DB;
         $instance = $DB->get_record('googlemeet', ['name' => $name], '*', MUST_EXIST);
         $DB->set_field('googlemeet', 'attendanceenabled', 1, ['id' => $instance->id]);
@@ -225,17 +253,17 @@ class behat_mod_googlemeet extends behat_base {
             'eventid' => $eventid,
             'status' => \mod_googlemeet\local\attendance\service::STATUS_DONE,
             'participants' => 1,
-            'matched' => 0,
+            'matched' => $userid ? 1 : 0,
             'timemodified' => time(),
         ]);
         $DB->insert_record('googlemeet_attendance', (object)[
             'googlemeetid' => $instance->id,
             'eventid' => $eventid,
-            'userid' => 0,
+            'userid' => $userid,
             'displayname' => $participant,
             'googleuserid' => 'users/behat-' . $eventid,
             'participanttype' => 'signedin',
-            'matchedby' => '',
+            'matchedby' => $userid ? 'name' : '',
             'timejoined' => $start + 60,
             'timeleft' => $start + 3000,
             'durationseconds' => 2940,
@@ -243,6 +271,22 @@ class behat_mod_googlemeet extends behat_base {
             'timecreated' => time(),
             'timemodified' => time(),
         ]);
+    }
+
+    /**
+     * Open a tab of the recording hub, once the page can answer the click, and wait for its panel.
+     *
+     * The tab is in the page before the script that switches panels: a click in between is lost.
+     *
+     * @When /^I open the "(?P<tab_string>summary|questions|materials|transcript|notes)" tab of the recording hub$/
+     * @param string $tab Tab name, as in its data-hub-tab.
+     */
+    public function i_open_the_tab_of_the_recording_hub(string $tab): void {
+        $selector = '#googlemeet-' . $tab . '-tab';
+        $this->ensure_element_exists($selector, 'css_element');
+        $this->wait_for_pending_js();
+        $this->execute('behat_general::i_click_on', [$selector, 'css_element']);
+        $this->ensure_element_is_visible('#googlemeet-' . $tab . '-panel.active.show', 'css_element');
     }
 
     /**

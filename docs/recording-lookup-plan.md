@@ -636,6 +636,28 @@ attendance is off. Mutation-checked (7 gates, pgsql and MariaDB): one session's 
 closes another, pending stays open, the grace ends it, a recording outside every window is not a
 candidate, a trashed or foreign Meet file is dropped, a manual row is never rewritten.
 
+M11b (2026-12-23, version 2026042006): D9, "Move to another student" and §3.13.1 items 1 and 2. Choices
+beyond the text:
+
+- The pairing screen lists every matched participant, not only the pairs made by hand: the wrong match a
+  move corrects is one made by the name. It opens with everybody matched too, and lists the staff matched.
+- A move or an undo posts the student the page showed and is refused when that is no longer the one
+  stored. A move logs both events. A participant without a Google account who is moved is left unmatched in later sessions,
+  as "not this student" already did: the name fits the first student and is not a proof for the second.
+- An account tied by a manual link of another session is still refused (§3.14 item 7), now naming that
+  session, where the same screen moves it.
+- People write the middle and the alternate name in their own profile, so neither takes a name that fits
+  somebody's own "first last" ("Ana Ruiz" stays Ana Ruiz Pérez's, "João Pedro" could be any João Pedro).
+  The alternate name alone needs two words.
+- The linked Google e-mail in the participants' column waits for M13.
+- "Staff" by `moodle/grade:edit` holds for the attendance only: the viewing report still leaves out the
+  holders of `mod/googlemeet:viewreports` alone.
+- `moodle/grade:edit` is a write capability, which core takes from everybody in a frozen context: there a
+  role that only grades is listed among the students.
+- Names are compared without acute accents, cedilla and dieresis, but ã, õ, â, ê and ô still count: "João"
+  does not match "Joao". Folding them also changes the hash an erased participant leaves
+  (`privacy::erased_id()`), so it needs a step of its own.
+
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already
 has keeps its visibility (security read F1); a placement recomputed by the sync keeps the row's

@@ -267,12 +267,12 @@ Capabilities
 - `mod/googlemeet:viewreports` (teacher, editing teacher, manager; `RISK_PERSONAL`): view and
   download the viewing and practice report and the attendance report.
 - `mod/googlemeet:manageattendance` (editing teacher, manager; `RISK_PERSONAL`): link and unlink
-  Meet participants to Moodle users (also through a session's "Pair participants" view) and
-  refetch a session's attendance.
-- `mod/googlemeet:viewstaffattendance` (manager; `RISK_PERSONAL`): see the absent staff of each
-  session and the per-staff summary of the attendance report. Staff are the enrolled users holding
-  `mod/googlemeet:viewreports`; the ones who attended a session are shown to every viewer of the
-  report.
+  Meet participants to Moodle users, move one to another student (also through a session's "Pair
+  participants" view) and refetch a session's attendance.
+- `mod/googlemeet:viewstaffattendance` (editing teacher, manager; `RISK_PERSONAL`): see the absent
+  staff of each session and the per-staff summary of the attendance report. Staff are the enrolled
+  users holding `mod/googlemeet:viewreports` or core's `moodle/grade:edit`; the ones who attended a
+  session are shown to every viewer of the report.
 
 
 Settings

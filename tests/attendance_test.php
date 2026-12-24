@@ -199,6 +199,51 @@ final class attendance_test extends \advanced_testcase {
     }
 
     /**
+     * The middle and the alternate name of the profile match too, unique or nothing, and never take a name
+     * that fits somebody's own. The alternate name alone needs two words; a surname alone is no name.
+     */
+    public function test_name_variants(): void {
+        $user = static fn(string $first, string $middle, string $last, string $alternate): \stdClass => (object)([
+            'firstname' => $first, 'middlename' => $middle, 'lastname' => $last, 'alternatename' => $alternate,
+        ] + array_fill_keys(\core_user\fields::get_name_fields(), ''));
+        $people = [
+            1 => $user('Joana', 'Maria', 'Lima Souza', 'Jô Lima'),
+            2 => $user('José', '', 'Alves', 'Zeca'),
+            3 => $user('Paulo', '', 'Reis', 'João Pedro'),
+            4 => $user('João Pedro Luís', '', 'Nunes', ''),
+            5 => $user('Rita', '', 'Prado', 'Bia'),
+            6 => $user('Bia', '', 'Prado Neves', ''),
+            7 => $user('Marcos', 'Ruiz', 'Dias', 'Téo Dias'),
+            8 => $user('Mateus', '', 'Dias', 'Téo'),
+            9 => $user('Marcos Ruiz', '', 'Dias Alves', ''),
+        ];
+        foreach ($people as $id => $person) {
+            $person->id = $id;
+        }
+        $match = static fn(string $name, array $among): int => service::match_name($name, service::name_variants($among));
+
+        $this->assertSame(1, $match('Joana Maria Lima Souza', $people));
+        $this->assertSame(1, $match('JÔ LIMA', $people));
+        $this->assertSame(1, $match('Jô Lima Lima Souza', $people));
+        $this->assertSame(2, $match('Zeca Alves', $people));
+        $this->assertSame(2, $match('José Alves', $people));
+        // One word could be anybody, and so could the way a first name begins.
+        $this->assertSame(0, $match('Zeca', $people));
+        $this->assertSame(0, $match('Alves', $people));
+        $this->assertSame(0, $match('João Pedro', $people));
+        // Control: without the student whose first name begins with it, the alternate name stands.
+        $this->assertSame(3, $match('João Pedro', array_diff_key($people, [4 => true])));
+        // An additional name does not take the name of a classmate, who joined with one surname.
+        $this->assertSame(6, $match('Bia Prado', $people));
+        $this->assertSame(5, $match('Bia Prado', array_diff_key($people, [6 => true])));
+        $this->assertSame(9, $match('Marcos Ruiz Dias', $people));
+        $this->assertSame(7, $match('Marcos Ruiz Dias', array_diff_key($people, [9 => true])));
+        // Two people for one name are nobody.
+        $this->assertSame(0, $match('Téo Dias', $people));
+        $this->assertSame(8, $match('Téo Dias', array_diff_key($people, [7 => true])));
+    }
+
+    /**
      * Row kinds, match methods and fetch statuses each have a label; an unknown value is shown as safe text.
      */
     public function test_labels(): void {
