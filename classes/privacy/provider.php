@@ -63,9 +63,6 @@ class provider implements
      */
     const TEXT_ERASED = 'erased';
 
-    /** @var string trashreason of a permanently deleted recording: an emptied row that only stops its file from coming back. */
-    private const TRASH_PURGED = 'purged';
-
     /**
      * Return the fields which contain personal data.
      *
@@ -221,6 +218,7 @@ class provider implements
             'google_drive',
             [
                 'linksharing' => 'privacy:metadata:google_drive:linksharing',
+                'query' => 'privacy:metadata:google_drive:query',
                 'userid' => 'privacy:metadata:google_drive:userid',
             ],
             'privacy:metadata:google_drive'
@@ -710,13 +708,13 @@ class provider implements
             \mod_googlemeet\local\recording_cleanup::delete_preferences(array_map('intval', $recordingids));
         }
 
-        // The files stay in the organiser's Drive, so the row says that their texts are not to be read again.
+        // The files stay in the organiser's Drive, so the row says that their texts are not to be read again. A
+        // recording deleted for good says it too: the organiser may link its file by hand again.
         $DB->execute(
             "UPDATE {googlemeet_recordings}
                 SET transcripttext = NULL, transcriptfileid = :transcripterased, notestext = NULL, notesdocid = :noteserased
-              WHERE googlemeetid = :googlemeetid AND trashreason <> :purged",
-            ['transcripterased' => self::TEXT_ERASED, 'noteserased' => self::TEXT_ERASED, 'googlemeetid' => $cm->instance,
-                'purged' => self::TRASH_PURGED]
+              WHERE googlemeetid = :googlemeetid",
+            ['transcripterased' => self::TEXT_ERASED, 'noteserased' => self::TEXT_ERASED, 'googlemeetid' => $cm->instance]
         );
         // Every attendance row, the unmatched participants (userid 0) included.
         self::delete_attendance([(int)$cm->instance]);

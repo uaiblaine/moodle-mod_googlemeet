@@ -1,0 +1,74 @@
+{{!
+  This file is part of Moodle - http://moodle.org/
+
+  Moodle is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  Moodle is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+  @template mod_googlemeet/link_recording
+
+  The button that opens "Link a recording from Drive" and, inert in the page until then, the dialogue that
+  mod_googlemeet/link_recording opens: the session, the search and the list of videos of the organiser's Drive.
+
+  Example context (json):
+  {
+    "cmid": 1,
+    "public": true,
+    "querymax": 500,
+    "sessions": [
+      {"id": 7, "label": "Tue. 20 Oct. 2026 10:45", "text": "Tue. 20 Oct. 2026 10:45 (no recording)", "selected": true},
+      {"id": 6, "label": "Tue. 13 Oct. 2026 10:45", "text": "Tue. 13 Oct. 2026 10:45", "selected": false}
+    ]
+  }
+}}
+<div class="googlemeet-sync-action">
+  <button type="button" class="btn btn-outline-secondary" data-action="googlemeet-link-recording" aria-haspopup="dialog">
+    {{# str }} linkrecording, mod_googlemeet {{/ str }}
+  </button>
+</div>
+<template data-region="googlemeet-link-dialogue">
+  <div data-region="googlemeet-link-body">
+    <p class="mb-2">{{# str }} linkrecording_intro, mod_googlemeet {{/ str }}</p>
+    <p>
+      {{#public}}{{# str }} linkrecording_visible_public, mod_googlemeet {{/ str }}{{/public}}
+      {{^public}}{{# str }} linkrecording_visible, mod_googlemeet {{/ str }}{{/public}}
+    </p>
+    <div class="mb-3">
+      <label class="form-label" for="googlemeet-link-session">{{# str }} linkrecording_session, mod_googlemeet {{/ str }}</label>
+      <select class="form-select" id="googlemeet-link-session">
+        {{#sessions}}
+        <option value="{{id}}" data-label="{{label}}"{{#selected}} selected{{/selected}}>{{text}}</option>
+        {{/sessions}}
+        <option value="0">{{# str }} linkrecording_nosession, mod_googlemeet {{/ str }}</option>
+      </select>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="googlemeet-link-query">{{# str }} linkrecording_search, mod_googlemeet {{/ str }}</label>
+      <input type="text" class="form-control" id="googlemeet-link-query" maxlength="{{querymax}}" autocomplete="off"
+             aria-describedby="googlemeet-link-query-info">
+      <div class="form-text" id="googlemeet-link-query-info">{{# str }} linkrecording_search_info, mod_googlemeet {{/ str }}</div>
+    </div>
+    <div role="alert" data-region="googlemeet-link-error"></div>
+    <div role="status" data-region="googlemeet-link-done"></div>
+    <p role="status" class="text-body-secondary mb-2" data-region="googlemeet-link-status"></p>
+    <fieldset>
+      <legend class="visually-hidden">{{# str }} linkrecording_videos, mod_googlemeet {{/ str }}</legend>
+      <div class="list-group googlemeet-link-videos" data-region="googlemeet-link-videos"></div>
+    </fieldset>
+  </div>
+</template>
+{{#js}}
+require(['mod_googlemeet/link_recording'], function(m) {
+    m.init({{cmid}});
+});
+{{/js}}

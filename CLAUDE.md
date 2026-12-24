@@ -95,7 +95,8 @@ classes/external.php         legacy WS class (mod_googlemeet_external); classes/
 classes/local/               sync_manager, calendar_sync, attendance/*, ai_review, report_builder,
                              recording_cleanup (cascade delete, trash), reminders, impersonation,
                              recordings, recording_locator (Meet records, session windows, placement),
-                             recording_sharing (the Drive link permission), class_recordings (what counts
+                             recording_sharing (the Drive link permission), recording_link + drive_videos
+                             (a recording linked by hand), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
@@ -125,6 +126,8 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - Only the organiser or `moodle/site:config` changes the room URL and the recording filter, and
   `googlemeet.searchname` is the name one of them last saved: the sync reads the organiser's whole Drive.
 - A file found only through a name neither of them saved is stored hidden and never shared.
+- `source = manual` is written only by `classes/local/recording_link.php`, for the organiser's own Google account in
+  their own login: like Meet's record it vouches for the file (texts read, file shared), so a restore never keeps it.
 - The sync restores only what the sync trashed (`trashreason = sync`); a purged recording stays as an
   emptied row (`trashreason = purged`), or the next sync would import its file again.
 - "Anyone with the link" is given only to recordings students can see and taken back only when
@@ -136,7 +139,8 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - A session that is over is history: an edit, a reset or a restore keeps its row, and one inserted already past enters
   closed for autosync and attendance, or every edit would re-open a term of alerts.
 - An erasure leaves a mark (`provider::TEXT_ERASED`, `service::MATCH_ERASED`): whoever writes a transcript, notes or an
-  attendance row asks `erased_texts` or the matcher first, or the next read of Google brings the person back.
+  attendance row asks `erased_texts` or the matcher first, or the next read of Google brings the person back. A new row
+  of a file takes the mark any row of it has (`recordings::row_from_file()`), one deleted for good included.
 - `classes/local/http.php` makes every outbound client of the plugin's own (certificate, https, time and size limits).
 - `classes/local/class_recordings.php` is the one answer to "is this a class students can see".
 - The activity declares FEATURE_GROUPS/GROUPINGS false: `cm->groupmode` is always 0, so group fences

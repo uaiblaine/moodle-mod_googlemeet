@@ -24,7 +24,7 @@ namespace mod_googlemeet;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class recording_locator_fake_drive_service {
-    /** @var array Query kind (folders, videos, captions, docs) => files listed. */
+    /** @var array Query kind (folders, videos, ownvideos, captions, docs) => files listed. */
     private array $lists;
 
     /** @var array File id => metadata (array), or a string thrown as a Google error. */
@@ -42,6 +42,9 @@ class recording_locator_fake_drive_service {
     /** @var callable|null fn(string $api): void, run while a call is on its way: what others do meanwhile. */
     public $meanwhile = null;
 
+    /** @var array Pages the next lists of the owner's videos answer one by one, each a list of files; more follow a page but the last. */
+    public array $pages = [];
+
     /** @var string Message of the Google error create_permission throws, '' for none. */
     public string $shareerror = '';
 
@@ -49,7 +52,8 @@ class recording_locator_fake_drive_service {
      * Constructor.
      *
      * @param array $lists Query kind => list of file arrays: 'folders' (Meet Recordings folders), 'videos' (the name
-     *     search), 'captions' (text, VTT or SubRip transcripts), 'docs' (every Google Doc, the notes search).
+     *     search), 'ownvideos' (the videos a person chooses from), 'captions' (text, VTT or SubRip transcripts), 'docs'
+     *     (every Google Doc, the notes search).
      * @param array $files File id => metadata answered by filemetadata; a string is thrown as "403: ..." would be.
      * @param array $exports "fileid|mimeType" => body answered by export.
      * @param array $downloads File id => body answered by get.
@@ -100,6 +104,12 @@ class recording_locator_fake_drive_service {
                 $q = (string)($params['q'] ?? '');
                 if (strpos($q, 'vnd.google-apps.folder') !== false) {
                     $kind = 'folders';
+                } else if (strpos($q, 'mimeType contains "video/"') !== false) {
+                    if ($this->pages) {
+                        $page = ['files' => array_shift($this->pages)];
+                        return json_decode(json_encode($page + ($this->pages ? ['nextPageToken' => 'more'] : [])));
+                    }
+                    $kind = 'ownvideos';
                 } else if (strpos($q, 'video/mp4') !== false) {
                     $kind = 'videos';
                 } else if (strpos($q, 'text/plain') !== false) {

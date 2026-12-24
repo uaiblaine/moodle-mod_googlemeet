@@ -215,6 +215,27 @@ $functions = [
         'ajax' => true,
         'capabilities' => 'mod/googlemeet:editrecording',
     ],
+    'mod_googlemeet_search_drive_videos' => [
+        'classname' => 'mod_googlemeet\\external\\search_drive_videos',
+        'description' => 'List the videos of the organiser\'s own Google Drive a recording can be linked from',
+        'type' => 'read',
+        'ajax' => true,
+        'capabilities' => 'mod/googlemeet:editrecording, mod/googlemeet:syncgoogledrive',
+    ],
+    'mod_googlemeet_link_recording' => [
+        'classname' => 'mod_googlemeet\\external\\link_recording',
+        'description' => 'Link a video of the organiser\'s own Google Drive to a session as its recording',
+        'type' => 'write',
+        'ajax' => true,
+        'capabilities' => 'mod/googlemeet:editrecording, mod/googlemeet:syncgoogledrive',
+    ],
+    'mod_googlemeet_unlink_recording' => [
+        'classname' => 'mod_googlemeet\\external\\unlink_recording',
+        'description' => 'Take a recording linked by hand out of the activity for good',
+        'type' => 'write',
+        'ajax' => true,
+        'capabilities' => 'mod/googlemeet:editrecording, mod/googlemeet:removerecording',
+    ],
     'mod_googlemeet_request_sync' => [
         'classname' => 'mod_googlemeet\\external\\request_sync',
         'description' => 'Queue a background Google Drive sync of an activity',

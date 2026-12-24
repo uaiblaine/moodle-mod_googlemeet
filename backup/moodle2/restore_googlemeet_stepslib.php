@@ -308,7 +308,9 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             $data->sessionid = null;
         }
 
-        $texterased = !empty($data->textserased) || \mod_googlemeet\local\erased_texts::is_erased($data);
+        // The backup may be older than the erasure, which only a row of the file on this site tells then.
+        $texterased = !empty($data->textserased) || \mod_googlemeet\local\erased_texts::is_erased($data)
+            || \mod_googlemeet\local\erased_texts::is_file_erased((string)($data->recordingid ?? ''));
         // Without user information, drop the participant-derived transcript and notes, also when the
         // backup carries them (made with user data, or by a version that always included them).
         if (!$this->userinfo) {
@@ -320,7 +322,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         }
 
         // What this site did to the file on Drive is never the backup's to say, nor that the sync trashed it, which
-        // the sync undoes. Nor that Google Meet led to it, or to a document not read yet: the next sync asks Meet.
+        // the sync undoes. Nor that Google Meet or the organiser led to it, or to a document not read yet: the next
+        // sync asks Meet.
         unset($data->timeshared, $data->deleted, $data->timedeleted, $data->trashreason);
         $data->source = \mod_googlemeet\local\recording_locator::SOURCE_DRIVESEARCH;
         foreach (['transcripttext' => 'transcriptfileid', 'notestext' => 'notesdocid'] as $text => $document) {
@@ -351,7 +354,9 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         \mod_googlemeet\local\recording_cleanup::add_deletion(
             (int)$this->get_new_parentid('googlemeet'),
             (string)($data->recordingid ?? ''),
-            (int)($data->timedeleted ?? 0)
+            (int)($data->timedeleted ?? 0),
+            !empty($data->textserased),
+            !empty($data->unlinked)
         );
     }
 
@@ -384,6 +389,17 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         }
         $data->timereviewed = empty($data->timereviewed) ? 0 : $this->apply_date_offset($data->timereviewed);
         $data->reviewedby = empty($data->reviewedby) ? 0 : (int)($this->get_mappingid('user', $data->reviewedby) ?: 0);
+
+        // Made from what was said, so an erasure takes it too: this backup may be older.
+        $recording = $DB->get_record(
+            'googlemeet_recordings',
+            ['id' => $data->recordingid],
+            'id, transcriptfileid, notesdocid',
+            MUST_EXIST
+        );
+        if (\mod_googlemeet\local\erased_texts::is_erased($recording)) {
+            return;
+        }
 
         // Only finished analyses are copied, with or without user information: a pending, processing
         // or failed one would make the copy queue its own (paid) AI run against the same Drive file.

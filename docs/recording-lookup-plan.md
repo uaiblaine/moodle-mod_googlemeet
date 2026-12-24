@@ -1,8 +1,8 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
 Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9), M8
-done (§3.10), M11 and M12 done (§3.14), M4 done, M9 started (UX findings F1
-and F4 fixed); M3, M5, M6, M7, M10 and M13 not started.
+done (§3.10), M11, M11b and M12 done (§3.14), M4 done, M5 done (§4), M9 started (UX findings F1
+and F4 fixed); M3, M6, M7, M10 and M13 not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -218,7 +218,7 @@ unchanged; the link and unlink events carry the user in the log store as every e
 
 ### 3.5 Web services (`classes/external/`, `ajax => true`)
 
-| Function | Does |
+| Function | Does (built as M5, §4) |
 |---|---|
 | `mod_googlemeet_search_drive_videos` | lists the organiser's Drive videos for a session window and a query (read) |
 | `mod_googlemeet_link_recording` | validates a Drive id or link and inserts a `manual` row (write, event `recording_linked`) |
@@ -657,6 +657,31 @@ beyond the text:
 - Names are compared without acute accents, cedilla and dieresis, but ã, õ, â, ê and ô still count: "João"
   does not match "Joao". Folding them also changes the hash an erased participant leaves
   (`privacy::erased_id()`), so it needs a step of its own.
+
+M5 (2026-12-24, version 2026042007): §3.3 and §3.5, D3 as recommended (organiser only). Choices beyond the text:
+
+- One field takes a name or a pasted link, instead of a search box and a second field; the list is one of
+  radio buttons, and the dialogue stays open after a link, for the next class. The page is loaded again when it closes.
+- Any `video/*` file can be linked, not only MP4: the player is Drive's own preview.
+- The organiser stands for a file they chose (`recording_locator::vouches()`): its transcript and notes are
+  looked for and it is shared, whatever its name. As that name can be anything ("class.mp4"), a caption file
+  is taken only when it is named exactly like the video, and notes are searched by name only when the video's
+  still has the date Meet writes in it. Undoing the link takes that word back for the sharing too.
+- A copy or a restore never says that the organiser linked a file, or a backup could name any file of theirs.
+- Refused in a "Log in as" session: the list shows the private videos of a person. The sync has no such check
+  (it shows nothing of the Drive).
+- "Unlink" deletes for good, as from the trash, so the sync of that activity does not import the file again;
+  another activity of the course may, unlike with a recording deleted for good (which stays deleted for all of them
+  when it was linked and unlinked afterwards). Linking it again reuses the row.
+- A video saved more than two days away from its session is dated by the session, or an old class uploaded now
+  would be the newest of the list.
+- An erasure now marks the recordings deleted for good too, and the mark is kept by a deletion and a copy, and
+  taken by any new row of the same file, restored ones included: before M5 nothing could bring such a file
+  back. It lasts while the site has a row of the file (deleting the activity takes it away), and an erasure does
+  not reach the rows other activities already had.
+- Not done: moving a recording the sync already stored to another session (the dialogue says that it is already
+  in the activity); a list of the past sessions without a recording on the page (the dialogue marks them); a limit of
+  searches per person (each uses the organiser's own Google quota).
 
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already

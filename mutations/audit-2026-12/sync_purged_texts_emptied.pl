@@ -1,1 +1,1 @@
-s/transcripttext = NULL, transcriptfileid = NULL, notestext = NULL, notesdocid = NULL,//;
+s/transcripttext = NULL, notestext = NULL,\n.*?ELSE NULL END,\n.*?ELSE NULL END,\n//s;

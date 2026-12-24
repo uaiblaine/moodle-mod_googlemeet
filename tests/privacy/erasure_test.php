@@ -320,7 +320,8 @@ final class erasure_test extends \advanced_testcase {
 
     /**
      * A sync does not import again the notes and transcript of an activity whose data was erased; an
-     * activity nobody erased (the control) receives its notes. A permanently deleted recording is left as it is.
+     * activity nobody erased (the control) receives its notes. A permanently deleted recording takes the mark too: its
+     * file can be linked by hand again.
      */
     public function test_a_sync_does_not_import_erased_texts_again(): void {
         global $DB;
@@ -334,13 +335,14 @@ final class erasure_test extends \advanced_testcase {
         $purged = (int)$plugingen->create_recording(['googlemeetid' => $this->googlemeet->id, 'recordingid' => 'gone'])->id;
         $DB->update_record('googlemeet_recordings', (object)['id' => $purged, 'deleted' => 1, 'trashreason' => 'purged',
             'transcriptfileid' => null, 'notesdocid' => null]);
-        $before = $DB->get_record('googlemeet_recordings', ['id' => $purged]);
 
         provider::delete_data_for_all_users_in_context($this->context);
         $row = $DB->get_record('googlemeet_recordings', ['id' => $ids['erased']]);
         $this->assertNull($row->transcripttext);
         $this->assertNull($row->notestext);
-        $this->assertEquals($before, $DB->get_record('googlemeet_recordings', ['id' => $purged]));
+        $row = $DB->get_record('googlemeet_recordings', ['id' => $purged]);
+        $this->assertSame([provider::TEXT_ERASED, provider::TEXT_ERASED], [$row->transcriptfileid, $row->notesdocid]);
+        $this->assertSame([1, 'purged'], [(int)$row->deleted, $row->trashreason]);
 
         $file = fn(string $id): \stdClass => (object)['recordingId' => $id, 'name' => 'Class', 'createdTime' => time(),
             'duration' => '1:00', 'webViewLink' => 'https://drive.google.com/file/d/x/view',

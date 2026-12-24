@@ -472,6 +472,8 @@ const initManagement = (cmid, strings) => {
         strings.purge, strings.purgeconfirm, strings.purge);
     bindConfirmedAction('.googlemeet-trash-recording', 'mod_googlemeet_trash_recording',
         strings.trash, strings.trashconfirm, strings.trash);
+    bindConfirmedAction('.googlemeet-unlink-recording', 'mod_googlemeet_unlink_recording',
+        strings.unlink, strings.unlinkconfirm, strings.unlink);
 };
 
 /**

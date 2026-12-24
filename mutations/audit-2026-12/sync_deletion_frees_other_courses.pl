@@ -1,1 +1,1 @@
-s/return !\$bypeople \|\| \(int\)\$row->course === \$course;/return true;/;
+s/return !self::is_unlinked\(\$row\) && \(int\)\$row->course === \$course;/return true;/;

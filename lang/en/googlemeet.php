@@ -334,7 +334,7 @@ Action required: {$a->action}';
 $string['autosync_authalert_subject'] = '[googlemeet] Auto-sync blocked: {$a->reason}';
 $string['autosyncfailed_body'] = 'Automatic sync could not find a recording in Google Drive for the session of {$a->date} in "{$a->name}" ({$a->course}) after {$a->attempts} attempts, and has stopped trying.
 
-Check that the session was recorded and that the recording is in the organiser\'s Google Drive, then sync the recordings manually from the activity:
+Check that the session was recorded and that the recording is in the organiser\'s Google Drive, then sync the recordings manually from the activity. If the sync does not find it, the organiser can link it there by hand:
 {$a->url}';
 $string['autosyncfailed_subject'] = 'No recording found for "{$a->name}" ({$a->date})';
 $string['autosynchours'] = 'Auto-sync hours after session end';
@@ -486,9 +486,11 @@ $string['event_live_announcement'] = 'The live class has started.';
 $string['event_no_upcoming'] = 'No live classes scheduled';
 $string['event_questions_changed'] = 'Practice questions changed';
 $string['event_recording_deleted'] = 'Recording deleted permanently';
+$string['event_recording_linked'] = 'Recording linked by hand';
 $string['event_recording_notes_reviewed'] = 'Meet notes released or withdrawn';
 $string['event_recording_restored'] = 'Recording restored from the trash';
 $string['event_recording_trashed'] = 'Recording moved to the trash';
+$string['event_recording_unlinked'] = 'Recording unlinked';
 $string['event_recording_updated'] = 'Recording updated';
 $string['event_recordings_bulk_trashed'] = 'Recordings moved to the trash in bulk';
 $string['event_started_ago'] = 'Started {$a} ago';
@@ -605,6 +607,36 @@ $string['length_dayshours'] = '{$a->days} d {$a->hours} h';
 $string['length_hours'] = '{$a} h';
 $string['length_hoursminutes'] = '{$a->hours} h {$a->minutes} min';
 $string['lesson_has_test'] = 'Practice test';
+$string['linkrecording'] = 'Link a recording from Drive';
+$string['linkrecording_alreadylinked'] = 'This video is already in this activity.';
+$string['linkrecording_badlink'] = 'This is not the link of a Google Drive file. Open the video in Google Drive and copy its link.';
+$string['linkrecording_busy'] = 'The recordings of this activity are being synced. Try again in a few minutes.';
+$string['linkrecording_done'] = 'Recording linked to the session of {$a}. Its transcript and notes are looked for in the background.';
+$string['linkrecording_done_nosession'] = 'Recording linked. Its transcript and notes are looked for in the background.';
+$string['linkrecording_found'] = '{$a} videos found.';
+$string['linkrecording_found_one'] = '1 video found.';
+$string['linkrecording_intrash'] = 'This video is in the trash of this activity: restore it there.';
+$string['linkrecording_intro'] = 'Use this when the sync did not find the recording of a class. The video stays in your Google Drive and is played from there.';
+$string['linkrecording_loggedinas'] = 'You are logged in as somebody else, and this would show their Google Drive. Only they can link a recording.';
+$string['linkrecording_more'] = 'Only the {$a} newest videos are shown. Search by name to find an older one.';
+$string['linkrecording_none'] = 'No video was saved in your Google Drive on the days of this session. Search by name, or paste the link of the video.';
+$string['linkrecording_none_name'] = 'No video found in your Google Drive.';
+$string['linkrecording_nosession'] = 'None of the sessions';
+$string['linkrecording_notfound'] = 'The organiser\'s Google account cannot see this file, or it is in the Google Drive trash.';
+$string['linkrecording_notowner'] = 'This file belongs to another Google account. Only videos the organiser owns can be linked.';
+$string['linkrecording_notready'] = 'Google Drive is still processing this video. Try again later.';
+$string['linkrecording_notvideo'] = 'This file is not a video.';
+$string['linkrecording_outage'] = 'Google Drive did not answer. Try again in a few minutes.';
+$string['linkrecording_search'] = 'Name or link of the video';
+$string['linkrecording_search_info'] = 'Leave it empty to see the videos saved up to 2 days before or after the session.';
+$string['linkrecording_searching'] = 'Looking in your Google Drive…';
+$string['linkrecording_session'] = 'Session';
+$string['linkrecording_session_none'] = '{$a} (no recording)';
+$string['linkrecording_submit'] = 'Link recording';
+$string['linkrecording_unknownsession'] = 'This session has not started yet, or is not in this activity any more.';
+$string['linkrecording_videos'] = 'Videos in your Google Drive';
+$string['linkrecording_visible'] = 'Students see the recording as soon as you link it.';
+$string['linkrecording_visible_public'] = 'Students see the recording as soon as you link it, and anyone who has the link of the video can open it in Google Drive.';
 $string['list_action_aipanel'] = 'View or generate AI analysis';
 $string['list_action_editai'] = 'Edit AI analysis';
 $string['list_action_rename'] = 'Rename';
@@ -789,6 +821,7 @@ $string['privacy:metadata:google_calendar'] = 'Calendar events and the Meet room
 $string['privacy:metadata:google_calendar:userid'] = 'The identity of the authenticated user is sent to Google Calendar to manage their events and Meet room.';
 $string['privacy:metadata:google_drive'] = 'Recordings are read from the user\'s Google Drive on their behalf using their OAuth 2 authorisation.';
 $string['privacy:metadata:google_drive:linksharing'] = 'When the site shares recordings by link, Google Drive is asked to let anyone who has the link of a recording watch it, so the voices, images and names in it are open to whoever receives that link.';
+$string['privacy:metadata:google_drive:query'] = 'What the organiser types to find a video of theirs and link it as a recording.';
 $string['privacy:metadata:google_drive:userid'] = 'The identity of the authenticated user is sent to Google Drive to access their recordings.';
 $string['privacy:metadata:google_gemini'] = 'Recording transcripts and, as a fallback, the full recording video are sent to the Google Gemini API to generate the analysis. These may contain personal data such as participants\' names and voices.';
 $string['privacy:metadata:google_gemini:duration'] = 'The duration of the recording, sent with the transcript or the video.';
@@ -1205,6 +1238,7 @@ $string['sync_info'] = '<p>Google needs some time after class to save the record
     <li>You moved it to the trash or deleted it: it does not come back.</li>
     <li>Its file was deleted in Google Drive: it goes to the trash here, and returns if the file is restored there.</li>
 </ul>
+<p>If a recording is in the organiser\'s Google Drive and the sync does not find it, the organiser can use "Link a recording from Drive".</p>
 <p>If the class was not recorded, check the free space in the organiser\'s Google Drive and in the organisation\'s, and see <a href="https://support.google.com/meet/answer/9308681" target="_blank" rel="noopener">how to record a meeting in the Google help.</a></p>';
 $string['sync_new_recordings'] = '{$a} new recording(s) added';
 $string['sync_no_changes'] = 'Sync complete. {$a} recording(s) already up to date';
@@ -1260,6 +1294,8 @@ $string['trashretentiondays_desc'] = 'How many days a recording that a person mo
 **Example**: with 30, a recording trashed on 1 March can be restored until 31 March.
 
 The file stays in Google Drive, and the sync does not bring the recording back. Recordings the sync itself moved to the trash, because their file was gone from Google Drive, are never deleted automatically.';
+$string['unlinkrecording'] = 'Unlink recording';
+$string['unlinkrecording_confirm'] = 'Unlink this recording from the activity? Its AI analysis, viewing progress, practice answers and materials will also be removed. The file stays in Google Drive, and the sync will not bring it back to this activity; the organiser can link it again.';
 $string['unsubscriberecordings'] = 'Stop alerts';
 $string['upcomingevents'] = 'Upcoming sessions';
 $string['url'] = 'Room URL';
