@@ -171,6 +171,15 @@ if ($ADMIN->fulltree) {
         '/^(?:[0-9]|[1-5][0-9]|60)$/'
     ));
 
+    // Automatic recording, transcription and notes of the rooms ({@see \mod_googlemeet\local\meeting_rules}). It widens
+    // the OAuth scopes with one that changes rooms, so organisers link their account again.
+    $settings->add(new admin_setting_configcheckbox(
+        'googlemeet/meetingrules',
+        get_string('meetingrules', 'googlemeet'),
+        get_string('meetingrules_desc', 'googlemeet'),
+        0
+    ));
+
     // AI Features section.
     $settings->add(new admin_setting_heading(
         'googlemeet/aiheading',

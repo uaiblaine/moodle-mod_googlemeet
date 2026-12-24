@@ -1,8 +1,8 @@
 # Recording lookup: from name search to Meet records, Calendar links and manual linking
 
 Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9), M8
-done (§3.10), M11, M11b and M12 done (§3.14), M4 done, M5 done (§4), M9 started (UX findings F1
-and F4 fixed); M3, M6, M7, M10 and M13 not started.
+done (§3.10), M11, M11b and M12 done (§3.14), M4 done, M5 done (§4), M7 built and not yet tried with Google (§3.8.1), M9 started (UX findings F1
+and F4 fixed); M3, M6, M10 and M13 not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -291,6 +291,65 @@ Two facts the owner's wording does not match:
 
 Recording and Gemini depend on the Workspace edition and licences, which the API pages do not
 list: the form shows the rules, and a failed patch says which rule Google refused.
+
+#### 3.8.1 M7 design (2026-12-24, before the probe's answer; D15-D18 accepted by the owner the same day)
+
+What the documentation says now (read 2026-12-24; it replaces the doubts of the table above):
+
+- Scope `meetings.space.settings` is GA since 2025-02-07 for exactly this: "set up auto-artifacts for meetings created
+  by other apps including Google Calendar" (release notes). It is non-sensitive, so the site's app needs no
+  verification for it, and it covers "the settings for all of your Google Meet calls" of the person who grants it.
+- `spaces.get` answers with `meetings.space.readonly`, which teachers already granted, and takes the meeting code.
+  `spaces.patch` needs the new scope and the room's own name (`spaces/{space}`), so a write is a read and a patch. Without
+  an `updateMask` it writes every field sent; with `*` it also deletes the ones left out: always send the mask.
+- Only the organiser sets the automatic artifacts, not a co-host. Each starts when somebody allowed to record,
+  transcribe or take notes joins; "Even if these features are enabled, they won't start until the host or co-host
+  joins the meeting on web" (Meet help 9308681).
+- Not stated: whether `accessType` and `moderation` can be written in a room created by Calendar, what the API answers
+  when the edition or the licence does not allow a rule, and how a setting goes back to the organisation's default.
+- `cli/probe_meeting_rules.php` (built) reads what comes back today for the rooms of a site, with the permission
+  teachers already gave. It writes nothing.
+
+Design:
+
+1. **Three rules** in a form section "Meeting rules": record, transcribe and take notes with Gemini automatically. Each
+   is a select: "Do not change" (default), "On", "Off". The help says that they start when the organiser or a co-host
+   joins on the web, and that Google may refuse one the organisation's edition does not include.
+2. **Not the access.** "Only invited people" without guests in the Calendar event makes every student knock, and the guest
+   list is M10. The access rule goes with it (D17).
+3. **Whose decision.** The rules act on the organiser's own room and record people in the organiser's name: only the
+   organiser or `moodle/site:config` changes them, as with the room address and the recording filter
+   (`creator::may_change_source()`), on every door (form, restore, duplicate, web service).
+4. **Whose room.** They are offered while the activity holds the Calendar event of its room (`eventid`). A copy keeps the
+   address and not the event, so it neither shows nor applies them. An address typed by hand can still lead two
+   activities to one room: the first with rules keeps them, and the other says where they are. Only activities of the
+   same organiser count, since Google takes a rule from nobody else.
+5. **When.** An adhoc task as the organiser, queued by a save that changes a rule, by a change of room or organiser, and by
+   the organiser granting the permission. It reads the room, patches only the fields that differ, one request per rule, so
+   that a refused one does not take the others with it, and reads the room again: the stored state is what Google shows.
+   A rule in force is not sent again. One that is not is, when the form is saved again or the organiser logs in to Google.
+6. **Undoing.** The first write of a rule keeps the value found before it; "Do not change" writes that value back once,
+   unless the room no longer has what the plugin wrote (somebody changed it in Google). Another room, another
+   organiser and the deletion of the activity, a course's included, do the same with the account of then, also after the
+   organiser left the course. What is sent is recorded before it is sent and taken back when Google refuses it, so a
+   second choice that fails never hides the first. A lock per room orders what is taken back and what is written; an
+   activity that comes back before its old room was undone takes over the value found first, unless a person had changed
+   the room in between. A room that cannot be put
+   back (no permission any more, a refusal) is named in the sync status: nothing tries again by itself.
+7. **Permission.** Site setting `meetingrules`, off by default (D16). Only while it is on is the new scope requested, and
+   only the organiser of an activity with a rule sees the notice to link the account again. Google lets a person untick a
+   permission, so a 403 for lack of it marks it as missing, as with the attendance.
+8. **What is stored.** Per rule: the choice, the value found before, the last state (applied, refused, no permission,
+   waiting) and when. Refusals go to the sync log (a kind of its own), the activity page of who can change them, and the
+   sync status page.
+9. **Backup.** The choices travel; the values found before and the states do not. A restore stores them only for an activity
+   that gets its Calendar event back, which only the recycle bin gives: any other copy has no rules (point 4).
+
+Owner's test of the writes, with no plugin code, on one test room created by the plugin (Google's API Explorer, signed in as
+the organiser): `spaces.get` with `spaces/<code>`; `spaces.patch` on the name it returned with
+`updateMask=config.artifactConfig.recordingConfig.autoRecordingGeneration` and the value `ON`; read again and look at the
+Calendar event ("Video call options"); patch once more with the same mask and an empty `config`, read again (does it go
+back to the default?); the same for transcription and notes.
 
 ### 3.9 M2 implementation spec (owner go-ahead 2026-10-21: D1 yes, D2 and D4 as recommended)
 
@@ -798,6 +857,11 @@ Texts for §3.7 and §3.8:
 - **D7 Meeting rules defaults.** Which rules a new activity starts with (recommendation: all
   "organisation default", i.e. no patch, until the teacher picks one), and whether the site can
   lock some of them.
+- **D15 (was D7) Where an activity starts. DECIDED 2026-12-24.** All three rules "Do not change"; no site lock in the first version.
+- **D16 Site switch of the meeting rules. DECIDED 2026-12-24.** Off by default: turning it on asks the organisers who use a rule to link their
+  Google account again.
+- **D17 Access. DECIDED 2026-12-24.** "Who can join without asking" leaves M7 and is built in M10 with the guest list.
+- **D18 Who changes the rules. DECIDED 2026-12-24.** The organiser or a site administrator only; other teachers see them read-only.
 - **D8 Short-recording threshold.** `extraminutes` = 2 by default; the owner's real recordings of
   2026-10-21/22 will show whether 2 is right.
 ### Owner decisions of 2026-10-22 (D9-D14)

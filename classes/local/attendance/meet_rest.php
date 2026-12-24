@@ -17,7 +17,7 @@
 namespace mod_googlemeet\local\attendance;
 
 /**
- * Google Meet REST API v2 endpoints used for attendance and by the recording probe.
+ * Google Meet REST API v2 endpoints used for attendance, by the recording lookup and by the probes.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -48,6 +48,24 @@ class meet_rest extends \core\oauth2\rest {
                     'parent' => PARAM_RAW,
                     'pageSize' => PARAM_INT,
                     'pageToken' => PARAM_RAW,
+                ],
+                'response' => 'json',
+            ],
+            // The room itself: {name} is spaces/<id> or spaces/<meeting code>.
+            'space' => [
+                'endpoint' => 'https://meet.googleapis.com/v2/{name}',
+                'method' => 'get',
+                'args' => [
+                    'name' => PARAM_RAW,
+                ],
+                'response' => 'json',
+            ],
+            'patchspace' => [
+                'endpoint' => 'https://meet.googleapis.com/v2/{name}',
+                'method' => 'patch',
+                'args' => [
+                    'name' => PARAM_RAW,
+                    'updateMask' => PARAM_RAW,
                 ],
                 'response' => 'json',
             ],

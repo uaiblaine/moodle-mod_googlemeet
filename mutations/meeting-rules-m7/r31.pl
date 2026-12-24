@@ -1,0 +1,2 @@
+s/        self::release\(\$before\);
+//;

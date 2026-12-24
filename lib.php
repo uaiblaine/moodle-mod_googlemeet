@@ -26,6 +26,7 @@ use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\file_serving;
 use mod_googlemeet\local\materials;
+use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\recording_sharing;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
@@ -159,6 +160,11 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
     // is only there when something built the course settings navigation earlier in the request.
     require_once($CFG->libdir . '/questionlib.php');
 
+    // The rule of the form, asked again for a caller that skips it, before anything is created in Google.
+    if (meeting_rules::denied(null, (array)$googlemeet)) {
+        throw new \moodle_exception('meetingrules_changedenied', 'googlemeet');
+    }
+
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
     unset($googlemeet->creatoruserid);
     // Whoever creates the activity names its organiser, themselves or as an administrator.
@@ -246,6 +252,8 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
     // Save teacher attachments (files for students to download).
     materials::save_attachments($googlemeet);
 
+    meeting_rules::save((int)$googlemeet->id, (array)$googlemeet);
+
     return $googlemeet->id;
 }
 
@@ -316,6 +324,9 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     if ($calendarbefore && creator::denied_source_changes($calendarbefore, (array)$googlemeet)) {
         throw new \moodle_exception('drivesource_changedenied', 'googlemeet');
     }
+    if ($calendarbefore && meeting_rules::denied($calendarbefore, (array)$googlemeet)) {
+        throw new \moodle_exception('meetingrules_changedenied', 'googlemeet');
+    }
     // The name is a search term too: one saved by somebody else finds files, but does not vouch for them.
     $namevouched = $calendarbefore && creator::may_change_source((object)[
         'id' => $googlemeet->id,
@@ -325,6 +336,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     if ($namevouched) {
         $googlemeet->searchname = $googlemeet->name ?? $calendarbefore->name;
     }
+
+    $rules = $calendarbefore ? meeting_rules::change_room($calendarbefore, (array)$googlemeet) : [];
 
     // The record, its dates and its sessions, and the Google Calendar patch when the edit asks for one.
     $googlemeetupdated = schedule::save_edited($googlemeet);
@@ -340,6 +353,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
 
     // Save teacher attachments (files for students to download).
     materials::save_attachments($googlemeet);
+
+    meeting_rules::save((int)$googlemeet->id, $rules);
 
     return $googlemeetupdated;
 }
@@ -357,6 +372,10 @@ function googlemeet_delete_instance($id) {
     if (!$googlemeetrecord) {
         return false;
     }
+
+    // What the plugin changed in the room goes back to what it was, whoever else uses the room. First of all: this can
+    // fail, and nothing may have been told to Google about an activity that stays.
+    meeting_rules::release($googlemeetrecord);
 
     // Delete the Google Calendar event in the background (data captured now, the record is
     // gone when the task runs). Never block the deletion.

@@ -21,6 +21,7 @@ use mod_googlemeet\local\attendance\meet_api_source;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\drive_videos;
+use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\organiser_exception;
 use mod_googlemeet\local\recording_cleanup;
 use mod_googlemeet\local\erased_texts;
@@ -88,7 +89,8 @@ class client {
      *
      * The Meet REST API read-only scope is requested while real attendance is enabled or the
      * recording sync reads the Meet meeting records ({@see scope::requested()}), so a site that uses
-     * neither never asks teachers for it.
+     * neither never asks teachers for it. The one that changes the settings of a room is requested while the site
+     * offers the meeting rules ({@see meeting_rules::site_enabled()}).
      *
      * @return string Space-separated scopes.
      */
@@ -96,6 +98,9 @@ class client {
         $scopes = self::SCOPES;
         if (scope::requested()) {
             $scopes .= ' ' . scope::MEET_SCOPE;
+        }
+        if (meeting_rules::site_enabled()) {
+            $scopes .= ' ' . scope::SETTINGS_SCOPE;
         }
         return $scopes;
     }

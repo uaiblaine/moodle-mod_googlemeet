@@ -169,6 +169,57 @@ class meet_api_source implements source {
     }
 
     /**
+     * The room with this meeting code: its resource name and its settings.
+     *
+     * @param string $meetingcode Meeting code (abc-defg-hij).
+     * @return \stdClass The Space resource as Google answers it (name, config).
+     * @throws scope_exception When the token lacks every scope that reads a room.
+     * @throws \coding_exception When the text is no meeting code: it becomes part of an address.
+     */
+    public function get_space(string $meetingcode): \stdClass {
+        if (!preg_match('~^' . \mod_googlemeet\local\room_entry::MEET_CODE . '$~D', $meetingcode)) {
+            throw new \coding_exception('Not a Google Meet meeting code.');
+        }
+        return $this->call('space', ['name' => 'spaces/' . $meetingcode]);
+    }
+
+    /**
+     * Change one setting of a room, and nothing else of it.
+     *
+     * @param string $name Resource name of the room, as {@see self::get_space()} answered it (spaces/...).
+     * @param string $setting Path of the setting inside the room's config.
+     * @param string $value New value, '' to clear it.
+     * @return void
+     * @throws scope_exception When the token lacks the permission to change rooms.
+     * @throws \core\oauth2\rest_exception When Google refuses the change or does not answer.
+     * @throws \coding_exception When the name is not one of a room: it becomes part of an address.
+     */
+    public function patch_space(string $name, string $setting, string $value): void {
+        if (!preg_match('~^spaces/[\w-]+$~D', $name)) {
+            throw new \coding_exception('Not a Google Meet room.');
+        }
+        $config = new \stdClass();
+        if ($value !== '') {
+            $config = $value;
+            foreach (array_reverse(explode('.', $setting)) as $key) {
+                $config = [$key => $config];
+            }
+        }
+        try {
+            // Without the mask Google would take every field sent, and with "*" it would clear the ones left out.
+            $this->rest->call('patchspace', ['name' => $name, 'updateMask' => 'config.' . $setting], json_encode(
+                ['config' => $config]
+            ));
+        } catch (\core\oauth2\rest_exception $e) {
+            // Only this wording: any other 403 is about the room, the edition or the licence.
+            if (preg_match('/insufficient authentication scopes/i', $e->getMessage())) {
+                throw new scope_exception($e->getMessage());
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * Participants of one conference.
      *
      * @param string $conference Conference resource name (conferenceRecords/...).

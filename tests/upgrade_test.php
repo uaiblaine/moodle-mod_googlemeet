@@ -29,7 +29,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
     /** @var string The last step, whose number every upgrade ends with. */
-    private const LATEST_STEP = '2026042006';
+    private const LATEST_STEP = '2026042008';
 
     /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
@@ -182,6 +182,34 @@ final class upgrade_test extends \advanced_testcase {
         $this->assertFalse($permission((int)$roles['teacher']));
         $this->assertEquals(CAP_ALLOW, $permission((int)$roles['manager']));
         $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042008 creates the table of the meeting rules as install.xml has it, and runs again without harm.
+     */
+    public function test_meeting_rules_step(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $installed = $DB->get_columns('googlemeet_rules', false);
+        $DB->get_manager()->drop_table(new \xmldb_table('googlemeet_rules'));
+
+        foreach ([1, 2] as $run) {
+            set_config('version', 2026042007, 'mod_googlemeet');
+            $this->assertTrue(xmldb_googlemeet_upgrade(2026042007));
+        }
+        $this->assertEquals($installed, $DB->get_columns('googlemeet_rules', false));
+        $row = (object)['googlemeetid' => 1, 'rule' => 'notes', 'choice' => 'on'];
+        $id = $DB->insert_record('googlemeet_rules', $row);
+        $this->assertSame('waiting', $DB->get_field('googlemeet_rules', 'status', ['id' => $id]));
+        try {
+            $DB->insert_record('googlemeet_rules', $row);
+            $this->fail('Two rows of one rule.');
+        } catch (\dml_write_exception $e) {
+            $this->assertSame(1, $DB->count_records('googlemeet_rules'));
+        }
+        $DB->delete_records('googlemeet_rules');
     }
 
     /**

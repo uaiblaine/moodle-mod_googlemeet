@@ -39,6 +39,8 @@ class sync_log {
     public const KIND_CALENDAR_DELETE = 'caldelete';
     /** @var string Generation of practice questions of one recording (its id is in stats). */
     public const KIND_QUESTIONS = 'questions';
+    /** @var string Meeting rules Google Meet did not take. */
+    public const KIND_RULES = 'rules';
 
     /** @var string Waiting for cron. */
     public const STATUS_QUEUED = 'queued';

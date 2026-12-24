@@ -33,7 +33,7 @@ $string['addtocalendar_ics'] = 'Baixar .ics (todas as próximas aulas)';
 $string['adminstatus'] = 'Status da sincronização do Google Meet';
 $string['adminstatus_autosync'] = 'Sincronização automática com falhas ou desistências (últimos {$a} dias)';
 $string['adminstatus_autosynchours'] = 'Sincronização automática (horas após a aula)';
-$string['adminstatus_calendar'] = 'Atualizações do Google Agenda que falharam (últimos {$a} dias)';
+$string['adminstatus_calendar'] = 'Alterações no Google Agenda e no Google Meet que falharam (últimos {$a} dias)';
 $string['adminstatus_col_activity'] = 'Atividade';
 $string['adminstatus_col_creator'] = 'Organizador da sala';
 $string['adminstatus_col_lastsync'] = 'Última sincronização';
@@ -693,7 +693,77 @@ $string['maxupcomingevents'] = 'Próximas aulas exibidas';
 $string['maxupcomingevents_help'] = 'Quantas das próximas aulas a página da atividade e o aplicativo Moodle mostram, de 1 a 10. O cronograma completo continua disponível na página da atividade.
 
 **Exemplo**: com 3 e aulas às segundas e quartas, os alunos veem a segunda, a quarta e a segunda seguinte.';
-$string['meetscope_relink_done'] = 'A conta Google foi desvinculada. Faça login novamente para conceder acesso aos registros das reuniões do Google Meet.';
+$string['meetingrule_keep'] = 'Não alterar';
+$string['meetingrule_notes'] = 'Fazer anotações com o Gemini automaticamente';
+$string['meetingrule_notes_help'] = 'Se o Gemini faz anotações sozinho em cada reunião desta sala, em um documento no Google Drive do organizador.
+
+* **Não alterar**: a sala mantém o que o organizador ou a organização definiu no Google.
+* **Ativado**: o Gemini faz anotações em toda reunião desta sala.
+* **Desativado**: o Gemini só faz anotações quando alguém pede na reunião.
+
+**Quando usar cada opção**
+
+* Os alunos devem ter um resumo de cada aula na aba "Anotações": Ativado.
+* O organizador não tem licença do Gemini: Não alterar.
+* A organização faz anotações em todas as reuniões, e esta sala não deve ter: Desativado.
+
+Começa quando o organizador ou um coanfitrião entra pelo computador. Voltar para "Não alterar" devolve o que a sala tinha antes.';
+$string['meetingrule_off'] = 'Desativado';
+$string['meetingrule_on'] = 'Ativado';
+$string['meetingrule_recording'] = 'Gravar automaticamente';
+$string['meetingrule_recording_help'] = 'Se o Google Meet começa a gravar sozinho em cada reunião desta sala.
+
+* **Não alterar**: a sala mantém o que o organizador ou a organização definiu no Google.
+* **Ativado**: toda reunião desta sala é gravada.
+* **Desativado**: uma reunião só é gravada quando alguém inicia a gravação nela.
+
+**Quando usar cada opção**
+
+* Toda aula precisa ser gravada, e as pessoas esquecem de iniciar: Ativado.
+* A organização grava todas as reuniões, e esta sala não deve ser gravada: Desativado.
+* Você já define isso no Google Agenda ou no Google Meet: Não alterar.
+
+Começa quando o organizador ou um coanfitrião entra pelo computador, não quando um aluno entra. O Google recusa quando a edição ou a licença do organizador não inclui gravações; a página da atividade avisa. Voltar para "Não alterar" devolve o que a sala tinha antes.';
+$string['meetingrule_state_applied'] = 'Em vigor na sala. Conferido em {$a}.';
+$string['meetingrule_state_failed'] = 'Não foi possível usar a conta Google do organizador.';
+$string['meetingrule_state_nopermission'] = 'Aguardando o organizador vincular a conta Google de novo.';
+$string['meetingrule_state_refused'] = 'O Google Meet não aceitou. A edição ou a licença do organizador pode não incluir este recurso.';
+$string['meetingrule_state_waiting'] = 'Ainda não enviado ao Google Meet.';
+$string['meetingrule_transcription'] = 'Transcrever automaticamente';
+$string['meetingrule_transcription_help'] = 'Se o Google Meet transcreve sozinho o que é dito em cada reunião desta sala.
+
+* **Não alterar**: a sala mantém o que o organizador ou a organização definiu no Google.
+* **Ativado**: toda reunião desta sala é transcrita.
+* **Desativado**: uma reunião só é transcrita quando alguém inicia a transcrição nela.
+
+**Quando usar cada opção**
+
+* As gravações passam pela análise de IA aqui, que lê a transcrição: Ativado.
+* A aula trata de assuntos que não devem ficar por escrito: Desativado.
+* Você já define isso no Google Agenda ou no Google Meet: Não alterar.
+
+Começa quando o organizador ou um coanfitrião entra pelo computador, e todos na reunião veem que está ativa. Voltar para "Não alterar" devolve o que a sala tinha antes.';
+$string['meetingrules'] = 'Regras da reunião';
+$string['meetingrules_changedenied'] = 'Só o organizador ou um administrador do site pode mudar as regras da reunião: elas agem na conta Google do organizador.';
+$string['meetingrules_desc'] = 'Permite que o organizador de uma atividade ligue ou desligue a gravação, a transcrição e as anotações do Gemini automáticas na sala do Google Meet, pelo formulário da atividade.
+
+* **Marcado**: as atividades cuja sala foi criada aqui têm uma seção "Regras da reunião" no formulário. Cada regra começa em "Não alterar", então nenhuma sala muda até alguém escolher.
+* **Desmarcado**: a seção não aparece. As salas já alteradas ficam como estão.
+
+**Quando usar**
+
+* Os professores esquecem de iniciar a gravação: marque.
+* A organização já define isso para todos no Google Workspace: deixe desmarcado.
+
+Exige mais uma permissão do Google, meetings.space.settings, que o Google classifica como não sensível. Os organizadores que vincularam a conta antes de ela ser pedida e usam uma regra precisam vinculá-la de novo. O Google decide o que cada edição e licença permite, e uma regra recusada aparece na atividade e na página de status da sincronização.';
+$string['meetingrules_elsewhere'] = 'Outra atividade já define as regras desta sala do Google Meet. Mude-as lá.';
+$string['meetingrules_failed'] = 'As regras da reunião não foram enviadas ao Google Meet: não foi possível usar a conta Google do organizador ({$a}). Confira se o organizador ainda está neste curso e tem essa conta vinculada.';
+$string['meetingrules_log_notundone'] = 'não foi possível devolver a sala {$a} ao que era antes. O organizador pode mudá-la no Google Meet.';
+$string['meetingrules_readonly'] = 'Só o organizador ou um administrador do site muda as regras da reunião.';
+$string['meetingrules_refused'] = 'O Google Meet não aceitou estas regras da reunião: {$a}. A edição ou a licença do organizador pode não incluir esses recursos.';
+$string['meetingrules_relink'] = 'As regras da reunião desta atividade precisam de mais uma permissão do Google. <a href="{$a}">Desvincule sua conta Google</a> e entre de novo para concedê-la.';
+$string['meetingrules_relink_organiser'] = 'As regras da reunião desta atividade aguardam o organizador ({$a}) vincular a conta Google de novo.';
+$string['meetscope_relink_done'] = 'A conta Google foi desvinculada. Entre de novo para conceder as permissões do Google Meet.';
 $string['meetscope_relink_notice'] = 'As gravações são procuradas só pelo nome do arquivo, então uma gravação iniciada fora do horário agendado pode não ser encontrada. Para encontrá-las pelos registros das reuniões do Google Meet, vincule sua conta Google de novo: <a href="{$a}">desvincule a conta Google</a> e depois faça login novamente.';
 $string['messageprovider:autosyncfailed'] = 'Google Meet: nenhuma gravação encontrada após a sincronização automática';
 $string['messageprovider:notification'] = 'Lembrete de aula do Google Meet';
@@ -894,6 +964,7 @@ $string['privacy:metadata:preference:keypoints'] = 'O estado da lista de revisã
 $string['privacy:metadata:preference:lastjump'] = 'O último capítulo ou marcação de tempo que o usuário abriu em cada gravação (uma preferência por gravação), usado para oferecer "Continuar em". Não é a posição real de reprodução.';
 $string['privacy:metadata:preference:meetscope'] = 'Quando o usuário vinculou o Google com acesso aos dados de reuniões do Google Meet.';
 $string['privacy:metadata:preference:recordingsview'] = 'O layout das gravações que o usuário escolheu na página da atividade (cartões ou lista), comum a todas as atividades Google Meet.';
+$string['privacy:metadata:preference:settingsscope'] = 'Quando o usuário vinculou o Google com a permissão de alterar as configurações das salas dele no Google Meet.';
 $string['privacy:practiceattempts'] = 'Respostas de prática';
 $string['process_autosync_task'] = 'Sincronizar automaticamente as gravações do Google Meet após o fim das aulas';
 $string['process_recording_enrichment_task'] = 'Buscar as transcrições e as anotações das novas gravações do Google Meet';
@@ -1268,6 +1339,7 @@ $string['syncretryinterval_desc'] = 'Quantos segundos o Moodle espera entre duas
 
 **Exemplo**: 10800 são três horas. Um intervalo menor só ajuda quando as gravações costumam aparecer logo depois da aula.';
 $string['syncwithgoogledrive'] = 'Sincronizar com o Google Drive';
+$string['task_apply_meeting_rules'] = 'Aplicar as regras da reunião de uma atividade à sala do Google Meet';
 $string['task_calendar_delete_event'] = 'Excluir o evento do Google Agenda de uma atividade do Google Meet excluída';
 $string['task_calendar_update_event'] = 'Atualizar o evento do Google Agenda de uma atividade do Google Meet editada';
 $string['task_purge_trash'] = 'Limpar da lixeira as gravações expiradas';

@@ -84,8 +84,10 @@ Scopes requested, in addition to the basic `openid profile email` of the Moodle 
 | `https://www.googleapis.com/auth/drive` | Find the recordings, transcripts and notes in the organiser's Drive (Meet creates them, not this app, so a narrower scope cannot see them), download transcripts, and grant link sharing on recordings. |
 | `https://www.googleapis.com/auth/calendar.events` | Create the meeting event with its Meet room, and update or delete it when the activity changes. |
 | `https://www.googleapis.com/auth/meetings.space.readonly` | Read the meeting records of the organiser: which recordings, transcripts and notes each meeting had and, with attendance on, its participants. Requested while `recordingsources` includes the Google Meet meeting record (**on by default**) or `attendanceenabled` is on. |
+| `https://www.googleapis.com/auth/meetings.space.settings` | Change automatic recording, transcription and notes in the organiser's rooms. Requested only while `meetingrules` is on (**off by default**). |
 
-Google classes `drive` as restricted and `calendar.events` and `meetings.space.readonly` as sensitive.
+Google classes `drive` as restricted, `calendar.events` and `meetings.space.readonly` as sensitive, and
+`meetings.space.settings` as non-sensitive.
 They may require Google's app verification if the consent screen is external; an *Internal* consent
 screen in a Google Workspace domain avoids that.
 
@@ -115,6 +117,15 @@ recordings.
 - E-mail, popup and Moodle app push reminders before each session: `minutesbefore` and an optional
   early reminder `notifyhoursbefore` hours before.
 - Edits to the name, dates or recurrence are pushed to the Google Calendar event in the background.
+- Optional meeting rules (`meetingrules`, off by default): the organiser, or a site administrator, turns
+  automatic recording, transcription and notes with Gemini on or off for the room, in the activity form.
+  They start when the organiser or a co-host joins. A background task writes them with the organiser's
+  account and reads the room again, so the form shows what is in force; a rule Google refuses (an
+  edition or a licence without it) is shown there, on the activity page and in the sync status. "Do not
+  change", another room, another organiser and the deletion of the activity put back what the room had
+  before, unless somebody changed it in Google meanwhile; a room that cannot be put back is named in the sync
+  status. A copy of an activity has no rules, and a room takes them from one activity only. Saving the form again
+  retries a rule that is not in force.
 - Optional attendance read from the Google Meet REST API (`attendanceenabled`, off by default),
   with a per-session report and CSV/XLSX export.
 
@@ -232,6 +243,9 @@ Run from the Moodle root; `--help` on each lists its options.
 - `cli/probe_recording_sources.php`: for the last sessions of one activity, print what the Google
   Calendar event, the Google Meet meeting record and the Drive search by name each return, beside the
   recordings stored. Read-only; use it when a recording does not appear.
+- `cli/probe_meeting_rules.php`: print the settings Google Meet returns for the room of one activity or of
+  the most recent ones (automatic recording, transcription and notes, who can enter, moderation).
+  Read-only, and its output names no room and no account.
 
 ### Optional integrations
 
@@ -298,6 +312,7 @@ activity modules.
   `sessionwindowbefore` and `sessionwindowafter` (minutes around a session, 60 and 180),
   `extraminutes` (shortest class recording, 2), `autosynchours_default` (4 hours),
   `maxsyncattempts` (3), `syncretryinterval` (10800 seconds), `trashretentiondays` (30).
+- Meeting rules: `meetingrules` (default off).
 - Abandoned series: `stalerecurrence_enabled` (default on), `stalerecurrence_weeks` (3),
   `stalerecurrence_renotifydays` (28).
 - AI (Gemini): `enableai` (default off), `geminiapikey`, `aimodel`, `aicontext`,
@@ -319,7 +334,7 @@ The plugin works only with Google's services; it sends nothing anywhere else.
 |---|---|---|---|
 | Google Calendar API | The core OAuth 2 Google service selected in `issuerid`; each teacher links a Google account | The activity name, the session dates, times, time zone and recurrence, as the organiser's Calendar event with its Meet room | No room can be created or updated |
 | Google Drive API | Same OAuth 2 service, `drive` scope | Queries for the recordings, transcripts and "Notes by Gemini" in the organiser's Drive, and the name or link the organiser types to find a video of theirs; with `makerecordingspublic`, a link-sharing permission on each recording students can see, and its removal | No recording, transcript or notes are synced |
-| Google Meet REST API | Same OAuth 2 service, `meetings.space.readonly` scope, with `recordingsources` including the meeting record (default) or `attendanceenabled` | The meeting code and the time span of the sessions, to read the meeting records of the organiser: recordings, transcripts, notes and, with attendance on, participants | Recordings are found by file name only; no attendance report |
+| Google Meet REST API | Same OAuth 2 service, `meetings.space.readonly` scope, with `recordingsources` including the meeting record (default) or `attendanceenabled` | The meeting code and the time span of the sessions, to read the meeting records of the organiser: recordings, transcripts, notes and, with attendance on, participants. With `meetingrules` on, also the `meetings.space.settings` scope and the settings chosen for the room | Recordings are found by file name only; no attendance report |
 | Google Gemini API | The API key in `geminiapikey`, only with `enableai` | The transcript, title and duration of a recording and the teaching context (`aicontext`); as a last resort the recording video | No AI summary, chapters or practice questions |
 
 Google's own terms and data handling apply to every request (see [AI features](#ai-features-google-gemini-optional)
@@ -329,7 +344,7 @@ for the Gemini tier caveat).
 Data stored
 -----------
 
-The plugin owns 13 tables. A backup of the activity carries the content tables and, when user data
+The plugin owns 14 tables. A backup of the activity carries the content tables and, when user data
 is included, the per-user ones; the operational logs (`googlemeet_notify_done`,
 `googlemeet_sync_log`, `googlemeet_attendance_sync`) stay out of backups. Deleting the activity
 deletes its rows in every table, its files and its recording preferences.
@@ -340,6 +355,7 @@ deletes its rows in every table, its files and its recording preferences.
 | `googlemeet_events` | One row per session date, with its sync attempts and whether the missing-recording alert was sent | The schedule changes or the activity is deleted |
 | `googlemeet_holidays` | Exclusion periods of a recurring schedule | The teacher removes them or the activity is deleted |
 | `googlemeet_cancelled` | Cancelled session dates and their reason | The teacher restores the date or the activity is deleted |
+| `googlemeet_rules` | Meeting rules of the room (automatic recording, transcription, notes): the choice, what the room had before, what was written and whether Google took it. No user ids | "Do not change" is chosen and the room is back as it was, or the activity is deleted |
 | `googlemeet_recordings` | Synced recordings: Drive ids and links, name, duration, the session and the recorded times, how it was found, visibility, class or other video, trash state, when the plugin shared the file, transcript, Gemini notes and whether a teacher released them | Emptied when it is deleted for good or after `trashretentiondays` in the trash: only a bare row with the Drive id stays, so that the sync does not import the file again. The activity is deleted |
 | `googlemeet_ai_analysis` | Gemini output per recording (summary, key points, topics, chapters, the transcript sent) and the teacher who published it (`reviewedby`) | The recording is purged |
 | `googlemeet_notify_done` | Which reminder was sent to which user for which session | The session starts, is rescheduled or is deleted; a course reset, or a privacy deletion |
@@ -352,7 +368,8 @@ deletes its rows in every table, its files and its recording preferences.
 
 User preferences: `mod_googlemeet_lastjump_<recordingid>` (last jump point),
 `mod_googlemeet_kp_<recordingid>` (key-points checklist), `mod_googlemeet_recordings_view` (cards
-or list) and `mod_googlemeet_meetscope` (when the user linked Google with the Meet scope).
+or list), `mod_googlemeet_meetscope` and
+`mod_googlemeet_settingsscope` (when the user linked Google with the Meet scopes).
 
 ### Data requests
 

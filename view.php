@@ -144,6 +144,8 @@ if ($hasinvalidmeeturl && has_capability('moodle/course:manageactivities', $cont
 // Asks the organiser to link Google again when the Meet attendance scope is missing (other
 // teachers only get an informative note).
 echo \mod_googlemeet\local\attendance\scope::relink_notice($googlemeet, $context);
+// Meeting rules that are not in force in the room, for who may change them.
+echo \mod_googlemeet\local\meeting_rules::notice($googlemeet, $context);
 // The activity header already shows the title and description: this page prints neither.
 
 if ($recording) {

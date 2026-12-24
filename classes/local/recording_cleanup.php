@@ -741,6 +741,7 @@ class recording_cleanup {
             'events' => 'googlemeet_events',
             'holidays' => 'googlemeet_holidays',
             'cancelled' => 'googlemeet_cancelled',
+            'rules' => 'googlemeet_rules',
             ] as $key => $table
         ) {
             $orphans[$key] = self::ids_sql(
@@ -875,6 +876,7 @@ class recording_cleanup {
             'events' => 'googlemeet_events',
             'holidays' => 'googlemeet_holidays',
             'cancelled' => 'googlemeet_cancelled',
+            'rules' => 'googlemeet_rules',
         ];
         foreach ($tables as $key => $table) {
             $result[$key] = 0;

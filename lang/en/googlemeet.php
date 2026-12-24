@@ -33,7 +33,7 @@ $string['addtocalendar_ics'] = 'Download .ics (all upcoming classes)';
 $string['adminstatus'] = 'Google Meet sync status';
 $string['adminstatus_autosync'] = 'Autosync with failures or given up (last {$a} days)';
 $string['adminstatus_autosynchours'] = 'Autosync (hours after the session)';
-$string['adminstatus_calendar'] = 'Google Calendar updates that failed (last {$a} days)';
+$string['adminstatus_calendar'] = 'Google Calendar and Google Meet changes that failed (last {$a} days)';
 $string['adminstatus_col_activity'] = 'Activity';
 $string['adminstatus_col_creator'] = 'Room organiser';
 $string['adminstatus_col_lastsync'] = 'Last sync';
@@ -693,7 +693,77 @@ $string['maxupcomingevents'] = 'Upcoming sessions shown';
 $string['maxupcomingevents_help'] = 'How many of the next sessions the activity page and the Moodle app show, from 1 to 10. The full schedule stays available on the activity page.
 
 **Example**: with 3 and classes on Mondays and Wednesdays, students see Monday, Wednesday and the following Monday.';
-$string['meetscope_relink_done'] = 'The Google account has been unlinked. Log in again to grant access to the Google Meet meeting records.';
+$string['meetingrule_keep'] = 'Do not change';
+$string['meetingrule_notes'] = 'Take notes with Gemini automatically';
+$string['meetingrule_notes_help'] = 'Whether Gemini takes notes by itself in each meeting of this room, as a document in the organiser\'s Google Drive.
+
+* **Do not change**: the room keeps what the organiser or the organisation set in Google.
+* **On**: Gemini takes notes in every meeting of this room.
+* **Off**: Gemini takes notes only when somebody asks for them in the meeting.
+
+**When to use each one**
+
+* Students should get a summary of each class in its "Notes" tab: On.
+* The organiser has no Gemini licence: Do not change.
+* The organisation takes notes in every meeting, and this room must not have them: Off.
+
+It starts when the organiser or a co-host joins from a computer. Going back to "Do not change" puts back what the room had before.';
+$string['meetingrule_off'] = 'Off';
+$string['meetingrule_on'] = 'On';
+$string['meetingrule_recording'] = 'Record automatically';
+$string['meetingrule_recording_help'] = 'Whether Google Meet starts to record by itself in each meeting of this room.
+
+* **Do not change**: the room keeps what the organiser or the organisation set in Google.
+* **On**: every meeting of this room is recorded.
+* **Off**: a meeting is recorded only when somebody starts the recording in it.
+
+**When to use each one**
+
+* Every class has to be recorded, and people forget to press the button: On.
+* The organisation records every meeting, and this room must not be recorded: Off.
+* You set it in Google Calendar or in Google Meet: Do not change.
+
+It starts when the organiser or a co-host joins from a computer, not when a student does. Google refuses it when the edition or the licence of the organiser does not include recordings; the activity page says so. Going back to "Do not change" puts back what the room had before.';
+$string['meetingrule_state_applied'] = 'In force in the room. Checked on {$a}.';
+$string['meetingrule_state_failed'] = 'The organiser\'s Google account could not be used.';
+$string['meetingrule_state_nopermission'] = 'Waiting for the organiser to link their Google account again.';
+$string['meetingrule_state_refused'] = 'Google Meet did not accept it. The organiser\'s edition or licence may not include it.';
+$string['meetingrule_state_waiting'] = 'Not sent to Google Meet yet.';
+$string['meetingrule_transcription'] = 'Transcribe automatically';
+$string['meetingrule_transcription_help'] = 'Whether Google Meet writes down by itself what is said in each meeting of this room.
+
+* **Do not change**: the room keeps what the organiser or the organisation set in Google.
+* **On**: every meeting of this room is transcribed.
+* **Off**: a meeting is transcribed only when somebody starts the transcription in it.
+
+**When to use each one**
+
+* The recordings are analysed with AI here, which reads the transcript: On.
+* The class deals with matters that must not be written down: Off.
+* You set it in Google Calendar or in Google Meet: Do not change.
+
+It starts when the organiser or a co-host joins from a computer, and everybody in the meeting sees that it is on. Going back to "Do not change" puts back what the room had before.';
+$string['meetingrules'] = 'Meeting rules';
+$string['meetingrules_changedenied'] = 'Only the organiser or a site administrator can change the meeting rules: they act on the organiser\'s Google account.';
+$string['meetingrules_desc'] = 'Lets the organiser of an activity turn automatic recording, transcription and notes with Gemini on or off in its Google Meet room, from the activity form.
+
+* **Selected**: the activities whose room was created here have a "Meeting rules" section in their form. Each rule starts at "Do not change", so no room changes until somebody chooses.
+* **Not selected**: the section is not shown. Rooms already changed stay as they are.
+
+**When to use it**
+
+* Teachers forget to start the recording: select it.
+* The organisation already sets this for everybody in Google Workspace: leave it off.
+
+It needs one more Google permission, meetings.space.settings, which Google classes as non-sensitive. Organisers who linked their account before it was requested and use a rule are asked to link it again. Google decides what each edition and licence allows, and a rule it refuses is shown in the activity and in the sync status.';
+$string['meetingrules_elsewhere'] = 'Another activity already sets the rules of this Google Meet room. Change them there.';
+$string['meetingrules_failed'] = 'The meeting rules were not sent to Google Meet: the Google account of the organiser ({$a}) could not be used. Check that the organiser is still in this course and has that account linked.';
+$string['meetingrules_log_notundone'] = 'the room {$a} could not be put back as it was before. The organiser can change it in Google Meet.';
+$string['meetingrules_readonly'] = 'Only the organiser or a site administrator changes the meeting rules.';
+$string['meetingrules_refused'] = 'Google Meet did not accept these meeting rules: {$a}. The organiser\'s edition or licence may not include them.';
+$string['meetingrules_relink'] = 'The meeting rules of this activity need one more Google permission. <a href="{$a}">Unlink your Google account</a> and log in again to grant it.';
+$string['meetingrules_relink_organiser'] = 'The meeting rules of this activity wait for the organiser ({$a}) to link their Google account again.';
+$string['meetscope_relink_done'] = 'The Google account has been unlinked. Log in again to grant the Google Meet permissions.';
 $string['meetscope_relink_notice'] = 'Recordings are looked up by file name only, so a recording started outside the scheduled time may be missed. To find them through the Google Meet meeting records, link your Google account again: <a href="{$a}">unlink the Google account</a> and then log in again.';
 $string['messageprovider:autosyncfailed'] = 'Google Meet: no recording found after automatic sync';
 $string['messageprovider:notification'] = 'Google Meet class reminder';
@@ -894,6 +964,7 @@ $string['privacy:metadata:preference:keypoints'] = 'The review checklist state o
 $string['privacy:metadata:preference:lastjump'] = 'The last chapter or timestamp the user jumped to in each recording (one preference per recording), used to offer "Continue at". It is not the real playback position.';
 $string['privacy:metadata:preference:meetscope'] = 'When the user linked Google with access to the Google Meet meeting data.';
 $string['privacy:metadata:preference:recordingsview'] = 'The recordings layout the user chose on the activity page (cards or list), shared by every Google Meet activity.';
+$string['privacy:metadata:preference:settingsscope'] = 'When the user linked Google with the permission to change the settings of their Google Meet rooms.';
 $string['privacy:practiceattempts'] = 'Practice answers';
 $string['process_autosync_task'] = 'Auto-sync Google Meet recordings after sessions end';
 $string['process_recording_enrichment_task'] = 'Fetch the transcripts and notes of new Google Meet recordings';
@@ -1268,6 +1339,7 @@ $string['syncretryinterval_desc'] = 'How many seconds Moodle waits between two a
 
 **Example**: 10800 is three hours. A shorter interval helps only when recordings usually appear soon after class.';
 $string['syncwithgoogledrive'] = 'Sync with Google Drive';
+$string['task_apply_meeting_rules'] = 'Apply the meeting rules of an activity to its Google Meet room';
 $string['task_calendar_delete_event'] = 'Delete the Google Calendar event of a deleted Google Meet activity';
 $string['task_calendar_update_event'] = 'Update the Google Calendar event of an edited Google Meet activity';
 $string['task_purge_trash'] = 'Purge expired recordings from the trash';

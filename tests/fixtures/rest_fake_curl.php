@@ -30,6 +30,9 @@ class rest_fake_curl extends \curl {
     /** @var string Planned body. */
     private string $body;
 
+    /** @var string[] Addresses asked for. */
+    public array $urls = [];
+
     /**
      * Constructor.
      *
@@ -45,12 +48,13 @@ class rest_fake_curl extends \curl {
     /**
      * Answer without a connection.
      *
-     * @param string $url Unused.
+     * @param string $url Address, kept in $urls.
      * @param array|null $params Unused.
      * @param array $options Unused.
      * @return string The planned body.
      */
     public function get($url, $params = [], $options = []) {
+        $this->urls[] = (string)$url;
         $this->errno = 0;
         $this->info = ['http_code' => $this->status];
         return $this->body;

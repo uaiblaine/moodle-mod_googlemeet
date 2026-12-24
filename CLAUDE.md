@@ -11,7 +11,7 @@ Plugin context: a Moodle **activity module** ("Google Meet™ for Moodle") that 
 Meet rooms through the Google Calendar API, lists the sessions, finds their recordings (with Meet
 transcripts and "Notes by Gemini") through the Meet meeting records and a Drive search by name, and
 optionally analyses a recording with the Google Gemini API (summary, key points, chapters, practice
-questions published to the question bank). It owns 13 tables (`db/install.xml`), five of them keyed
+questions published to the question bank). It owns 14 tables (`db/install.xml`), five of them keyed
 to a user (notification log, recording subscriptions, viewing progress, practice attempts,
 attendance). It talks to Google
 through a core OAuth 2 issuer (`\core\oauth2\rest`) and to Gemini with an admin API key. Supports
@@ -81,7 +81,7 @@ In a Claude Code cloud session none of `mdl`, the stacks or `~/dev/CLAUDE.md` ex
 
 Plugin CLI scripts (all `CLI_SCRIPT`, run from the Moodle root): `cli/backfill_chapters.php`,
 `cli/backfill_questions.php`, `cli/process_transcripts.php`, `cli/cleanup_orphans.php`,
-`cli/probe_recording_sources.php` (read-only).
+`cli/probe_recording_sources.php` and `cli/probe_meeting_rules.php` (both read-only).
 
 ## Code layout
 
@@ -96,14 +96,15 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              recording_cleanup (cascade delete, trash), reminders, impersonation,
                              recordings, recording_locator (Meet records, session windows, placement),
                              recording_sharing (the Drive link permission), recording_link + drive_videos
-                             (a recording linked by hand), class_recordings (what counts
+                             (a recording linked by hand), meeting_rules (automatic recording, transcription
+                             and notes of the room), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
                              (header, logout/sync/subscribe actions)
 classes/output/              hero (hero, room CTA, continue watching, progress summary),
                              recordings_list, recording_hub (static builders); mobile; *_page renderables
-classes/task/                14 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing)
+classes/task/                15 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing, rules)
 classes/privacy/provider.php metadata + request + userlist providers for all user tables
 templates/, amd/src/         recording hub, recordings table, practice, AI review UI (DOM API, no jQuery)
 backup/moodle2/              backup/restore (AI content travels without user data)
@@ -126,6 +127,10 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - Only the organiser or `moodle/site:config` changes the room URL and the recording filter, and
   `googlemeet.searchname` is the name one of them last saved: the sync reads the organiser's whole Drive.
 - A file found only through a name neither of them saved is stored hidden and never shared.
+- The meeting rules act on the organiser's room and account: only `creator::may_change_source()` changes one, only an
+  activity that holds the Calendar event of its room has them, and `found`/`written` in `googlemeet_rules` are what puts the
+  room back: record before sending, restore on a refusal. A rule's status is read from Google after the write, never
+  assumed. No lock of its rows is ever held while Google is asked, and one room has the rules of one activity.
 - `source = manual` is written only by `classes/local/recording_link.php`, for the organiser's own Google account in
   their own login: like Meet's record it vouches for the file (texts read, file shared), so a restore never keeps it.
 - The sync restores only what the sync trashed (`trashreason = sync`); a purged recording stays as an
