@@ -1,0 +1,1 @@
+s/    \$rules = \$calendarbefore \? meeting_rules::change_room\(\$calendarbefore, \(array\)\$googlemeet\) : \[\];\n//; s/(    meeting_rules::save\(\(int\)\$googlemeet->id, \$rules\);)/    \$rules = meeting_rules::change_room(\$calendarbefore, (array)\$googlemeet);\n$1/;

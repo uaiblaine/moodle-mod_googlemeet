@@ -134,5 +134,27 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042006, 'googlemeet');
     }
 
+    if ($oldversion < 2026042008) {
+        // What the room of an activity does by itself: a row per rule somebody chose.
+        $table = new xmldb_table('googlemeet_rules');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $table->add_field('googlemeetid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+        $table->add_field('rule', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL);
+        $table->add_field('choice', XMLDB_TYPE_CHAR, '4', null, XMLDB_NOTNULL);
+        $table->add_field('status', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, 'waiting');
+        $table->add_field('found', XMLDB_TYPE_CHAR, '8');
+        $table->add_field('written', XMLDB_TYPE_CHAR, '8');
+        $table->add_field('timechecked', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('googlemeetidfk', XMLDB_KEY_FOREIGN, ['googlemeetid'], 'googlemeet', ['id']);
+        $table->add_index('googlemeetid_rule', XMLDB_INDEX_UNIQUE, ['googlemeetid', 'rule']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        upgrade_mod_savepoint(true, 2026042008, 'googlemeet');
+    }
+
     return true;
 }

@@ -63,6 +63,7 @@ class privacy {
             'displayname' => 'privacy:metadata:googlemeet_meetapi:displayname',
         ], 'privacy:metadata:googlemeet_meetapi');
         $collection->add_user_preference(scope::PREF_GRANTED, 'privacy:metadata:preference:meetscope');
+        $collection->add_user_preference(scope::PREF_SETTINGS, 'privacy:metadata:preference:settingsscope');
     }
 
     /**
@@ -149,20 +150,22 @@ class privacy {
     }
 
     /**
-     * Export the attendance preference.
+     * Export when the Google Meet permissions were granted.
      *
      * @param int $userid User id.
      * @return void
      */
     public static function export_preferences(int $userid): void {
-        $value = get_user_preferences(scope::PREF_GRANTED, null, $userid);
-        if ($value !== null) {
-            writer::export_user_preference(
-                'mod_googlemeet',
-                scope::PREF_GRANTED,
-                $value ? transform::datetime((int)$value) : '0',
-                get_string('privacy:metadata:preference:meetscope', 'googlemeet')
-            );
+        $preferences = [
+            scope::PREF_GRANTED => get_string('privacy:metadata:preference:meetscope', 'googlemeet'),
+            scope::PREF_SETTINGS => get_string('privacy:metadata:preference:settingsscope', 'googlemeet'),
+        ];
+        foreach ($preferences as $name => $description) {
+            $value = get_user_preferences($name, null, $userid);
+            if ($value !== null) {
+                $time = $value ? transform::datetime((int)$value) : '0';
+                writer::export_user_preference('mod_googlemeet', $name, $time, $description);
+            }
         }
     }
 

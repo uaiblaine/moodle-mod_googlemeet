@@ -254,7 +254,7 @@ class ops_status {
     }
 
     /**
-     * Failed Google Calendar updates/deletions in the window.
+     * Failed Google Calendar updates and deletions, and meeting rules Google Meet did not take, in the window.
      *
      * @param int|null $now
      * @return \stdClass[] sync_log rows plus name/cmid when the activity still exists.
@@ -268,10 +268,10 @@ class ops_status {
           LEFT JOIN {googlemeet} gm ON gm.id = l.googlemeetid
           LEFT JOIN {modules} m ON m.name = :modname
           LEFT JOIN {course_modules} cm ON cm.instance = gm.id AND cm.module = m.id
-              WHERE l.kind IN (:k1, :k2) AND l.status = :status AND l.timequeued >= :since
+              WHERE l.kind IN (:k1, :k2, :k3) AND l.status = :status AND l.timequeued >= :since
            ORDER BY l.timequeued DESC",
             ['modname' => 'googlemeet', 'k1' => sync_log::KIND_CALENDAR_UPDATE, 'k2' => sync_log::KIND_CALENDAR_DELETE,
-            'status' => sync_log::STATUS_ERROR,
+            'k3' => sync_log::KIND_RULES, 'status' => sync_log::STATUS_ERROR,
             'since' => $now - self::WINDOW_DAYS * DAYSECS],
             0,
             200
@@ -298,15 +298,16 @@ class ops_status {
     }
 
     /**
-     * Label of a Calendar sync_log kind (the rows calendar_failures() returns), safe to print as HTML.
+     * Label of the sync_log kinds calendar_failures() returns, safe to print as HTML.
      *
-     * @param string $kind sync_log::KIND_CALENDAR_* value.
+     * @param string $kind sync_log::KIND_CALENDAR_* or KIND_RULES value.
      * @return string The localised label; any other value cleaned to PARAM_ALPHANUMEXT.
      */
     public static function kind_label(string $kind): string {
         return match ($kind) {
             sync_log::KIND_CALENDAR_UPDATE => get_string('adminstatus_kind_calupdate', 'googlemeet'),
             sync_log::KIND_CALENDAR_DELETE => get_string('adminstatus_kind_caldelete', 'googlemeet'),
+            sync_log::KIND_RULES => get_string('meetingrules', 'googlemeet'),
             default => clean_param($kind, PARAM_ALPHANUMEXT),
         };
     }

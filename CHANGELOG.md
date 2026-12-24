@@ -46,6 +46,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
   the probe reports exactly what the sync sees. The probe also prints the auto-sync state of the
   activity (hours setting, per-session attempts, task runs, last sync log rows).
+- Meeting rules (site setting `meetingrules`, off by default). The organiser of an activity, or a site
+  administrator, turns automatic recording, transcription and notes with Gemini on or off for its Google Meet
+  room, in a new section of the form. A background task writes them with the organiser's account and reads the
+  room again; a rule Google refuses is shown in the form, on the activity page and in the sync status. "Do not
+  change" (the default), another room, another organiser and the deletion of the activity put back what the room
+  had before, unless somebody changed it in Google. A room takes its rules from one activity. Needs the Google
+  scope `meetings.space.settings` (non-sensitive): organisers who use a rule link their account again. New table
+  `googlemeet_rules`.
+- `cli/probe_meeting_rules.php`: a read-only probe of the settings Google Meet returns for the rooms of the
+  activities.
 - The recording sync looks recordings up in the Google Meet meeting records (Meet REST API
   `conferenceRecords` with their recordings, transcripts and Gemini notes) before the Drive name
   search, through the new `local\recording_locator`. A Meet recording belongs to the session whose

@@ -1,0 +1,1 @@
+s/if \(preg_match\('\/insufficient authentication scopes\/i', \$e->getMessage\(\)\)\) \{\n                throw new scope_exception\(\$e->getMessage\(\)\);/if (true) {\n                throw new scope_exception(\$e->getMessage());/;

@@ -1,0 +1,1 @@
+s/            if \(helper::is_infrastructure_error\(\$e\)\) \{\n                throw \$e;\n            \}\n            mtrace\(.mod_googlemeet rules: room/            mtrace(\x27mod_googlemeet rules: room/;

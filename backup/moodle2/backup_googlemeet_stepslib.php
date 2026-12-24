@@ -216,6 +216,10 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'timemodified',
         ]);
 
+        // What was chosen, not what the room had before: only an activity that gets its room back uses it.
+        $meetingrules = new backup_nested_element('meetingrules');
+        $meetingrule = new backup_nested_element('meetingrule', ['id'], ['rule', 'choice']);
+
         // Build the tree in the order needed for restore.
         $googlemeet->add_child($events);
         $events->add_child($event);
@@ -243,10 +247,24 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
         $googlemeet->add_child($cancelleddates);
         $cancelleddates->add_child($cancelleddate);
 
+        $googlemeet->add_child($meetingrules);
+        $meetingrules->add_child($meetingrule);
+
         // Define the source tables for the elements.
         $googlemeet->set_source_table('googlemeet', ['id' => backup::VAR_ACTIVITYID]);
 
         $event->set_source_table('googlemeet_events', ['googlemeetid' => backup::VAR_PARENTID]);
+
+        $meetingrule->set_source_sql(
+            'SELECT id, rule, choice
+               FROM {' . \mod_googlemeet\local\meeting_rules::TABLE . '}
+              WHERE googlemeetid = ? AND choice IN (?, ?)',
+            [
+                backup::VAR_PARENTID,
+                backup_helper::is_sqlparam(\mod_googlemeet\local\meeting_rules::ON),
+                backup_helper::is_sqlparam(\mod_googlemeet\local\meeting_rules::OFF),
+            ]
+        );
 
         $recording->set_source_sql(
             'SELECT r.*, CASE WHEN ' . \mod_googlemeet\local\erased_texts::not_erased_sql('r.') . ' THEN 0 ELSE 1 END AS textserased

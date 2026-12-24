@@ -42,6 +42,9 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
     /** @var int[] End of each restored session that is over and was never synced, by its new id. */
     protected $oversessions = [];
 
+    /** @var string[] Meeting rules of the backup, by the name of their form field. */
+    protected $meetingrules = [];
+
     /**
      * Defines the structure to be restored.
      *
@@ -102,6 +105,11 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $paths[] = new restore_path_element(
             'googlemeet_cancelled',
             '/activity/googlemeet/cancelleddates/cancelleddate'
+        );
+
+        $paths[] = new restore_path_element(
+            'googlemeet_meetingrule',
+            '/activity/googlemeet/meetingrules/meetingrule'
         );
 
         return $this->prepare_activity_structure($paths);
@@ -358,6 +366,17 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
             !empty($data->textserased),
             !empty($data->unlinked)
         );
+    }
+
+    /**
+     * Keep a meeting rule of the backup until the activity is complete.
+     *
+     * @param array $data The data in object form
+     * @return void
+     */
+    protected function process_googlemeet_meetingrule($data) {
+        $data = (object)$data;
+        $this->meetingrules[\mod_googlemeet\local\meeting_rules::FIELD . ($data->rule ?? '')] = (string)($data->choice ?? '');
     }
 
     /**
@@ -622,6 +641,10 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                     time()
                 );
             }
+        }
+        // Stored only for an activity that got its Google event back: a copy does not decide what the room does.
+        if (!\mod_googlemeet\local\meeting_rules::denied(null, $this->meetingrules)) {
+            \mod_googlemeet\local\meeting_rules::save((int)$this->get_new_parentid('googlemeet'), $this->meetingrules);
         }
         // The files may have been unshared when the original was deleted.
         \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'));

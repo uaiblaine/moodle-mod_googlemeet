@@ -16,6 +16,8 @@
 
 namespace mod_googlemeet\local\attendance;
 
+use mod_googlemeet\local\meeting_rules;
+
 /**
  * Site switch for Meet attendance and Google OAuth scope management for the Meet REST API.
  *
@@ -35,6 +37,12 @@ class scope {
 
     /** @var string User preference: time the user linked Google with the Meet scope (0/absent = not yet). */
     public const PREF_GRANTED = 'mod_googlemeet_meetscope';
+
+    /** @var string Scope that reads and changes the settings of the rooms of whoever grants it. */
+    public const SETTINGS_SCOPE = 'https://www.googleapis.com/auth/meetings.space.settings';
+
+    /** @var string User preference: time the user linked Google with the scope that changes rooms (0/absent = not yet). */
+    public const PREF_SETTINGS = 'mod_googlemeet_settingsscope';
 
     /**
      * Whether real attendance is enabled for the site.
@@ -135,6 +143,30 @@ class scope {
             set_user_preference(self::PREF_GRANTED, time(), $userid);
             self::retry_sessions($userid);
         }
+        if (meeting_rules::site_enabled()) {
+            set_user_preference(self::PREF_SETTINGS, time(), $userid);
+            meeting_rules::retry_for($userid);
+        }
+    }
+
+    /**
+     * Whether the user linked Google after the scope that changes rooms started being requested.
+     *
+     * @param int $userid User id.
+     * @return bool
+     */
+    public static function settings_granted(int $userid): bool {
+        return !empty(get_user_preferences(self::PREF_SETTINGS, 0, $userid));
+    }
+
+    /**
+     * Mark that Google rejected the scope that changes rooms for this user, who may have left it out when linking.
+     *
+     * @param int $userid User id.
+     * @return void
+     */
+    public static function mark_settings_missing(int $userid): void {
+        unset_user_preference(self::PREF_SETTINGS, $userid);
     }
 
     /**
@@ -187,6 +219,7 @@ class scope {
         }
         \mod_googlemeet\client::purge_userinfo_cache();
         unset_user_preference(self::PREF_GRANTED, $userid);
+        unset_user_preference(self::PREF_SETTINGS, $userid);
     }
 
     /**
