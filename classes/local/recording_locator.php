@@ -119,6 +119,19 @@ class recording_locator {
     }
 
     /**
+     * Whether how a recording was found stands for its file, whatever the file is called.
+     *
+     * The meeting record of the room does, and so does the organiser who linked it by hand. A name may be one
+     * that somebody else gave the activity ({@see \mod_googlemeet\client::vouches_for_name()}).
+     *
+     * @param string $source Stored source of the recording.
+     * @return bool
+     */
+    public static function vouches(string $source): bool {
+        return $source === self::SOURCE_MEETAPI || $source === self::SOURCE_MANUAL;
+    }
+
+    /**
      * One window margin in minutes: the activity's override, else the site setting, within bounds.
      *
      * @param mixed $activityvalue The activity column (NULL or '' = site value).

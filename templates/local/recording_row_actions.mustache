@@ -21,7 +21,7 @@
   visible text label; the destructive one is last, separated and in danger style.
   The item classes keep the hooks used by mod_googlemeet/recordings_table and mod_googlemeet/ai_panel
   (.recordingeditname, .recordinghowhide, .googlemeet-recording-placement, .googlemeet-ai-toggle-btn,
-  .googlemeet-ai-edit-btn, .googlemeet-trash-recording). An extra (isextra) has no AI panel row, so
+  .googlemeet-ai-edit-btn, .googlemeet-unlink-recording, .googlemeet-trash-recording). An extra (isextra) has no AI panel row, so
   it gets no panel toggle, and its placement item promotes it instead of demoting it.
 
   Example context (json):
@@ -36,7 +36,8 @@
     "materialcount": 2,
     "hasai": true,
     "aienabled": true,
-    "isextra": false
+    "isextra": false,
+    "canunlink": true
   }
 }}
 <div class="dropdown googlemeet-row-actions">
@@ -91,6 +92,14 @@
     </li>
     {{/webviewlink}}
     <li><hr class="dropdown-divider"></li>
+    {{#canunlink}}
+    <li>
+      <button type="button" class="dropdown-item googlemeet-row-action-danger googlemeet-unlink-recording" data-id="{{id}}"
+              aria-label="{{# str }} unlinkrecording, mod_googlemeet {{/ str }}: {{displayname}}">
+        {{# str }} unlinkrecording, mod_googlemeet {{/ str }}
+      </button>
+    </li>
+    {{/canunlink}}
     <li>
       <button type="button" class="dropdown-item googlemeet-row-action-danger googlemeet-trash-recording" data-id="{{id}}"
               aria-label="{{# str }} recording_trash_aria, mod_googlemeet {{/ str }}: {{displayname}}">

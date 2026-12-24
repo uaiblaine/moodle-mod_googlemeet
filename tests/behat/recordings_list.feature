@@ -151,6 +151,21 @@ Feature: Interactions of the recordings list and the practice session
     Then ".googlemeet-recordings-trash" "css_element" should not exist
     And I should see "Tema 1 intro"
 
+  Scenario: Only a class linked by hand can be unlinked, and that asks first
+    Given the following "mod_googlemeet > recordings" exist:
+      | googlemeet | name           | createdtime | source |
+      | Live class | Linked by hand | 1700086400  | manual |
+    And I am on the "Live class" "googlemeet activity" page logged in as teacher1
+    And ".googlemeet-unlink-recording" "css_element" should exist
+    When I click on "Actions for \"Linked by hand\"" "button"
+    And I click on "Unlink recording: Linked by hand" "button"
+    Then I should see "The file stays in Google Drive" in the "Unlink recording" "dialogue"
+    When I click on "Unlink recording" "button" in the "Unlink recording" "dialogue"
+    Then I should not see "Linked by hand"
+    And I should see "Tema 1 intro"
+    And ".googlemeet-unlink-recording" "css_element" should not exist
+    And ".googlemeet-recordings-trash" "css_element" should not exist
+
   Scenario: Deleting a class permanently from the trash asks first
     Given the following "mod_googlemeet > recordings" exist:
       | googlemeet | name          | deleted | timedeleted |

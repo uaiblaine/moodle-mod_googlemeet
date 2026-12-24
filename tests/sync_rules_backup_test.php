@@ -255,6 +255,35 @@ final class sync_rules_backup_test extends \advanced_testcase {
     }
 
     /**
+     * A deletion restored where no recording of its file exists says by itself that the texts were erased and that
+     * it was a link undone; one that carries neither (an older backup) says neither.
+     */
+    public function test_a_deletion_carries_its_marks(): void {
+        global $DB;
+        $purged = ['deleted' => 1, 'timedeleted' => 1000, 'trashreason' => 'purged'];
+        $this->recording('erased', $purged + ['transcriptfileid' => 'erased', 'notesdocid' => 'erased']);
+        $this->recording('unlinked', $purged + ['timelinked' => 1000]);
+        [$copy] = $this->copy(false, [
+            '<recordingid>erased</recordingid>' => '<recordingid>erased2</recordingid>',
+            '<recordingid>unlinked</recordingid>' => '<recordingid>unlinked2</recordingid>',
+        ]);
+        $marks = function (\stdClass $googlemeet) use ($DB): array {
+            $rows = $DB->get_records('googlemeet_recordings', ['googlemeetid' => $googlemeet->id], 'recordingid');
+            return array_map(fn($row): array => [$row->recordingid, \mod_googlemeet\local\erased_texts::is_erased($row),
+                \mod_googlemeet\local\recording_cleanup::is_unlinked($row)], array_values($rows));
+        };
+        $this->assertSame([['erased2', true, false], ['unlinked2', false, true]], $marks($copy));
+
+        [$older] = $this->copy(false, [
+            '<recordingid>erased</recordingid>' => '<recordingid>erased3</recordingid>',
+            '<recordingid>unlinked</recordingid>' => '<recordingid>unlinked3</recordingid>',
+            '<textserased>1</textserased>' => '',
+            '<unlinked>1</unlinked>' => '',
+        ]);
+        $this->assertSame([['erased3', false, false], ['unlinked3', false, false]], $marks($older));
+    }
+
+    /**
      * The copy vouches for the name the organiser saved, not for a later rename, and an older backup, which does
      * not say, for none.
      */

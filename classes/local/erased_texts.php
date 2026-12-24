@@ -59,6 +59,23 @@ final class erased_texts {
     }
 
     /**
+     * Whether the texts of any recording of a Drive file were erased, in this activity or another.
+     *
+     * The speech is the same in all of them: a new recording of the file would read it from Drive again.
+     *
+     * @param string $driveid Drive id.
+     * @return bool
+     */
+    public static function is_file_erased(string $driveid): bool {
+        global $DB;
+        return $DB->record_exists_select(
+            'googlemeet_recordings',
+            'recordingid = :driveid AND NOT (' . self::not_erased_sql() . ')',
+            ['driveid' => $driveid]
+        );
+    }
+
+    /**
      * The fields that may be written to a recording now: all of them, without its texts when they were erased.
      *
      * @param int $recordingid Recording id.

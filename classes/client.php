@@ -20,6 +20,7 @@ use DateTime;
 use mod_googlemeet\local\attendance\meet_api_source;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\creator;
+use mod_googlemeet\local\drive_videos;
 use mod_googlemeet\local\organiser_exception;
 use mod_googlemeet\local\recording_cleanup;
 use mod_googlemeet\local\erased_texts;
@@ -168,7 +169,7 @@ class client {
      * @param string $value The raw value to embed inside a double-quoted Drive query literal.
      * @return string The escaped value (without surrounding quotes).
      */
-    private function drive_quote($value) {
+    public static function drive_quote($value) {
         return str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $value);
     }
 
@@ -245,7 +246,7 @@ class client {
         $parents = '';
         $folderscount = count($folders);
         for ($i = 0; $i < $folderscount; $i++) {
-            $parents .= 'parents="' . $this->drive_quote($folders[$i]->id) . '"';
+            $parents .= 'parents="' . self::drive_quote($folders[$i]->id) . '"';
             if ($i + 1 < $folderscount) {
                 $parents .= ' or ';
             }
@@ -479,6 +480,18 @@ class client {
     }
 
     /**
+     * The videos of the linked Google account, for the organiser to choose a recording from.
+     *
+     * @param stdClass $googlemeet Activity record.
+     * @return drive_videos
+     * @throws organiser_exception When the user or their Google account may not sync the activity.
+     */
+    public function own_videos(stdClass $googlemeet): drive_videos {
+        $this->require_organiser($googlemeet);
+        return new drive_videos($this->get_sync_service());
+    }
+
+    /**
      * Google REST service authenticated as the current user, for {@see \mod_googlemeet\local\calendar_sync}.
      *
      * @return rest
@@ -619,7 +632,7 @@ class client {
                     // Drive has finished processing the video; otherwise the sync skips it as unprocessed.
                     if (isset($recording->videoMediaMetadata)) {
                         // Format it into a human-readable time.
-                        $duration = $this->formatseconds((int)$recording->videoMediaMetadata->durationMillis);
+                        $duration = self::formatseconds((int)$recording->videoMediaMetadata->durationMillis);
 
                         $createdtime = new DateTime($recording->createdTime);
 
@@ -641,7 +654,8 @@ class client {
                         // vouched for may be a private video of the organiser: its texts stay on Drive.
                         $isnew = !isset($existingids[$recording->id]);
                         $row = $lacking[$recording->id] ?? null;
-                        $vouched = empty($recording->unvouched) || ($row->source ?? '') === recording_locator::SOURCE_MEETAPI;
+                        $source = (string)($row->source ?? '');
+                        $vouched = empty($recording->unvouched) || recording_locator::vouches($source);
                         if (!$deferenrichment && $vouched && ($isnew || !empty($row->lackstranscript))) {
                             // The Meet transcript document first; Drive caption files stay as the fallback.
                             $transcriptdata = null;
@@ -653,7 +667,12 @@ class client {
                                 );
                             }
                             if (!$transcriptdata) {
-                                $transcriptdata = $this->find_transcript_for_recording($service, $parents, $recording->name);
+                                $transcriptdata = $this->find_transcript_for_recording(
+                                    $service,
+                                    $parents,
+                                    $recording->name,
+                                    $source === recording_locator::SOURCE_MANUAL
+                                );
                             }
                             if ($transcriptdata) {
                                 $recordings[$i]->transcriptfileid = $transcriptdata['fileid'];
@@ -675,7 +694,12 @@ class client {
                             // Meet names the notes document of the conference: no search by name then.
                             $notesdata = !empty($recording->meetnotesdocid)
                                 ? $this->notes_from_doc($service, $recording->meetnotesdocid)
-                                : $this->find_notes_for_recording($service, $recording->name, $recordings[$i]->createdTime);
+                                : $this->find_notes_for_recording(
+                                    $service,
+                                    $recording->name,
+                                    $recordings[$i]->createdTime,
+                                    $source === recording_locator::SOURCE_MANUAL
+                                );
                             if ($notesdata) {
                                 $recordings[$i]->notestext = $notesdata['content'];
                                 $recordings[$i]->notesdocid = $notesdata['docid'];
@@ -774,10 +798,10 @@ class client {
         // custom filter when set, so a custom filter that matches no filename does not hide the recordings.
         $conditions = [];
         if ($meetingcode !== '') {
-            $conditions[] = 'name contains "' . $this->drive_quote($meetingcode) . '"';
+            $conditions[] = 'name contains "' . self::drive_quote($meetingcode) . '"';
         }
         foreach (array_unique(array_filter([...$names, $name, $customfilter], 'strlen')) as $term) {
-            $conditions[] = 'name contains "' . $this->drive_quote($term) . '"';
+            $conditions[] = 'name contains "' . self::drive_quote($term) . '"';
         }
         $namefilter = '(' . implode(' or ', $conditions) . ')';
 
@@ -981,7 +1005,7 @@ class client {
         $course = (int)$DB->get_field('googlemeet', 'course', ['id' => $googlemeetid]);
         $owners = [];
         $rows = $DB->get_recordset_sql(
-            "SELECT r.id, r.recordingid, r.googlemeetid, r.deleted, r.trashreason, g.course
+            "SELECT r.id, r.recordingid, r.googlemeetid, r.deleted, r.trashreason, r.timelinked, g.course
                FROM {googlemeet_recordings} r
           LEFT JOIN {googlemeet} g ON g.id = r.googlemeetid
               WHERE r.recordingid $insql",
@@ -1002,7 +1026,7 @@ class client {
      * @param object $file Drive file with owners(me).
      * @return bool
      */
-    private static function owned_by_linked_account($file): bool {
+    public static function owned_by_linked_account($file): bool {
         foreach ((array)($file->owners ?? []) as $owner) {
             if (!empty($owner->me)) {
                 return true;
@@ -1220,9 +1244,11 @@ class client {
      * @param rest $service The REST service
      * @param string $parents The parent folders query
      * @param string $videoname The video filename
+     * @param bool $samename Take only a file named exactly like the video: one a person linked can be called anything
+     *     ("class.mp4"), and a longer name that holds it belongs to something else.
      * @return array|null Array with 'fileid' and 'content' or null if not found
      */
-    private function find_transcript_for_recording($service, $parents, $videoname) {
+    private function find_transcript_for_recording($service, $parents, $videoname, bool $samename = false) {
         // Get the base name without extension.
         $basename = pathinfo($videoname, PATHINFO_FILENAME);
 
@@ -1234,13 +1260,18 @@ class client {
             'q' => $parentclause . 'trashed = false and
                     "me" in owners and
                     (mimeType = "text/plain" or mimeType = "text/vtt" or mimeType = "application/x-subrip") and
-                    name contains "' . $this->drive_quote($basename) . '"',
+                    name contains "' . self::drive_quote($basename) . '"',
             'pageSize' => 10,
             'fields' => 'nextPageToken, files(id,name,mimeType)',
         ];
 
         try {
             $files = $this->list_all_pages($service, $transcriptparams);
+            if ($samename) {
+                $files = array_filter($files, static fn($file): bool => \core_text::strtolower(
+                    pathinfo((string)$file->name, PATHINFO_FILENAME)
+                ) === \core_text::strtolower($basename));
+            }
 
             if (!empty($files)) {
                 // Prefer timed captions (.sbv, .vtt, .srt: parse_transcript() drops their times), then .txt.
@@ -1349,10 +1380,16 @@ class client {
      * @param rest $service The REST service
      * @param string $videoname The video filename
      * @param int $recordingcreatedtime Recording creation timestamp.
+     * @param bool $datedname Look only when the video still has the date Meet writes in its name: a person can link
+     *     "Class.mp4", and the notes of any meeting called "Class" of those days would do.
      * @return array|null ['docid' => string, 'content' => string] or null
      */
-    private function find_notes_for_recording($service, $videoname, int $recordingcreatedtime) {
-        if (self::recording_notes_prefix($videoname) === '' || $recordingcreatedtime <= 0) {
+    private function find_notes_for_recording($service, $videoname, int $recordingcreatedtime, bool $datedname = false) {
+        $prefix = self::recording_notes_prefix($videoname);
+        if ($prefix === '' || $recordingcreatedtime <= 0) {
+            return null;
+        }
+        if ($datedname && !preg_match('~\d{4}[/_-]\d{1,2}[/_-]\d{1,2}\s+\d{1,2}[:_h]\d{2}~u', $prefix)) {
             return null;
         }
         $notesparams = [
@@ -1402,8 +1439,8 @@ class client {
      * @param object $service Drive REST service of the organiser.
      * @param stdClass $googlemeet Activity record.
      * @param stdClass $recording googlemeet_recordings row.
-     * @return stdClass|null Null when Drive does not show the file, or when neither the room nor a name the
-     *     organiser stands for led to it.
+     * @return stdClass|null Null when Drive does not show the file, or when neither the room, nor the organiser by
+     *     hand, nor a name the organiser stands for led to it.
      */
     private function read_vouched_file($service, stdClass $googlemeet, stdClass $recording): ?stdClass {
         try {
@@ -1419,7 +1456,7 @@ class client {
         if (!is_object($file) || !self::owned_by_linked_account($file)) {
             return null;
         }
-        $vouched = $recording->source === recording_locator::SOURCE_MEETAPI
+        $vouched = recording_locator::vouches((string)$recording->source)
             || self::vouches_for_name($googlemeet, (string)($file->name ?? ''));
         return $vouched ? $file : null;
     }
@@ -1475,9 +1512,9 @@ class client {
             $haschanges = false;
 
             if (empty($recording->transcripttext) && !erased_texts::is_erased($recording)) {
-                // A Meet row stored the id of the transcript document without its text (deferred sync).
+                // Meet named the transcript document, whose text a deferred sync has not read.
                 $transcriptdata = null;
-                if (($recording->source ?? '') === recording_locator::SOURCE_MEETAPI && !empty($recording->transcriptfileid)) {
+                if (recording_locator::vouches((string)$recording->source) && !empty($recording->transcriptfileid)) {
                     $transcriptdata = $this->find_transcript_in_doc(
                         $service,
                         (string)$recording->transcriptfileid,
@@ -1485,7 +1522,12 @@ class client {
                     );
                 }
                 if (!$transcriptdata) {
-                    $transcriptdata = $this->find_transcript_for_recording($service, $parents, (string)$file->name);
+                    $transcriptdata = $this->find_transcript_for_recording(
+                        $service,
+                        $parents,
+                        (string)$file->name,
+                        $recording->source === recording_locator::SOURCE_MANUAL
+                    );
                 }
                 if ($transcriptdata) {
                     $update->transcriptfileid = $transcriptdata['fileid'];
@@ -1511,7 +1553,12 @@ class client {
                 // A notes document id without text was named by Meet (deferred sync): read that one.
                 $notesdata = !empty($recording->notesdocid)
                     ? $this->notes_from_doc($service, (string)$recording->notesdocid)
-                    : $this->find_notes_for_recording($service, (string)$file->name, (int)$recording->createdtime);
+                    : $this->find_notes_for_recording(
+                        $service,
+                        (string)$file->name,
+                        (int)$recording->createdtime,
+                        $recording->source === recording_locator::SOURCE_MANUAL
+                    );
                 if ($notesdata) {
                     foreach (
                         \mod_googlemeet\local\recording_notes::new_content(
@@ -1803,7 +1850,7 @@ class client {
      *
      * @return string The formatted time
      */
-    protected function formatseconds($milli = 0) {
+    public static function formatseconds($milli = 0) {
         // Whole seconds first: % on a float with a fraction is deprecated since PHP 8.1. Truncating here
         // gives the same digits the per-part floor() calls gave.
         $secs = (int) floor($milli / 1000);

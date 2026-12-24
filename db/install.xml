@@ -101,7 +101,7 @@
         <FIELD NAME="recordingend" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the recording ended, from the Meet REST API. 0 = unknown."/>
         <FIELD NAME="placement" TYPE="char" LENGTH="8" NOTNULL="true" DEFAULT="main" SEQUENCE="false" COMMENT="main (a class recording) or extra (other video of the meeting)."/>
         <FIELD NAME="placementmanual" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher set the placement, so the sync never recomputes it."/>
-        <FIELD NAME="timelinked" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When a teacher linked the recording by hand (source manual). 0 = not linked by hand."/>
+        <FIELD NAME="timelinked" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the organiser linked the recording by hand (source manual) or, on one deleted for good (trashreason purged), undid that link. 0 = neither."/>
         <FIELD NAME="notesreviewed" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 when a teacher released the Gemini notes to students."/>
         <FIELD NAME="timeshared" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When this plugin gave the Drive file its anyone-with-the-link permission. 0 = not given by this plugin."/>
       </FIELDS>

@@ -19,6 +19,7 @@ namespace mod_googlemeet\output;
 use context_module;
 use mod_googlemeet\client;
 use mod_googlemeet\local\recording_format;
+use mod_googlemeet\local\recording_link;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recording_search;
@@ -172,6 +173,7 @@ class recordings_list {
             );
         }
 
+        $canpurge = $hascapability && has_capability('mod/googlemeet:removerecording', $context);
         // Teachers see their students' activity per lesson instead of their own viewing progress.
         $teacherstats = ($hascapability && !empty($recordings))
             ? self::get_recordings_student_stats(
@@ -214,6 +216,7 @@ class recordings_list {
             }
             $recording->publishedquestioncount = $questioncounts[(int)$recording->id] ?? 0;
             $recording->haspublishedquestions = $recording->publishedquestioncount > 0;
+            $recording->canunlink = $canpurge && $recording->source === recording_locator::SOURCE_MANUAL;
             $urlparams = ['id' => $cm->id, 'recording' => $recording->id];
             if ($page > 0) {
                 $urlparams['rpage'] = $page;
@@ -247,6 +250,7 @@ class recordings_list {
         }
         foreach ($extras as $extra) {
             $extra->isextra = true;
+            $extra->canunlink = $canpurge && $extra->source === recording_locator::SOURCE_MANUAL;
             $extra->huburl = (new moodle_url(
                 '/mod/googlemeet/view.php',
                 ['id' => $cm->id, 'recording' => $extra->id]
@@ -281,7 +285,6 @@ class recordings_list {
             'googlemeet_recording_subs',
             ['googlemeetid' => $googlemeet->id, 'userid' => $USER->id]
         );
-        $canpurge = has_capability('mod/googlemeet:removerecording', $context);
         $deletedrecordings = [];
         if ($hascapability) {
             $deletedrecords = \mod_googlemeet\local\recording_cleanup::trashed_recordings((int)$googlemeet->id);
@@ -478,6 +481,8 @@ class recordings_list {
                 }
             }
 
+            // Only whom the web services answer: the organiser, in their own session.
+            $canlink = $islogged && $cansync && $isloggedcreatoremail && !\core\session\manager::is_loggedinas();
             $syncstatus = \mod_googlemeet\local\sync_manager::get_status($googlemeet);
             $html .= $OUTPUT->render_from_template('mod_googlemeet/syncbutton', [
                 // Async sync panel state.
@@ -492,7 +497,8 @@ class recordings_list {
                 'syncbutton' => $syncbutton,
                 'cansync' => $cansync,
                 'isloggedcreatoremail' => $isloggedcreatoremail,
-            ]);
+                'canlink' => $canlink,
+            ] + ($canlink ? recording_link::dialogue_context($googlemeet) : []));
         }
 
         $html .= '</div>';

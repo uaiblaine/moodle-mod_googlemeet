@@ -69,7 +69,7 @@ class recordings {
             'googlemeet_recordings',
             $params,
             'createdtime ' . $order,
-            'id,googlemeetid,name,createdtime,duration,webviewlink,visible,placement,sessionid,recordingstart,recordingend',
+            'id,googlemeetid,name,createdtime,duration,webviewlink,visible,placement,source,sessionid,recordingstart,recordingend',
             $offset,
             $limit
         );
@@ -395,45 +395,7 @@ class recordings {
         $newrecordingids = [];
         if ($insertrecordings) {
             foreach ($insertrecordings as $insertrecording) {
-                $recording = new stdClass();
-                $recording->googlemeetid = $googlemeetid;
-                $recording->recordingid = $insertrecording->recordingId;
-                $recording->name = $insertrecording->name;
-                $recording->createdtime = $insertrecording->createdTime;
-                $recording->duration = $insertrecording->duration;
-                $recording->durationseconds = recording_format::recording_duration_to_seconds($insertrecording->duration) ?: null;
-                $recording->webviewlink = $insertrecording->webViewLink;
-                $recording->deleted = 0;
-                $recording->timedeleted = 0;
-                $recording->timemodified = time();
-                $recording->source = (string)($insertrecording->source ?? '') ?: recording_locator::SOURCE_DRIVESEARCH;
-                $recording->sessionid = (int)($insertrecording->sessionid ?? 0) ?: null;
-                $recording->conferencerecord = (string)($insertrecording->conferencerecord ?? '') ?: null;
-                $recording->recordingstart = (int)($insertrecording->recordingstart ?? 0);
-                $recording->recordingend = (int)($insertrecording->recordingend ?? 0);
-                // An extra (outside the schedule or too short) waits hidden until a teacher shows it.
-                $recording->placement = recording_locator::placement_of($recording, $sessions, $extraminutes);
-                if ($recording->placement === recording_locator::PLACEMENT_EXTRA || !empty($insertrecording->unvouched)) {
-                    $recording->visible = 0;
-                }
-
-                // Add transcript if available. A document id alone (a Meet transcript a deferred sync has
-                // not read yet) is kept for the enrichment task.
-                if (!empty($insertrecording->transcripttext)) {
-                    $recording->transcripttext = $insertrecording->transcripttext;
-                }
-                if (!empty($insertrecording->transcriptfileid)) {
-                    $recording->transcriptfileid = $insertrecording->transcriptfileid;
-                }
-
-                // Add notes if available, or the notes document Meet named for the enrichment task.
-                if (!empty($insertrecording->notestext)) {
-                    $recording->notestext = $insertrecording->notestext;
-                }
-                if (!empty($insertrecording->notesdocid)) {
-                    $recording->notesdocid = $insertrecording->notesdocid;
-                }
-
+                $recording = self::row_from_file((int)$googlemeetid, $insertrecording, $sessions, $extraminutes);
                 $newrecordingids[] = $DB->insert_record('googlemeet_recordings', $recording);
             }
             $stats['inserted'] = count($insertrecordings);
@@ -481,6 +443,53 @@ class recordings {
             'newrecordingids' => $newrecordingids,
             'restoredrecordingids' => $restoredrecordingids,
         ];
+    }
+
+    /**
+     * The row of a Drive file that enters an activity, found by a sync or linked by hand.
+     *
+     * An extra (outside the schedule or too short) and a file nobody vouched for start hidden from students. A
+     * file whose texts were erased in any recording of it enters with that mark and without its texts.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param stdClass $file Fields of {@see self::sync_recordings()}'s $files.
+     * @param array $sessions Sessions of the activity keyed by id ({@see self::sessions_by_id()}).
+     * @param int $extraminutes Shortest class recording in minutes.
+     * @return stdClass Every field but the id.
+     */
+    public static function row_from_file(int $googlemeetid, stdClass $file, array $sessions, int $extraminutes): stdClass {
+        $row = (object)[
+            'googlemeetid' => $googlemeetid,
+            'recordingid' => $file->recordingId,
+            // Drive has no limit on a name; the column does, and one long name would stop the whole sync.
+            'name' => \core_text::substr((string)$file->name, 0, 255),
+            'createdtime' => $file->createdTime,
+            'duration' => $file->duration,
+            'durationseconds' => recording_format::recording_duration_to_seconds($file->duration) ?: null,
+            'webviewlink' => $file->webViewLink,
+            'deleted' => 0,
+            'timedeleted' => 0,
+            'trashreason' => '',
+            'timemodified' => time(),
+            'source' => (string)($file->source ?? '') ?: recording_locator::SOURCE_DRIVESEARCH,
+            'sessionid' => (int)($file->sessionid ?? 0) ?: null,
+            'conferencerecord' => (string)($file->conferencerecord ?? '') ?: null,
+            'recordingstart' => (int)($file->recordingstart ?? 0),
+            'recordingend' => (int)($file->recordingend ?? 0),
+        ];
+        $row->placement = recording_locator::placement_of($row, $sessions, $extraminutes);
+        $row->visible = $row->placement === recording_locator::PLACEMENT_EXTRA || !empty($file->unvouched) ? 0 : 1;
+
+        // A document id without its text (one Meet named, which a deferred sync has not read) is for the enrichment task.
+        $erased = erased_texts::is_file_erased((string)$file->recordingId);
+        foreach (['transcripttext', 'transcriptfileid', 'notestext', 'notesdocid'] as $field) {
+            $row->$field = $erased || empty($file->$field) ? null : $file->$field;
+        }
+        if ($erased) {
+            $row->transcriptfileid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
+            $row->notesdocid = \mod_googlemeet\privacy\provider::TEXT_ERASED;
+        }
+        return $row;
     }
 
     /**

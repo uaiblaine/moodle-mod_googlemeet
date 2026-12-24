@@ -11,8 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The name of a recording could add attributes, a script included, to its "Actions" button in the list.
 - What a person put in the trash or deleted stays out of copies, restores and the other activities of the
   course, and a copy no longer vouches for a name the organiser never saved.
-- Transcripts and notes erased by a data request stay erased in every sync, in the AI analysis and in
-  copies.
+- Transcripts and notes erased by a data request stay erased in every sync, in the AI analysis, in copies, in
+  a recording deleted for good whose file comes back, and in any other activity the file enters.
 - Teachers who cannot open a hidden recording can no longer read, change or publish its questions.
 - Only the organiser or a site administrator changes the recording filter and the room URL, which decide
   what is looked for in the organiser's Google Drive. A file found only through a name somebody else gave the
@@ -76,6 +76,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with a known span shows "Recorded 10:57–11:08 (11 min)", a bar of the scheduled and the recorded
   span, and a flag when it ran more than a minute past the scheduled end, in the list and in the
   recording page.
+- "Link a recording from Drive". When the sync does not find the recording of a class, the organiser picks it
+  from the videos of their own Google Drive: those saved up to two days before or after the session, those with
+  a name, or the one whose link they paste. It enters as a class recording students see, its texts and its
+  sharing follow as for a recording Google Meet found, and the sync leaves it as it is. Only the organiser, with
+  the activity's Google account and in their own login, sees that list (web services
+  `mod_googlemeet_search_drive_videos` and `mod_googlemeet_link_recording`; `recording_linked` in the logs).
+  "Unlink recording" in its Actions menu undoes it (`mod_googlemeet_unlink_recording`, `recording_unlinked`): the
+  file stays in Drive, the sync does not bring it back to that activity, and it can be linked again.
 - Staff attendance. The course users who hold
   `mod/googlemeet:viewreports` or core's `moodle/grade:edit` (teachers, non-editing teachers, enrolled
   managers, a role that only grades) leave the student

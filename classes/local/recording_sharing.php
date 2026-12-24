@@ -98,7 +98,7 @@ final class recording_sharing {
                 "recordingid $insql",
                 $params,
                 '',
-                'id, recordingid, visible, deleted, timeshared'
+                'id, recordingid, visible, deleted, trashreason, timelinked, timeshared'
             );
             foreach ($rows as $row) {
                 if (!isset($state[$row->recordingid])) {
@@ -107,7 +107,8 @@ final class recording_sharing {
                 $file = &$state[$row->recordingid];
                 $file['wanted'] = $file['wanted'] || (!empty($row->visible) && empty($row->deleted));
                 $file['given'] = max($file['given'], (int)$row->timeshared);
-                $file['before'] = $file['before'] || (int)$row->timeshared !== 0;
+                // An undone link was the organiser's word for the file, taken back.
+                $file['before'] = $file['before'] || ((int)$row->timeshared !== 0 && !recording_cleanup::is_unlinked($row));
                 unset($file);
             }
         }
@@ -441,7 +442,7 @@ final class recording_sharing {
             return true;
         }
         $vouched = $state['before'] || client::vouches_for_name($googlemeet, (string)($file->name ?? ''))
-            || in_array(recording_locator::SOURCE_MEETAPI, array_column($rows, 'source'), true);
+            || array_filter($rows, static fn(stdClass $row): bool => recording_locator::vouches((string)$row->source));
         if (!$vouched) {
             // Found by a name the organiser never saved: showing it to students does not publish it.
             return false;

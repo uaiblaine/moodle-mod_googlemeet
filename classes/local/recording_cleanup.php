@@ -16,6 +16,7 @@
 
 namespace mod_googlemeet\local;
 
+use mod_googlemeet\privacy\provider;
 use mod_googlemeet\question_service;
 
 defined('MOODLE_INTERNAL') || die();
@@ -123,14 +124,17 @@ class recording_cleanup {
      * Permanently delete recordings of an activity that stays, and all their dependents.
      *
      * The files stay on the organiser's Drive, so each row is emptied and kept as {@see self::TRASH_PURGED}:
-     * without it the next sync would import the file as a new recording. The caller is responsible for
+     * without it the next sync would import the file as a new recording. It also keeps the mark of an erasure
+     * ({@see erased_texts}), for the day the organiser links the file again. The caller is responsible for
      * checking that the recordings belong to the activity of $context.
      *
      * @param int[] $recordingids Recording ids.
      * @param \context_module|null $context Module context of the activity that owns them.
+     * @param bool $unlinked A link made by hand is undone: the file was not this activity's, which says nothing
+     *     about the other activities of the course ({@see self::keeps_file_from()}).
      * @return array Counters, see empty_stats().
      */
-    public static function purge_recordings(array $recordingids, ?\context_module $context): array {
+    public static function purge_recordings(array $recordingids, ?\context_module $context, bool $unlinked = false): array {
         global $DB;
 
         $recordingids = self::clean_ids($recordingids);
@@ -140,16 +144,20 @@ class recording_cleanup {
             [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED);
             $purged += $DB->count_records_select('googlemeet_recordings', "id $insql", $params);
             $now = time();
-            // The Drive id stays, and timeshared until the file is unshared.
+            // The Drive id stays, and timeshared until the file is unshared. timelinked is what tells an undone link.
             $DB->execute(
                 "UPDATE {googlemeet_recordings}
                     SET deleted = 1, visible = 0, trashreason = :reason, timedeleted = :now1, timemodified = :now2,
                         name = '', createdtime = 0, duration = '', durationseconds = NULL, webviewlink = '',
-                        transcripttext = NULL, transcriptfileid = NULL, notestext = NULL, notesdocid = NULL,
+                        transcripttext = NULL, notestext = NULL,
+                        transcriptfileid = CASE WHEN transcriptfileid = :erased1 THEN transcriptfileid ELSE NULL END,
+                        notesdocid = CASE WHEN notesdocid = :erased2 THEN notesdocid ELSE NULL END,
                         notesreviewed = 0, sessionid = NULL, conferencerecord = NULL, recordingstart = 0,
-                        recordingend = 0, placementmanual = 0, timelinked = 0
+                        recordingend = 0, placementmanual = 0, timelinked = :unlinked
                   WHERE id $insql",
-                $params + ['reason' => self::TRASH_PURGED, 'now1' => $now, 'now2' => $now]
+                $params + ['reason' => self::TRASH_PURGED, 'now1' => $now, 'now2' => $now,
+                    'erased1' => provider::TEXT_ERASED, 'erased2' => provider::TEXT_ERASED,
+                    'unlinked' => $unlinked ? $now : 0]
             );
         }
         $stats = self::delete_dependents($recordingids, $context, $context !== null);
@@ -167,9 +175,17 @@ class recording_cleanup {
      * @param int $googlemeetid Activity id.
      * @param string $driveid Drive id; anything else is ignored, and so is a file the activity has a row of.
      * @param int $timedeleted When it was deleted.
+     * @param bool $textserased The texts of the file were erased under the Privacy API.
+     * @param bool $unlinked It was a link made by hand, undone.
      * @return void
      */
-    public static function add_deletion(int $googlemeetid, string $driveid, int $timedeleted): void {
+    public static function add_deletion(
+        int $googlemeetid,
+        string $driveid,
+        int $timedeleted,
+        bool $textserased = false,
+        bool $unlinked = false
+    ): void {
         global $DB;
 
         if (
@@ -179,6 +195,7 @@ class recording_cleanup {
             return;
         }
         $now = time();
+        $textserased = $textserased || erased_texts::is_file_erased($driveid);
         $DB->insert_record('googlemeet_recordings', (object)[
             'googlemeetid' => $googlemeetid,
             'recordingid' => $driveid,
@@ -190,6 +207,9 @@ class recording_cleanup {
             'trashreason' => self::TRASH_PURGED,
             'timedeleted' => max(0, min($now, $timedeleted)),
             'timemodified' => $now,
+            'transcriptfileid' => $textserased ? provider::TEXT_ERASED : null,
+            'notesdocid' => $textserased ? provider::TEXT_ERASED : null,
+            'timelinked' => $unlinked ? $now : 0,
         ]);
     }
 
@@ -197,15 +217,28 @@ class recording_cleanup {
      * Whether a stored row makes its file belong to the row's activity, for another activity whose sync found it.
      *
      * What a person trashed or deleted for good keeps the file out of the other activities of the course too: they
-     * have the same students. Another course may have it.
+     * have the same students. Another course may have it, and so may anybody when what was deleted is a link made
+     * by hand: the organiser had chosen the wrong activity.
      *
-     * @param \stdClass $row deleted, trashreason and course (of its activity) of a stored row.
+     * @param \stdClass $row deleted, trashreason, timelinked and course (of its activity) of a stored row.
      * @param int $course Course of the activity asking.
      * @return bool
      */
     public static function keeps_file_from(\stdClass $row, int $course): bool {
-        $bypeople = !empty($row->deleted) && !self::sync_may_restore($row);
-        return !$bypeople || (int)$row->course === $course;
+        if (empty($row->deleted) || self::sync_may_restore($row)) {
+            return true;
+        }
+        return !self::is_unlinked($row) && (int)$row->course === $course;
+    }
+
+    /**
+     * Whether a row is what a link made by hand left when it was undone.
+     *
+     * @param \stdClass $row deleted, trashreason and timelinked of a stored row.
+     * @return bool
+     */
+    public static function is_unlinked(\stdClass $row): bool {
+        return !empty($row->deleted) && (string)$row->trashreason === self::TRASH_PURGED && (int)$row->timelinked > 0;
     }
 
     /**

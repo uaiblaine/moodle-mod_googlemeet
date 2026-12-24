@@ -133,7 +133,13 @@ recordings.
   2. **A search by name** in the organiser's Drive: videos they own whose name contains the meeting
      code, the activity name or the activity's "Recording name filter". The filter adds files to
      the search; it never leaves any out.
-- Both ways run with the organiser's account, so only the organiser or a site administrator can
+- **Link a recording from Drive**: when neither way finds a video, the organiser chooses it from their own
+  Google Drive, in the sync panel of the activity: by the days of the session, by name, or by pasting its
+  link. Only the organiser sees that list, with the Google account of the activity and in their own login.
+  Students see the recording at once, and it is shared as any other; the sync never changes its session.
+  "Unlink recording" takes it out for good, with its AI analysis, progress and materials; the file stays in
+  Drive, can be linked again, and is not brought back to that activity by the sync.
+- Both automatic ways run with the organiser's account, so only the organiser or a site administrator can
   change the room URL and the name filter. Anybody who can edit the activity can rename it, but files
   found only through a name neither of them saved arrive hidden and are not shared.
 - **Other videos of this meeting**: a recording made wholly outside the scheduled time, or shorter
@@ -251,12 +257,14 @@ Capabilities
 - `mod/googlemeet:addinstance` (editing teacher, manager; cloned from
   `moodle/course:manageactivities`): add a Google Meet activity to a course.
 - `mod/googlemeet:syncgoogledrive` (editing teacher, manager): sync the recordings with Google
-  Drive; the manual sync also needs `mod/googlemeet:editrecording`.
+  Drive; the manual sync and linking a recording from Drive also need `mod/googlemeet:editrecording` and the
+  organiser's Google account.
 - `mod/googlemeet:editrecording` (editing teacher, manager; `RISK_XSS`): rename, show and hide
   recordings, move them to and from the other videos of the meeting and the trash, manage materials, view transcripts and notes,
   edit and publish AI content.
 - `mod/googlemeet:removerecording` (editing teacher, manager; `RISK_DATALOSS`): move all the
-  recordings of an activity to the trash at once and purge recordings for good.
+  recordings of an activity to the trash at once, purge recordings for good and unlink one linked by hand
+  (these two also need `mod/googlemeet:editrecording`).
 - `mod/googlemeet:generateai` (editing teacher, manager; `RISK_PERSONAL`): run AI analyses and
   question generation, which send transcripts (and, as a fallback, the video) to Google Gemini.
 - `mod/googlemeet:managequestions` (editing teacher, teacher, manager; `RISK_SPAM`): review, edit,
@@ -310,7 +318,7 @@ The plugin works only with Google's services; it sends nothing anywhere else.
 | Service | Credentials (configured by the administrator) | What is sent | Without it |
 |---|---|---|---|
 | Google Calendar API | The core OAuth 2 Google service selected in `issuerid`; each teacher links a Google account | The activity name, the session dates, times, time zone and recurrence, as the organiser's Calendar event with its Meet room | No room can be created or updated |
-| Google Drive API | Same OAuth 2 service, `drive` scope | Queries for the recordings, transcripts and "Notes by Gemini" in the organiser's Drive; with `makerecordingspublic`, a link-sharing permission on each recording students can see, and its removal | No recording, transcript or notes are synced |
+| Google Drive API | Same OAuth 2 service, `drive` scope | Queries for the recordings, transcripts and "Notes by Gemini" in the organiser's Drive, and the name or link the organiser types to find a video of theirs; with `makerecordingspublic`, a link-sharing permission on each recording students can see, and its removal | No recording, transcript or notes are synced |
 | Google Meet REST API | Same OAuth 2 service, `meetings.space.readonly` scope, with `recordingsources` including the meeting record (default) or `attendanceenabled` | The meeting code and the time span of the sessions, to read the meeting records of the organiser: recordings, transcripts, notes and, with attendance on, participants | Recordings are found by file name only; no attendance report |
 | Google Gemini API | The API key in `geminiapikey`, only with `enableai` | The transcript, title and duration of a recording and the teaching context (`aicontext`); as a last resort the recording video | No AI summary, chapters or practice questions |
 

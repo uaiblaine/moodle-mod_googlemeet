@@ -1,0 +1,41 @@
+{{!
+  This file is part of Moodle - http://moodle.org/
+
+  Moodle is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  Moodle is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+  @template mod_googlemeet/link_recording_videos
+
+  The videos a search found, one to choose. One that cannot be linked says why.
+
+  Example context (json):
+  {
+    "videos": [
+      {"driveid": "1a2b", "name": "Class - 2026/10/20 10:44 GMT-03:00 - Recording", "created": "20/10/26, 11:50", "duration": "1:02:10",
+       "selectable": true, "note": ""},
+      {"driveid": "3c4d", "name": "Class 2.mp4", "created": "20/10/26, 11:55", "duration": "", "selectable": false,
+       "note": "Google Drive is still processing this video. Try again later."}
+    ]
+  }
+}}
+{{#videos}}
+<label class="list-group-item d-flex gap-2{{^selectable}} text-body-secondary{{/selectable}}">
+  <input type="radio" class="form-check-input flex-shrink-0" name="googlemeet-link-video" value="{{driveid}}"{{^selectable}} disabled{{/selectable}}>
+  <span class="googlemeet-link-video">
+    <span class="d-block text-break">{{name}}</span>
+    <span class="d-block small text-body-secondary">{{created}}{{#duration}} · {{duration}}{{/duration}}</span>
+    {{#note}}<span class="d-block small">{{note}}</span>{{/note}}
+  </span>
+</label>
+{{/videos}}

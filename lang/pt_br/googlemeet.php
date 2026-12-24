@@ -334,7 +334,7 @@ Ação necessária: {$a->action}';
 $string['autosync_authalert_subject'] = '[googlemeet] Sincronização automática bloqueada: {$a->reason}';
 $string['autosyncfailed_body'] = 'A sincronização automática não encontrou uma gravação no Google Drive para a aula de {$a->date} em "{$a->name}" ({$a->course}) após {$a->attempts} tentativas e parou de tentar.
 
-Verifique se a aula foi gravada e se a gravação está no Google Drive do organizador; depois, sincronize as gravações manualmente a partir da atividade:
+Verifique se a aula foi gravada e se a gravação está no Google Drive do organizador; depois, sincronize as gravações manualmente a partir da atividade. Se a sincronização não a encontrar, o organizador pode vinculá-la manualmente por lá:
 {$a->url}';
 $string['autosyncfailed_subject'] = 'Nenhuma gravação encontrada para "{$a->name}" ({$a->date})';
 $string['autosynchours'] = 'Horas após o fim da aula para sincronizar';
@@ -486,9 +486,11 @@ $string['event_live_announcement'] = 'A aula ao vivo começou.';
 $string['event_no_upcoming'] = 'Nenhuma aula ao vivo agendada';
 $string['event_questions_changed'] = 'Questões de prática alteradas';
 $string['event_recording_deleted'] = 'Gravação excluída permanentemente';
+$string['event_recording_linked'] = 'Gravação vinculada manualmente';
 $string['event_recording_notes_reviewed'] = 'Anotações do Meet liberadas ou retiradas';
 $string['event_recording_restored'] = 'Gravação restaurada da lixeira';
 $string['event_recording_trashed'] = 'Gravação movida para a lixeira';
+$string['event_recording_unlinked'] = 'Gravação desvinculada';
 $string['event_recording_updated'] = 'Gravação atualizada';
 $string['event_recordings_bulk_trashed'] = 'Gravações movidas em massa para a lixeira';
 $string['event_started_ago'] = 'Começou há {$a}';
@@ -605,6 +607,36 @@ $string['length_dayshours'] = '{$a->days} d {$a->hours} h';
 $string['length_hours'] = '{$a} h';
 $string['length_hoursminutes'] = '{$a->hours} h {$a->minutes} min';
 $string['lesson_has_test'] = 'Teste de prática';
+$string['linkrecording'] = 'Vincular gravação do Drive';
+$string['linkrecording_alreadylinked'] = 'Este vídeo já está nesta atividade.';
+$string['linkrecording_badlink'] = 'Este não é o link de um arquivo do Google Drive. Abra o vídeo no Google Drive e copie o link dele.';
+$string['linkrecording_busy'] = 'As gravações desta atividade estão sendo sincronizadas. Tente de novo em alguns minutos.';
+$string['linkrecording_done'] = 'Gravação vinculada à aula de {$a}. A transcrição e as anotações são procuradas em segundo plano.';
+$string['linkrecording_done_nosession'] = 'Gravação vinculada. A transcrição e as anotações são procuradas em segundo plano.';
+$string['linkrecording_found'] = '{$a} vídeos encontrados.';
+$string['linkrecording_found_one'] = '1 vídeo encontrado.';
+$string['linkrecording_intrash'] = 'Este vídeo está na lixeira desta atividade: restaure-o por lá.';
+$string['linkrecording_intro'] = 'Use quando a sincronização não encontrar a gravação de uma aula. O vídeo continua no seu Google Drive e é reproduzido de lá.';
+$string['linkrecording_loggedinas'] = 'Você está usando o acesso de outra pessoa, e isto mostraria o Google Drive dela. Só ela pode vincular uma gravação.';
+$string['linkrecording_more'] = 'Só os {$a} vídeos mais recentes são exibidos. Pesquise pelo nome para encontrar um mais antigo.';
+$string['linkrecording_none'] = 'Nenhum vídeo foi salvo no seu Google Drive nos dias desta aula. Pesquise pelo nome ou cole o link do vídeo.';
+$string['linkrecording_none_name'] = 'Nenhum vídeo encontrado no seu Google Drive.';
+$string['linkrecording_nosession'] = 'Nenhuma das aulas';
+$string['linkrecording_notfound'] = 'A conta Google do organizador não tem acesso a este arquivo, ou ele está na lixeira do Google Drive.';
+$string['linkrecording_notowner'] = 'Este arquivo pertence a outra conta Google. Só é possível vincular vídeos do organizador.';
+$string['linkrecording_notready'] = 'O Google Drive ainda está processando este vídeo. Tente de novo mais tarde.';
+$string['linkrecording_notvideo'] = 'Este arquivo não é um vídeo.';
+$string['linkrecording_outage'] = 'O Google Drive não respondeu. Tente de novo em alguns minutos.';
+$string['linkrecording_search'] = 'Nome ou link do vídeo';
+$string['linkrecording_search_info'] = 'Deixe em branco para ver os vídeos salvos até 2 dias antes ou depois da aula.';
+$string['linkrecording_searching'] = 'Procurando no seu Google Drive…';
+$string['linkrecording_session'] = 'Aula';
+$string['linkrecording_session_none'] = '{$a} (sem gravação)';
+$string['linkrecording_submit'] = 'Vincular gravação';
+$string['linkrecording_unknownsession'] = 'Esta aula ainda não começou ou não está mais nesta atividade.';
+$string['linkrecording_videos'] = 'Vídeos do seu Google Drive';
+$string['linkrecording_visible'] = 'Os alunos veem a gravação assim que você a vincular.';
+$string['linkrecording_visible_public'] = 'Os alunos veem a gravação assim que você a vincular, e qualquer pessoa que tenha o link do vídeo pode abri-lo no Google Drive.';
 $string['list_action_aipanel'] = 'Ver ou gerar análise de IA';
 $string['list_action_editai'] = 'Editar análise de IA';
 $string['list_action_rename'] = 'Renomear';
@@ -789,6 +821,7 @@ $string['privacy:metadata:google_calendar'] = 'Os eventos e a sala do Meet são 
 $string['privacy:metadata:google_calendar:userid'] = 'A identidade do usuário autenticado é enviada ao Google Agenda para gerenciar os eventos e a sala do Meet dele.';
 $string['privacy:metadata:google_drive'] = 'As gravações são lidas do Google Drive do usuário, em nome dele, com a autorização OAuth 2.';
 $string['privacy:metadata:google_drive:linksharing'] = 'Quando o site compartilha as gravações por link, o Google Drive é instruído a deixar qualquer pessoa com o link da gravação assisti-la; as vozes, imagens e nomes que ela contém ficam abertos a quem receber esse link.';
+$string['privacy:metadata:google_drive:query'] = 'O que o organizador digita para encontrar um vídeo dele e vinculá-lo como gravação.';
 $string['privacy:metadata:google_drive:userid'] = 'A identidade do usuário autenticado é enviada ao Google Drive para acessar suas gravações.';
 $string['privacy:metadata:google_gemini'] = 'As transcrições das gravações e, como alternativa, o vídeo completo da gravação são enviados à API do Google Gemini para gerar a análise. Podem conter dados pessoais como nomes e vozes dos participantes.';
 $string['privacy:metadata:google_gemini:duration'] = 'A duração da gravação, enviada com a transcrição ou o vídeo.';
@@ -1205,6 +1238,7 @@ $string['sync_info'] = '<p>O Google precisa de um tempo depois da aula para salv
     <li>Você a moveu para a lixeira ou a excluiu: ela não volta.</li>
     <li>O arquivo dela foi excluído no Google Drive: ela vai para a lixeira aqui e volta se o arquivo for restaurado lá.</li>
 </ul>
+<p>Se uma gravação está no Google Drive do organizador e a sincronização não a encontra, o organizador pode usar "Vincular gravação do Drive".</p>
 <p>Se a aula não foi gravada, confira o espaço livre no Google Drive do organizador e no da organização, e veja <a href="https://support.google.com/meet/answer/9308681" target="_blank" rel="noopener">como gravar uma reunião na ajuda do Google.</a></p>';
 $string['sync_new_recordings'] = '{$a} nova(s) gravação(ões) adicionada(s)';
 $string['sync_no_changes'] = 'Sincronização concluída. {$a} gravação(ões) já estavam atualizadas';
@@ -1260,6 +1294,8 @@ $string['trashretentiondays_desc'] = 'Quantos dias uma gravação que uma pessoa
 **Exemplo**: com 30, uma gravação movida para a lixeira em 1º de março pode ser restaurada até 31 de março.
 
 O arquivo continua no Google Drive, e a sincronização não traz a gravação de volta. As gravações que a própria sincronização moveu para a lixeira, porque o arquivo sumiu do Google Drive, nunca são excluídas automaticamente.';
+$string['unlinkrecording'] = 'Desvincular gravação';
+$string['unlinkrecording_confirm'] = 'Desvincular esta gravação da atividade? A análise de IA, o progresso de visualização, as respostas de prática e os materiais dela também serão removidos. O arquivo continua no Google Drive, e a sincronização não o traz de volta para esta atividade; o organizador pode vinculá-lo de novo.';
 $string['unsubscriberecordings'] = 'Parar avisos';
 $string['upcomingevents'] = 'Próximas aulas';
 $string['url'] = 'URL da sala';

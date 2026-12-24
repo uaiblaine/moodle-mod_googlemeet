@@ -122,7 +122,11 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
         // What a person trashed or deleted for good, as the file and the date only: the sync of the copy searches
         // the same Drive, and would import it. An element of its own, so that nothing in it can show a recording.
         $recordingdeletions = new backup_nested_element('recordingdeletions');
-        $recordingdeletion = new backup_nested_element('recordingdeletion', ['id'], ['recordingid', 'timedeleted']);
+        $recordingdeletion = new backup_nested_element(
+            'recordingdeletion',
+            ['id'],
+            ['recordingid', 'timedeleted', 'textserased', 'unlinked']
+        );
 
         $recordingsubs = new backup_nested_element('recordingsubs');
         $recordingsub = new backup_nested_element('recordingsub', ['id'], [
@@ -253,12 +257,18 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
         );
 
         $recordingdeletion->set_source_sql(
-            'SELECT id, recordingid, timedeleted
+            'SELECT id, recordingid, timedeleted,
+                    CASE WHEN ' . \mod_googlemeet\local\erased_texts::not_erased_sql() . ' THEN 0 ELSE 1 END AS textserased,
+                    CASE WHEN trashreason = ? AND timelinked > 0 THEN 1 ELSE 0 END AS unlinked
                FROM {googlemeet_recordings}
               WHERE googlemeetid = ?
                 AND deleted = 1
                 AND trashreason <> ?',
-            [backup::VAR_PARENTID, backup_helper::is_sqlparam(\mod_googlemeet\local\recording_cleanup::TRASH_SYNC)]
+            [
+                backup_helper::is_sqlparam(\mod_googlemeet\local\recording_cleanup::TRASH_PURGED),
+                backup::VAR_PARENTID,
+                backup_helper::is_sqlparam(\mod_googlemeet\local\recording_cleanup::TRASH_SYNC),
+            ]
         );
 
         $aianalysis->set_source_table('googlemeet_ai_analysis', ['recordingid' => backup::VAR_PARENTID]);
