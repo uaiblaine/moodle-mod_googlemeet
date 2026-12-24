@@ -1,0 +1,1 @@
+s/\$blamed = \$taken \? \[\] : \[\.\.\.\$blamed, \.\.\.\$alone\];/if (count(\$blamed) > 1) {\n                            throw \$e;\n                        }\n                        \$blamed = [...\$blamed, ...\$alone];/;

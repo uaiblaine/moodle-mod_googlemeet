@@ -1,1 +1,1 @@
-s/if \(\$row->choice !== self::UNDO\) \{\n                    self::settle/if (true) {\n                    self::settle/;
+s/if \(\$row->choice === self::UNDO \|\| \(\$rule === self::ACCESS/if ((\$rule === self::ACCESS/;

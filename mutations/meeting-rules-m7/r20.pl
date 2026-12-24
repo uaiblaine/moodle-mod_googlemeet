@@ -1,1 +1,1 @@
-s/if \(!creator::same_email\(\$email, \(string\)\$googlemeet->creatoremail\)\) \{/if (false) {/;
+s/if \(!creator::same_email\(\$email, \(string\)\$who->creatoremail\)\) \{/if (false) {/;

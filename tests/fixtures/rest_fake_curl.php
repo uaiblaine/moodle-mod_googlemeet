@@ -59,4 +59,32 @@ class rest_fake_curl extends \curl {
         $this->info = ['http_code' => $this->status];
         return $this->body;
     }
+
+    /** @var string[] Headers of the last write. */
+    public array $sent = [];
+
+    /**
+     * Answer a write without a connection, and forget the headers as core does.
+     *
+     * @param string $url Address, kept in $urls.
+     * @param array|string $params Unused.
+     * @param array $options Unused.
+     * @return string The planned body.
+     */
+    public function patch($url, $params = '', $options = []) {
+        $this->sent = $this->header ?: [];
+        $body = $this->get($url);
+        $this->resetHeader();
+        return $body;
+    }
+
+    /**
+     * What the OAuth client adds to core's curl.
+     *
+     * @param array $params Parameters of the address.
+     * @return string
+     */
+    public function build_post_data(array $params): string {
+        return http_build_query($params);
+    }
 }

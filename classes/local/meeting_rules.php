@@ -25,7 +25,7 @@ use mod_googlemeet\task\apply_meeting_rules;
 use stdClass;
 
 /**
- * What a Google Meet room does by itself: recording, transcription and notes with Gemini.
+ * What a Google Meet room does by itself: recording, transcription and notes with Gemini, and who it lets in.
  *
  * The rules record people in the organiser's name and in the organiser's room, so only the organiser or a site
  * administrator changes them ({@see self::denied()}), only in an activity that holds a Calendar event (a copy keeps
@@ -36,6 +36,10 @@ use stdClass;
  * reads the room again: the status is what Google shows, not what was sent. Before its first write a rule keeps
  * the value found there, and "Do not change", a new room, a new organiser or the end of the activity puts it back,
  * unless somebody changed it in Google meanwhile.
+ *
+ * The access rule closes the room to everybody but the guests of its event, so it is in force only while
+ * {@see meeting_guests} says that the people of the activity are among them. Otherwise it is held: the choice stays,
+ * and the room is as it was found.
  *
  * Two locks: one per room, held by a task while it talks to Google, so that what is taken back and what is written
  * never cross; and short ones around the rows ({@see self::locked()}), the only ones a save takes.
@@ -50,7 +54,14 @@ final class meeting_rules {
         'recording' => 'artifactConfig.recordingConfig.autoRecordingGeneration',
         'transcription' => 'artifactConfig.transcriptionConfig.autoTranscriptionGeneration',
         'notes' => 'artifactConfig.smartNotesConfig.autoSmartNotesGeneration',
+        self::ACCESS => 'accessType',
     ];
+
+    /** @var string The rule that closes the room; the others are about what is recorded. */
+    public const ACCESS = 'access';
+
+    /** @var string Value of "on" for the access rule: only invited people join without asking. */
+    private const CLOSED = 'RESTRICTED';
 
     /** @var string DB table. */
     public const TABLE = 'googlemeet_rules';
@@ -77,32 +88,22 @@ final class meeting_rules {
     public const APPLIED = 'applied';
 
     /** @var string Status: Google did not accept it. */
-    public const REFUSED = 'refused';
+    public const REFUSED = organiser_client::REFUSED;
 
     /** @var string Status: the organiser has not granted the permission to change rooms. */
-    public const NOPERMISSION = 'nopermission';
+    public const NOPERMISSION = organiser_client::NOPERMISSION;
 
     /** @var string Status: the organiser's account cannot be used ({@see creator::problem()}). */
-    public const FAILED = 'failed';
+    public const FAILED = organiser_client::FAILED;
 
-    /** @var callable|null Test seam: fn(): client, called as the impersonated organiser. */
-    private static $clientfactory = null;
+    /** @var int Days a room that was left closed is tried again while the account of its organiser cannot open it. */
+    private const UNDO_TRIES = 180;
 
-    /**
-     * Override how the organiser's Google client is built (PHPUnit only).
-     *
-     * @param callable|null $factory fn(): client, null restores the default.
-     * @return void
-     */
-    public static function set_client_factory(?callable $factory): void {
-        if (!defined('PHPUNIT_TEST') || !PHPUNIT_TEST) {
-            throw new \coding_exception('meeting_rules::set_client_factory() is for unit tests only.');
-        }
-        self::$clientfactory = $factory;
-    }
+    /** @var string Status: chosen, and not in force for a reason {@see meeting_guests} knows. The room is as it was found. */
+    public const HELD = 'held';
 
     /**
-     * Whether the site lets activities change their rooms. Switching it off leaves the rooms as they are.
+     * Whether the site lets activities decide what is recorded in their rooms. Switching it off leaves the rooms as they are.
      *
      * @return bool
      */
@@ -111,13 +112,102 @@ final class meeting_rules {
     }
 
     /**
-     * Whether an activity can have rules: the site allows them, and it has a room and the event that made it.
+     * The rules the site offers.
+     *
+     * @return string[] Keys of {@see self::RULES}.
+     */
+    public static function enabled(): array {
+        return array_values(array_filter(
+            array_keys(self::RULES),
+            static fn(string $rule): bool => $rule === self::ACCESS ? meeting_guests::site_enabled() : self::site_enabled()
+        ));
+    }
+
+    /**
+     * Whether organisers are asked for the permission to change their rooms: some rule needs it, or a room the plugin closed
+     * still has to be opened.
+     *
+     * @return bool
+     */
+    public static function permission_requested(): bool {
+        global $DB;
+        return self::enabled() || $DB->record_exists_select(self::TABLE, 'rule = :rule AND written IS NOT NULL', [
+            'rule' => self::ACCESS]);
+    }
+
+    /**
+     * Whether an activity can have rules: the site offers some, and it has a room and the event that made it.
      *
      * @param stdClass $googlemeet Activity record (eventid, url).
      * @return bool
      */
     public static function offered(stdClass $googlemeet): bool {
-        return self::site_enabled() && !empty($googlemeet->eventid) && self::code($googlemeet) !== '';
+        return self::enabled() && self::has_room($googlemeet);
+    }
+
+    /**
+     * Whether an activity has a room and the event that made it.
+     *
+     * @param stdClass $googlemeet Activity record (eventid, url).
+     * @return bool
+     */
+    private static function has_room(stdClass $googlemeet): bool {
+        return !empty($googlemeet->eventid) && self::code($googlemeet) !== '';
+    }
+
+    /**
+     * Whether somebody chose that only the people of an activity join without asking.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return bool
+     */
+    public static function access_chosen(int $googlemeetid): bool {
+        return self::choices($googlemeetid)[self::ACCESS] === self::ON;
+    }
+
+    /**
+     * Whether the plugin closed the room of an activity, or may have.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return bool
+     */
+    public static function closed_room(int $googlemeetid): bool {
+        return (self::rows($googlemeetid)[self::ACCESS]->written ?? null) !== null;
+    }
+
+    /**
+     * How many other activities have the room of this one: their people are not guests of its event.
+     *
+     * @param stdClass $googlemeet Activity record (id, url).
+     * @return int
+     */
+    public static function others_in_room(stdClass $googlemeet): int {
+        global $DB;
+        $code = self::code($googlemeet);
+        return $code === '' ? 0 : $DB->count_records_select(
+            'googlemeet',
+            'id <> :id AND ' . $DB->sql_like('url', ':code', false),
+            ['id' => (int)$googlemeet->id, 'code' => '%' . $DB->sql_like_escape($code) . '%']
+        );
+    }
+
+    /**
+     * Whether another activity closed the room of this one.
+     *
+     * @param stdClass $googlemeet Activity record (id, url).
+     * @return bool
+     */
+    public static function closed_elsewhere(stdClass $googlemeet): bool {
+        global $DB;
+        $code = self::code($googlemeet);
+        return $code !== '' && $DB->record_exists_sql(
+            'SELECT 1
+               FROM {' . self::TABLE . '} r
+               JOIN {googlemeet} g ON g.id = r.googlemeetid
+              WHERE r.rule = :rule AND r.written IS NOT NULL AND g.id <> :id
+                    AND ' . $DB->sql_like('g.url', ':code', false),
+            ['rule' => self::ACCESS, 'id' => (int)$googlemeet->id, 'code' => '%' . $DB->sql_like_escape($code) . '%']
+        );
     }
 
     /**
@@ -170,9 +260,16 @@ final class meeting_rules {
     /**
      * The options of a rule.
      *
+     * @param string $rule Key of {@see self::RULES}.
      * @return string[] Choice => label.
      */
-    public static function options(): array {
+    public static function options(string $rule): array {
+        if ($rule === self::ACCESS) {
+            return [
+                self::KEEP => get_string('meetingrule_keep', 'googlemeet'),
+                self::ON => get_string('meetingrule_access_on', 'googlemeet'),
+            ];
+        }
         return [
             self::KEEP => get_string('meetingrule_keep', 'googlemeet'),
             self::ON => get_string('meetingrule_on', 'googlemeet'),
@@ -191,6 +288,7 @@ final class meeting_rules {
             'recording' => get_string('meetingrule_recording', 'googlemeet'),
             'transcription' => get_string('meetingrule_transcription', 'googlemeet'),
             'notes' => get_string('meetingrule_notes', 'googlemeet'),
+            self::ACCESS => get_string('meetingrule_access', 'googlemeet'),
         };
     }
 
@@ -250,17 +348,39 @@ final class meeting_rules {
     public static function notice(stdClass $googlemeet, \context_module $context): string {
         global $OUTPUT, $USER;
 
-        if (
-            !self::offered($googlemeet) || !has_capability('moodle/course:manageactivities', $context)
-                || !creator::may_change_source($googlemeet)
-        ) {
+        if (!has_capability('moodle/course:manageactivities', $context)) {
             return '';
         }
+        $html = '';
+        if (self::closed_elsewhere($googlemeet)) {
+            // Every teacher of the class that is shut out, who may have no rule to choose.
+            $html .= $OUTPUT->notification(
+                get_string('meetingaccess_closedelsewhere', 'googlemeet'),
+                \core\output\notification::NOTIFY_WARNING
+            );
+        }
+        if (!self::offered($googlemeet) || !creator::may_change_source($googlemeet)) {
+            return $html;
+        }
+        $rows = self::rows((int)$googlemeet->id);
+        $access = $rows[self::ACCESS] ?? null;
+        $list = $access ? meeting_guests::of_activity($googlemeet) : null;
+        $closed = $access && $access->written !== null;
+        $held = $access && $access->choice === self::ON ? meeting_guests::held_because($list, $closed) : '';
+        if ($held !== '' || ($access && $access->status === self::REFUSED)) {
+            $refused = $closed ? get_string('meetingaccess_state_notopened', 'googlemeet')
+                : get_string('meetingaccess_state_refused', 'googlemeet');
+            $html .= $OUTPUT->notification($held !== '' ? $held : $refused, \core\output\notification::NOTIFY_WARNING);
+            if (!$closed || $access->status === self::REFUSED) {
+                unset($rows[self::ACCESS]);
+            }
+        } else if ($list && in_array($list->status, [self::NOPERMISSION, self::FAILED], true)) {
+            $access->status = $list->status;
+        }
         $bystatus = [];
-        foreach (self::rows((int)$googlemeet->id) as $rule => $row) {
+        foreach ($rows as $rule => $row) {
             $bystatus[$row->status][] = self::label($rule);
         }
-        $html = '';
         $mine = creator::is_creator($googlemeet, $USER);
         if (isset($bystatus[self::NOPERMISSION]) && (!$mine || scope::has_link((int)$USER->id))) {
             $url = new \moodle_url('/mod/googlemeet/attendance.php', ['id' => $context->instanceid, 'action' => 'relink',
@@ -317,12 +437,33 @@ final class meeting_rules {
                 continue;
             }
             $value = $posted[$field];
-            $known = is_string($value) && in_array($value, [self::KEEP, self::ON, self::OFF], true);
+            $known = is_string($value) && in_array($value, self::values_of_choice($rule), true);
             if (!$known || (!$maychange && $value !== $choices[$rule])) {
                 $denied[] = $field;
             }
         }
         return $denied;
+    }
+
+    /**
+     * What may be chosen for a rule.
+     *
+     * @param string $rule Key of {@see self::RULES}.
+     * @return string[]
+     */
+    private static function values_of_choice(string $rule): array {
+        return $rule === self::ACCESS ? [self::KEEP, self::ON] : [self::KEEP, self::ON, self::OFF];
+    }
+
+    /**
+     * The value Google has for a choice.
+     *
+     * @param string $rule Key of {@see self::RULES}.
+     * @param string $choice ON or OFF.
+     * @return string
+     */
+    private static function wanted(string $rule, string $choice): string {
+        return $rule === self::ACCESS ? self::CLOSED : strtoupper($choice);
     }
 
     /**
@@ -333,19 +474,20 @@ final class meeting_rules {
      *
      * @param int $googlemeetid Activity id.
      * @param array $posted Fields that were saved, already checked with {@see self::denied()}.
+     * @param bool $restored Whether they come from a backup: a choice the site does not offer now is kept for when it does.
      * @return void
      */
-    public static function save(int $googlemeetid, array $posted): void {
+    public static function save(int $googlemeetid, array $posted, bool $restored = false): void {
         global $DB;
 
         $googlemeet = $DB->get_record('googlemeet', ['id' => $googlemeetid], '*', MUST_EXIST);
         $chosen = [];
-        foreach (array_keys(self::RULES) as $rule) {
+        foreach ($restored ? array_keys(self::RULES) : self::enabled() as $rule) {
             if (isset($posted[self::FIELD . $rule])) {
                 $chosen[$rule] = $posted[self::FIELD . $rule];
             }
         }
-        if (!$chosen || !self::offered($googlemeet)) {
+        if (!$chosen || !self::has_room($googlemeet)) {
             return;
         }
         // Two activities saved at once do not both get the room.
@@ -354,9 +496,116 @@ final class meeting_rules {
             return !self::ruled_elsewhere($googlemeet)
                 && self::locked('activity_' . $id, static fn(): bool => self::store($id, $chosen));
         });
+        if (self::access_chosen($googlemeetid)) {
+            // The guests first: the sync closes the room once they are in.
+            meeting_guests::attach($googlemeet);
+        } else {
+            meeting_guests::changed($googlemeetid);
+        }
         if ($tell) {
             self::queue(['googlemeetid' => $googlemeetid]);
         }
+    }
+
+    /**
+     * Send the access rule again when the guest list says something else than the rule does.
+     *
+     * @param stdClass $googlemeet Activity record whose list was just synced.
+     * @return void
+     */
+    public static function reconsider(stdClass $googlemeet): void {
+        global $DB;
+        $id = (int)$googlemeet->id;
+        $row = self::rows($id)[self::ACCESS] ?? null;
+        if (!$row) {
+            return;
+        }
+        $closed = $row->written !== null;
+        if ($row->status === self::WAITING) {
+            // Sent already. One whose task gave up while Google was out of reach is sent again; one whose task waits for
+            // hours is not waited for when the room has to open.
+            $opening = $closed && ($row->choice !== self::ON || !meeting_guests::may_close($googlemeet));
+            $send = !self::is_queued($id, $opening ? time() + 5 * MINSECS : null);
+        } else if ($row->choice !== self::ON || !meeting_guests::may_close($googlemeet)) {
+            // It has to be open. What Google refused is asked once a day.
+            $tired = $row->status === self::REFUSED && (int)$row->timechecked > time() - DAYSECS;
+            $send = $row->status === self::HELD ? $closed : !$tired;
+        } else {
+            // It may be closed: it was held until now, or an opening that failed is not wanted any more.
+            $send = $row->status === self::HELD
+                || ($closed && in_array($row->status, [self::REFUSED, self::FAILED, self::NOPERMISSION], true));
+        }
+        if ($send) {
+            $DB->set_field(self::TABLE, 'status', self::WAITING, ['id' => $row->id]);
+            self::queue(['googlemeetid' => $id]);
+        }
+    }
+
+    /**
+     * Send the rules that waited for the site to offer them (callback of the site setting).
+     *
+     * @return void
+     */
+    public static function switched(): void {
+        global $DB;
+        if (during_initial_install() || !self::site_enabled()) {
+            return;
+        }
+        $waiting = $DB->get_fieldset_select(self::TABLE, 'DISTINCT googlemeetid', 'status = :status AND rule <> :rule', [
+            'status' => self::WAITING, 'rule' => self::ACCESS]);
+        foreach ($waiting as $googlemeetid) {
+            self::queue(['googlemeetid' => (int)$googlemeetid]);
+        }
+    }
+
+    /**
+     * Send the access rule again when what decides it changed while it was being sent.
+     *
+     * Only for an outcome that contradicts the list: one Google refused stays as it is, or this would ask for ever.
+     *
+     * @param stdClass $googlemeet Activity record.
+     * @return void
+     */
+    private static function recheck(stdClass $googlemeet): void {
+        global $DB;
+        $row = self::rows((int)$googlemeet->id)[self::ACCESS] ?? null;
+        if (!$row || $row->choice !== self::ON || !in_array($row->status, [self::APPLIED, self::HELD], true)) {
+            return;
+        }
+        if (self::must_hold($googlemeet) === ($row->status === self::APPLIED)) {
+            $DB->set_field(self::TABLE, 'status', self::WAITING, ['id' => $row->id]);
+            self::queue(['googlemeetid' => (int)$googlemeet->id]);
+        }
+    }
+
+    /**
+     * Whether the room of an activity must not be closed now.
+     *
+     * @param stdClass $googlemeet Activity record.
+     * @return bool
+     */
+    private static function must_hold(stdClass $googlemeet): bool {
+        return creator::problem($googlemeet, creator::resolve($googlemeet)) !== '' || !meeting_guests::may_close($googlemeet);
+    }
+
+    /**
+     * Whether a task that will still run waits for an activity.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int|null $before Only one that runs before this time, null for any.
+     * @return bool
+     */
+    private static function is_queued(int $googlemeetid, ?int $before = null): bool {
+        foreach (\core\task\manager::get_adhoc_tasks(apply_meeting_rules::class) as $task) {
+            $data = $task->get_custom_data();
+            if (
+                (int)$data->googlemeetid === $googlemeetid && !isset($data->undo) && $task->get_attempts_available() > 0
+                    && ($before === null || $task->get_next_run_time() <= $before)
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -374,10 +623,16 @@ final class meeting_rules {
         if (self::same_room($before, $after)) {
             return $posted;
         }
-        foreach (self::choices((int)$before->id) as $rule => $choice) {
+        $choices = self::choices((int)$before->id);
+        foreach ($choices as $rule => $choice) {
             $posted += [self::FIELD . $rule => $choice];
         }
         self::release($before);
+        if (creator::same_email((string)$before->creatoremail, (string)$after->creatoremail)) {
+            // What the site does not offer now is not among the fields a save stores: it is kept here.
+            $kept = array_diff_key($choices, array_flip(self::enabled()));
+            self::locked('activity_' . (int)$before->id, static fn(): bool => self::store((int)$before->id, $kept));
+        }
         return $posted;
     }
 
@@ -471,6 +726,8 @@ final class meeting_rules {
             $DB->delete_records(self::TABLE, ['googlemeetid' => $googlemeet->id]);
             return $undo;
         });
+        // Nobody waits for the room to open again: it may never do, and these people are not of an activity any more.
+        meeting_guests::detach((int)$googlemeet->id);
         if ($undo) {
             self::queue([
                 'googlemeetid' => (int)$googlemeet->id,
@@ -486,23 +743,28 @@ final class meeting_rules {
      * Queue the task. Never deduplicated: core matches a task already running, which may have read the rows before.
      *
      * @param array $data Custom data of {@see apply_meeting_rules}.
+     * @param int $when Not before this time, 0 for now.
      * @return void
      */
-    private static function queue(array $data): void {
+    private static function queue(array $data, int $when = 0): void {
         $task = new apply_meeting_rules();
+        if ($when) {
+            $task->set_next_run_time($when);
+        }
         $task->set_component('mod_googlemeet');
         $task->set_custom_data($data);
         \core\task\manager::queue_adhoc_task($task);
     }
 
     /**
-     * Send again the rules that are not settled, now that their organiser has linked their Google account.
+     * Send again the rules and the guests that are not settled, now that their organiser has linked their Google account.
      *
      * @param int $userid Who linked their Google account.
      * @return void
      */
     public static function retry_for(int $userid): void {
         global $DB;
+        meeting_guests::retry_for($userid);
         $ids = $DB->get_fieldset_sql(
             'SELECT DISTINCT g.id
                FROM {googlemeet} g
@@ -552,10 +814,14 @@ final class meeting_rules {
             }
             // Read again: another room meanwhile is another lock, and the save that named it queued its own task.
             $googlemeet = $DB->get_record('googlemeet', $id);
-            if ($googlemeet && self::offered($googlemeet) && self::code($googlemeet) === $code) {
-                // A rule in force is left alone: nobody asked for it again, and Google may have a newer choice.
-                $pending = static fn(stdClass $row): bool => $row->status !== self::APPLIED;
-                self::apply($googlemeet, array_filter(self::rows($id['id']), $pending));
+            if ($googlemeet && self::has_room($googlemeet) && self::code($googlemeet) === $code) {
+                // A rule in force is left alone: nobody asked for it again, and Google may have a newer choice. What the
+                // site does not offer any more is not written, and is still put back.
+                $offered = [...self::enabled(), self::ACCESS];
+                $pending = array_filter(self::rows($id['id']), static fn(stdClass $row): bool => $row->status !== self::APPLIED
+                    && ($row->choice === self::UNDO || in_array($row->rule, $offered, true)));
+                self::apply($googlemeet, $pending);
+                self::recheck($googlemeet);
             }
         } finally {
             $lock->release();
@@ -570,30 +836,55 @@ final class meeting_rules {
      * @return void
      */
     private static function apply(stdClass $googlemeet, array $rows): void {
-        if (creator::problem($googlemeet, creator::resolve($googlemeet)) !== '') {
-            // Somebody who left the course no longer decides what its room does: they only take back.
-            foreach ($rows as $rule => $row) {
-                if ($row->choice !== self::UNDO) {
-                    self::settle($row, self::FAILED);
-                    unset($rows[$rule]);
-                }
+        $left = creator::problem($googlemeet, creator::resolve($googlemeet)) !== '';
+        $hold = self::must_hold($googlemeet);
+        foreach ($rows as $rule => $row) {
+            if ($row->choice === self::UNDO || ($rule === self::ACCESS && (!$hold || $row->written !== null))) {
+                continue;
+            }
+            if ($rule === self::ACCESS) {
+                self::settle($row, self::HELD);
+                unset($rows[$rule]);
+            } else if ($left) {
+                // Somebody who left the course no longer decides what its room does: they only take back.
+                self::settle($row, self::FAILED);
+                unset($rows[$rule]);
             }
         }
         if (!$rows) {
             return;
         }
-        $status = self::as_organiser($googlemeet, function (meet_api_source $meet) use ($googlemeet, &$rows): void {
+        $opened = false;
+        $status = self::as_organiser($googlemeet, function (meet_api_source $meet) use (
+            $googlemeet,
+            $hold,
+            &$rows,
+            &$opened
+        ): void {
             $room = $meet->get_space(self::code($googlemeet));
             foreach ($rows as $rule => $row) {
-                if ($row->choice === self::UNDO) {
+                $held = $rule === self::ACCESS && $hold && $row->choice !== self::UNDO;
+                if ($held || $row->choice === self::UNDO) {
                     $done = self::put_back($meet, $room, $rule, (string)$row->found, (string)$row->written);
-                    $done ? self::settle($row, null) : self::refuse($googlemeet, $row, $rule);
+                    if (!$done) {
+                        self::refuse($googlemeet, $row, $rule);
+                    } else if ($held) {
+                        self::note($row, null, null);
+                        self::settle($row, self::HELD);
+                    } else {
+                        self::settle($row, null);
+                    }
+                    $opened = $opened || ($done && $rule === self::ACCESS);
                 } else {
                     $room = self::put($meet, $room, $googlemeet, $row, $rule);
                 }
                 unset($rows[$rule]);
             }
         });
+        if ($opened) {
+            // The guests who were kept until now may go.
+            meeting_guests::changed((int)$googlemeet->id);
+        }
         foreach ($status !== '' ? $rows : [] as $rule => $row) {
             $status === self::REFUSED ? self::refuse($googlemeet, $row, $rule) : self::settle($row, $status);
         }
@@ -620,7 +911,12 @@ final class meeting_rules {
         stdClass $row,
         string $rule
     ): stdClass {
-        $wanted = strtoupper($row->choice);
+        $wanted = self::wanted($rule, $row->choice);
+        if ($rule === self::ACCESS && self::value($room, $rule) === '') {
+            // Without the level it has now, there would be nothing to put back.
+            self::refuse($googlemeet, $row, $rule);
+            return $room;
+        }
         $found = $row->written === null ? self::value($room, $rule) : $row->found;
         $sent = self::values((string)$row->written);
         if (self::value($room, $rule) !== $wanted) {
@@ -701,7 +997,10 @@ final class meeting_rules {
         if (!$undo) {
             return;
         }
-        $status = self::as_organiser($data, function (meet_api_source $meet) use ($data, $undo): void {
+        $tries = (int)($data->tries ?? 0);
+        $again = array_intersect_key($undo, [self::ACCESS => true]);
+        $refused = false;
+        $undoing = function (meet_api_source $meet) use ($data, $undo, $tries, &$refused): void {
             try {
                 $room = $meet->get_space(self::code($data));
             } catch (\core\oauth2\rest_exception $e) {
@@ -713,12 +1012,32 @@ final class meeting_rules {
             }
             foreach ($undo as $rule => $values) {
                 if (!self::put_back($meet, $room, $rule, $values->found, $values->written)) {
-                    self::log_not_undone($data, $rule);
+                    $refused = $refused || $rule === self::ACCESS;
+                    if (!$tries) {
+                        self::log_not_undone($data, $rule);
+                    }
                 }
             }
-        });
-        if ($status !== '') {
+        };
+        try {
+            $status = self::as_organiser($data, $undoing);
+        } catch (\Exception $e) {
+            if (!$again) {
+                throw $e;
+            }
+            // Core gives a task up after a day and a half without an answer: not this one, whatever else it carries.
+            $status = self::FAILED;
+            $again = $undo;
+        }
+        if ($status !== '' && !$tries) {
             self::log_not_undone($data, '');
+        }
+        if ($again && ($refused || $status !== '') && $tries < self::UNDO_TRIES) {
+            // A room that stays closed shuts people out, and an activity back from the recycle bin must learn what it was
+            // before: this rule alone waits for the account of its organiser.
+            $data->undo = $again;
+            $data->tries = $tries + 1;
+            self::queue((array)$data, time() + DAYSECS);
         }
     }
 
@@ -742,7 +1061,7 @@ final class meeting_rules {
                     $applied = $row->status === self::APPLIED;
                     $own = self::values((string)$row->written);
                     // The value the room had when this activity first looked at it, null when it has not.
-                    $seen = $own ? (string)$row->found : ($applied ? strtoupper($row->choice) : null);
+                    $seen = $own ? (string)$row->found : ($applied ? self::wanted($rule, $row->choice) : null);
                     if ($seen === null || in_array($seen, $left, true)) {
                         $written = $applied ? ($own ?: [$seen]) : array_unique([...$own, ...$left]);
                         $DB->update_record(self::TABLE, (object)['id' => $row->id, 'found' => $undo[$rule]->found,
@@ -787,7 +1106,7 @@ final class meeting_rules {
      * @param meet_api_source $meet Meet REST API as the organiser.
      * @param stdClass $room Room as Google showed it.
      * @param string $rule Rule.
-     * @param string $value ON, OFF, or '' for the organisation's default.
+     * @param string $value Value as Google names it, or '' for the organisation's default.
      * @return bool False when Google did not accept it.
      * @throws \Throwable When Google is out of reach, or the permission is missing.
      */
@@ -811,14 +1130,15 @@ final class meeting_rules {
      *
      * @param stdClass $room Room as Google answered it.
      * @param string $rule Rule.
-     * @return string ON, OFF, or '' when it shows neither.
+     * @return string Value as Google names it, '' when it shows none this class knows.
      */
     private static function value(stdClass $room, string $rule): string {
         $value = $room->config ?? null;
         foreach (explode('.', self::RULES[$rule]) as $key) {
             $value = is_object($value) ? ($value->$key ?? null) : null;
         }
-        return in_array($value, ['ON', 'OFF'], true) ? $value : '';
+        $known = $rule === self::ACCESS ? ['OPEN', 'TRUSTED', self::CLOSED] : ['ON', 'OFF'];
+        return in_array($value, $known, true) ? $value : '';
     }
 
     /**
@@ -888,45 +1208,17 @@ final class meeting_rules {
      * @throws \Throwable When Google may answer later.
      */
     private static function as_organiser(stdClass $googlemeet, callable $callback): string {
-        global $USER;
-
-        $organiser = creator::resolve($googlemeet);
-        if (!$organiser) {
-            return self::FAILED;
-        }
-        // Until the room is asked for, what fails is the account.
-        $status = self::FAILED;
-        $impersonation = impersonation::begin($organiser);
-        try {
-            $client = self::$clientfactory !== null ? (self::$clientfactory)() : new client();
-            if (!$client->enabled || !$client->check_login()) {
-                return self::NOPERMISSION;
-            }
-            $email = (string)$client->get_email();
-            if ($email === '') {
-                throw new \core\oauth2\rest_exception('503: Google did not say which account is linked');
-            }
-            if (!creator::same_email($email, (string)$googlemeet->creatoremail)) {
-                return self::FAILED;
-            }
+        return organiser_client::run($googlemeet, static function (client $client) use ($callback): void {
+            global $USER;
             if (!scope::settings_granted((int)$USER->id)) {
-                return self::NOPERMISSION;
+                throw new scope_exception('The organiser did not grant the permission to change rooms.');
             }
-            $meet = $client->get_attendance_source();
-            $status = self::REFUSED;
-            $callback($meet);
-            return '';
-        } catch (scope_exception $e) {
-            scope::mark_settings_missing((int)$USER->id);
-            return self::NOPERMISSION;
-        } catch (\Exception $e) {
-            if (helper::is_infrastructure_error($e)) {
+            try {
+                $callback($client->get_attendance_source());
+            } catch (scope_exception $e) {
+                scope::mark_settings_missing((int)$USER->id);
                 throw $e;
             }
-            mtrace('mod_googlemeet rules: room ' . self::code($googlemeet) . ': ' . log_text::one_line($e->getMessage()));
-            return $status;
-        } finally {
-            impersonation::end($impersonation);
-        }
+        });
     }
 }

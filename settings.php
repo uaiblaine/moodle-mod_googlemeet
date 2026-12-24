@@ -173,12 +173,35 @@ if ($ADMIN->fulltree) {
 
     // Automatic recording, transcription and notes of the rooms ({@see \mod_googlemeet\local\meeting_rules}). It widens
     // the OAuth scopes with one that changes rooms, so organisers link their account again.
-    $settings->add(new admin_setting_configcheckbox(
+    $setting = new admin_setting_configcheckbox(
         'googlemeet/meetingrules',
         get_string('meetingrules', 'googlemeet'),
         get_string('meetingrules_desc', 'googlemeet'),
         0
-    ));
+    );
+    $setting->set_updatedcallback('\\mod_googlemeet\\local\\meeting_rules::switched');
+    $settings->add($setting);
+
+    // Who can join. Off by default: it sends the addresses of the participants to Google. Both settings decide who is on
+    // every guest list, so each change compares them all.
+    $setting = new admin_setting_configcheckbox(
+        'googlemeet/meetingaccess',
+        get_string('meetingaccess', 'googlemeet'),
+        get_string('meetingaccess_desc', 'googlemeet'),
+        0
+    );
+    $setting->set_updatedcallback('\\mod_googlemeet\\local\\meeting_guests::changed_everywhere');
+    $settings->add($setting);
+    $setting = new admin_setting_configtext(
+        'googlemeet/meetingguestlimit',
+        get_string('meetingguestlimit', 'googlemeet'),
+        get_string('meetingguestlimit_desc', 'googlemeet'),
+        \mod_googlemeet\local\meeting_guests::LIMIT,
+        '/^[1-9][0-9]{0,4}$/',
+        6
+    );
+    $setting->set_updatedcallback('\\mod_googlemeet\\local\\meeting_guests::changed_everywhere');
+    $settings->add($setting);
 
     // AI Features section.
     $settings->add(new admin_setting_heading(

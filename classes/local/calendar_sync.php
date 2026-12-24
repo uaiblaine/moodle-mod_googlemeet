@@ -48,6 +48,12 @@ class calendar_sync {
     /** @var int Seconds the link of an activity is kept for a recycle bin whose items never expire. */
     private const KEEP_FOREVER = 10 * YEARSECS;
 
+    /**
+     * @var array Parameter of every change of an event: Google notifies nobody. Its default e-mails the guests who do not
+     *     use Google Calendar at each change, and Moodle has reminders of its own.
+     */
+    public const SILENT = ['sendUpdates' => 'none'];
+
     /** @var callable|null Test seam: fn(stdClass $user): ?object returning a rest-like service with call(). */
     private static $servicefactory = null;
 
@@ -552,7 +558,7 @@ class calendar_sync {
                 helper::request(
                     $service,
                     'updateevent',
-                    ['calendarid' => self::CALENDAR_ID, 'eventid' => $eventid],
+                    ['calendarid' => self::CALENDAR_ID, 'eventid' => $eventid] + self::SILENT,
                     json_encode($body)
                 );
                 // Drive names future recordings after the event summary. The sync trusts this name to find the
@@ -601,7 +607,8 @@ class calendar_sync {
             (int)($data['editorid'] ?? 0),
             function ($service) use ($eventid) {
                 try {
-                    helper::request($service, 'deleteevent', ['calendarid' => self::CALENDAR_ID, 'eventid' => $eventid]);
+                    $params = ['calendarid' => self::CALENDAR_ID, 'eventid' => $eventid] + self::SILENT;
+                    helper::request($service, 'deleteevent', $params);
                 } catch (\Exception $e) {
                     // Already deleted by hand in Google: nothing left to do.
                     if (preg_match('/\b(404|410)\s*:/', $e->getMessage())) {

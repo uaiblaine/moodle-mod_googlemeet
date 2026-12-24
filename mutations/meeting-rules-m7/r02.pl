@@ -1,1 +1,1 @@
-s/\$known = is_string\(\$value\) && in_array\(\$value, \[self::KEEP, self::ON, self::OFF\], true\);/\$known = true;/;
+s/\$known = is_string\(\$value\) && in_array\(\$value, self::values_of_choice\(\$rule\), true\);/\$known = true;/;

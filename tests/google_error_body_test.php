@@ -203,4 +203,17 @@ JSON;
         $run();
         $this->assertSame($texts['raw'], $DB->get_field('googlemeet_recordings', 'transcripttext', ['id' => $ids['ordinary']]));
     }
+
+    /**
+     * A change made from a read says which one, and only that change does.
+     */
+    public function test_a_write_carries_the_version_it_was_made_from(): void {
+        $curl = new rest_fake_curl(200, '{"id": "x"}');
+        $service = new rest($curl);
+        $event = ['calendarid' => 'primary', 'eventid' => 'x', 'sendUpdates' => 'none'];
+        $service->patch_if_unchanged('updateevent', $event, '"7"', '{}');
+        $this->assertContains('If-Match: "7"', $curl->sent);
+        $service->call('updateevent', $event, '{}');
+        $this->assertNotContains('If-Match: "7"', $curl->sent);
+    }
 }

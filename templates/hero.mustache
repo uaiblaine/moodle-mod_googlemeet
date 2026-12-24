@@ -204,6 +204,9 @@
           </span>
         {{/roomdisabled}}
         {{#roomnote}}<span class="googlemeet-room-note">{{roomnote}}</span>{{/roomnote}}
+        {{#roomaccess}}
+          <span class="googlemeet-room-note">{{roomaccess}}{{#roomaccesslinkurl}} <a href="{{roomaccesslinkurl}}">{{# str }} meetingaccess_you_link, mod_googlemeet {{/ str }}</a>{{/roomaccesslinkurl}}</span>
+        {{/roomaccess}}
       </div>
     {{/hasroomcta}}
   </div>

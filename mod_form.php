@@ -26,6 +26,7 @@ defined('MOODLE_INTERNAL') || die();
 
 use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
+use mod_googlemeet\local\meeting_guests;
 use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\room_entry;
@@ -490,7 +491,8 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform = $this->_form;
         $id = (int)($this->current->instance ?? 0);
         $stored = $id ? $DB->get_record('googlemeet', ['id' => $id]) : null;
-        if ($stored ? !meeting_rules::offered($stored) : !($isgooglelogged && meeting_rules::site_enabled())) {
+        $enabled = meeting_rules::enabled();
+        if ($stored ? !meeting_rules::offered($stored) : !($isgooglelogged && $enabled)) {
             return;
         }
         if ($stored && meeting_rules::ruled_elsewhere($stored)) {
@@ -500,48 +502,59 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         }
         $rows = $stored ? meeting_rules::rows($id) : [];
         $choices = $stored ? meeting_rules::choices($id) : [];
-        $options = meeting_rules::options();
         $mform->addElement('header', 'headermeetingrules', get_string('meetingrules', 'googlemeet'));
         $mform->setExpanded('headermeetingrules', (bool)$rows);
         if ($stored && !creator::may_change_source($stored)) {
             $mform->addElement('static', 'meetingrules_readonly', '', get_string('meetingrules_readonly', 'googlemeet'));
-            foreach (array_keys(meeting_rules::RULES) as $rule) {
-                $mform->addElement('static', "meetingrules_{$rule}", meeting_rules::label($rule), $options[$choices[$rule]]);
+            foreach ($enabled as $rule) {
+                $chosen = meeting_rules::options($rule)[$choices[$rule]];
+                $mform->addElement('static', "meetingrules_{$rule}", meeting_rules::label($rule), $chosen);
             }
             return;
         }
-        $mform->addElement('select', 'meetingrule_recording', meeting_rules::label('recording'), $options);
-        $mform->addHelpButton('meetingrule_recording', 'meetingrule_recording', 'googlemeet');
-        $mform->addElement('select', 'meetingrule_transcription', meeting_rules::label('transcription'), $options);
-        $mform->addHelpButton('meetingrule_transcription', 'meetingrule_transcription', 'googlemeet');
-        $mform->addElement('select', 'meetingrule_notes', meeting_rules::label('notes'), $options);
-        $mform->addHelpButton('meetingrule_notes', 'meetingrule_notes', 'googlemeet');
-        foreach (array_keys(meeting_rules::RULES) as $rule) {
-            $mform->setDefault(meeting_rules::FIELD . $rule, $choices[$rule] ?? meeting_rules::KEEP);
-            if (isset($rows[$rule])) {
-                $this->add_meeting_rule_state($rule, meeting_rules::state($rows[$rule]));
+        if (meeting_rules::site_enabled()) {
+            $options = meeting_rules::options('recording');
+            $mform->addElement('select', 'meetingrule_recording', meeting_rules::label('recording'), $options);
+            $mform->addHelpButton('meetingrule_recording', 'meetingrule_recording', 'googlemeet');
+            $this->add_meeting_rule_state('recording', $rows, $stored);
+            $mform->addElement('select', 'meetingrule_transcription', meeting_rules::label('transcription'), $options);
+            $mform->addHelpButton('meetingrule_transcription', 'meetingrule_transcription', 'googlemeet');
+            $this->add_meeting_rule_state('transcription', $rows, $stored);
+            $mform->addElement('select', 'meetingrule_notes', meeting_rules::label('notes'), $options);
+            $mform->addHelpButton('meetingrule_notes', 'meetingrule_notes', 'googlemeet');
+            $this->add_meeting_rule_state('notes', $rows, $stored);
+        }
+        if (meeting_guests::site_enabled()) {
+            $options = meeting_rules::options(meeting_rules::ACCESS);
+            $mform->addElement('select', 'meetingrule_access', meeting_rules::label(meeting_rules::ACCESS), $options);
+            $mform->addHelpButton('meetingrule_access', 'meetingrule_access', 'googlemeet');
+            $this->add_meeting_rule_state(meeting_rules::ACCESS, $rows, $stored);
+            $others = $stored ? meeting_rules::others_in_room($stored) : 0;
+            if ($others) {
+                $warning = get_string('meetingaccess_others', 'googlemeet', $others);
+                $mform->addElement('static', 'meetingaccess_others', '', $warning);
             }
+        }
+        foreach ($enabled as $rule) {
+            $mform->setDefault(meeting_rules::FIELD . $rule, $choices[$rule] ?? meeting_rules::KEEP);
         }
     }
 
     /**
      * Say under a rule what is known of it.
      *
-     * One call per element: the form keeps a reference to the variable it is given, and a variable reused in a loop
-     * would leave every rule with the state of the last one.
-     *
      * @param string $rule Rule.
-     * @param string $text State.
+     * @param stdClass[] $rows Rows of the activity, by rule.
+     * @param stdClass|null $stored Activity record, null for a new one.
      * @return void
      */
-    private function add_meeting_rule_state(string $rule, string $text): void {
-        $state = $this->_form->createElement('static', "meetingrules_state_{$rule}", '', $text);
-        $next = ['recording' => 'meetingrule_transcription', 'transcription' => 'meetingrule_notes'][$rule] ?? null;
-        if ($next) {
-            $this->_form->insertElementBefore($state, $next);
-        } else {
-            $this->_form->addElement($state);
+    private function add_meeting_rule_state(string $rule, array $rows, ?stdClass $stored): void {
+        if (!$stored || !isset($rows[$rule])) {
+            return;
         }
+        $text = $rule === meeting_rules::ACCESS
+            ? meeting_guests::state($stored, $rows[$rule]) : meeting_rules::state($rows[$rule]);
+        $this->_form->addElement('static', "meetingrules_state_{$rule}", '', $text);
     }
 
     /**

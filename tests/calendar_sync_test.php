@@ -237,7 +237,7 @@ final class calendar_sync_test extends \advanced_testcase {
         $this->assertCount(1, $this->rest->calls);
         $call = $this->rest->calls[0];
         $this->assertSame('updateevent', $call['api']);
-        $this->assertSame(['calendarid' => 'primary', 'eventid' => 'evt0123abc'], $call['params']);
+        $this->assertSame(['calendarid' => 'primary', 'eventid' => 'evt0123abc', 'sendUpdates' => 'none'], $call['params']);
         $this->assertSame('Derecho administrativo II', $call['body']['summary']);
         $this->assertSame(['dateTime' => '2026-03-02T17:30:00', 'timeZone' => 'Europe/Madrid'], $call['body']['start']);
         $this->assertSame(['RRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20260630T215959Z;BYDAY=TU'], $call['body']['recurrence']);
@@ -324,6 +324,7 @@ final class calendar_sync_test extends \advanced_testcase {
         $this->assertCount(1, $this->rest->calls);
         $this->assertSame('deleteevent', $this->rest->calls[0]['api']);
         $this->assertSame('evt0123abc', $this->rest->calls[0]['params']['eventid']);
+        $this->assertSame('none', $this->rest->calls[0]['params']['sendUpdates']);
     }
 
     /**

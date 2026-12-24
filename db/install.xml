@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/googlemeet/db" VERSION="20261224" COMMENT="XMLDB file for Moodle mod_googlemeet"
+<XMLDB PATH="mod/googlemeet/db" VERSION="20261225" COMMENT="XMLDB file for Moodle mod_googlemeet"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -57,11 +57,11 @@
       <FIELDS>
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="googlemeetid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
-        <FIELD NAME="rule" TYPE="char" LENGTH="16" NOTNULL="true" SEQUENCE="false" COMMENT="recording, transcription or notes."/>
+        <FIELD NAME="rule" TYPE="char" LENGTH="16" NOTNULL="true" SEQUENCE="false" COMMENT="recording, transcription, notes or access."/>
         <FIELD NAME="choice" TYPE="char" LENGTH="4" NOTNULL="true" SEQUENCE="false" COMMENT="on, off, or undo: no longer chosen, with the value found before still to be put back."/>
-        <FIELD NAME="status" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="waiting" SEQUENCE="false" COMMENT="waiting, applied, refused, nopermission or failed."/>
-        <FIELD NAME="found" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Value the room had before the first write, ON or OFF; empty when it showed none. NULL = never written."/>
-        <FIELD NAME="written" TYPE="char" LENGTH="8" NOTNULL="false" SEQUENCE="false" COMMENT="Value the plugin wrote and the room may still have, ON or OFF; both, with a comma, while an answer is missing. NULL = never written."/>
+        <FIELD NAME="status" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="waiting" SEQUENCE="false" COMMENT="waiting, applied, refused, nopermission, failed or held (chosen, and not in force for a reason of the guest list)."/>
+        <FIELD NAME="found" TYPE="char" LENGTH="32" NOTNULL="false" SEQUENCE="false" COMMENT="Value the room had before the first write, as Google names it; empty when it showed none. NULL = never written."/>
+        <FIELD NAME="written" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="Value the plugin wrote and the room may still have; two, with a comma, while an answer is missing. NULL = never written."/>
         <FIELD NAME="timechecked" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the status was read from Google Meet. 0 = never."/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the choice was last changed."/>
       </FIELDS>
@@ -72,6 +72,47 @@
       <INDEXES>
         <INDEX NAME="googlemeetid_rule" UNIQUE="true" FIELDS="googlemeetid, rule"/>
       </INDEXES>
+    </TABLE>
+    <TABLE NAME="googlemeet_guestlists" COMMENT="The guests the plugin keeps on a Google Calendar event, one list per event. It outlives the activity until the guests are out of the event.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="googlemeetid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Activity the list serves. 0 = none any more: every guest goes out."/>
+        <FIELD NAME="eventid" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false" COMMENT="Google Calendar event, as in googlemeet.eventid."/>
+        <FIELD NAME="url" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false" COMMENT="Room of the event when the list was made."/>
+        <FIELD NAME="creatoruserid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Organiser of the event, whose account changes it."/>
+        <FIELD NAME="creatoremail" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false" COMMENT="Google account of the organiser."/>
+        <FIELD NAME="status" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="waiting" SEQUENCE="false" COMMENT="waiting, done, refused, nopermission or failed."/>
+        <FIELD NAME="reason" TYPE="char" LENGTH="16" NOTNULL="false" SEQUENCE="false" COMMENT="Why the room must not be closed over this list; NULL when it may."/>
+        <FIELD NAME="invited" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="People of the activity on the event at the last sync."/>
+        <FIELD NAME="leftout" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="People of the activity left out at the last sync, by the limit or by an address Google cannot invite."/>
+        <FIELD NAME="attempts" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Failed syncs in a row."/>
+        <FIELD NAME="nextrun" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Not synced before this time, after a failure."/>
+        <FIELD NAME="timechanged" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When something that decides who is invited last changed."/>
+        <FIELD NAME="timesynced" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the last sync that ended well began. A list changed since then is synced again."/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="eventid" UNIQUE="true" FIELDS="eventid"/>
+        <INDEX NAME="googlemeetid" UNIQUE="false" FIELDS="googlemeetid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="googlemeet_guests" COMMENT="People the plugin invited to a Google Calendar event. A row stays until a read of the event shows the address gone.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="listid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Who was invited. 0 after an erasure."/>
+        <FIELD NAME="addresshash" TYPE="char" LENGTH="64" NOTNULL="true" SEQUENCE="false" COMMENT="Keyed hash of the e-mail address sent to Google; the address itself is not stored."/>
+        <FIELD NAME="status" TYPE="char" LENGTH="8" NOTNULL="true" SEQUENCE="false" COMMENT="sending, in, unusable (Google does not take the address) or erased (never invited again)."/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the person was invited."/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="listidfk" TYPE="foreign" FIELDS="listid" REFTABLE="googlemeet_guestlists" REFFIELDS="id"/>
+        <KEY NAME="useridfk" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
+      </KEYS>
     </TABLE>
     <TABLE NAME="googlemeet_events" COMMENT="Stores the googlemeet events.">
       <FIELDS>

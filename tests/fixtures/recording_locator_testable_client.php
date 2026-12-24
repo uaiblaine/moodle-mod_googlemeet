@@ -43,10 +43,10 @@ class recording_locator_testable_client extends client {
      *
      * @param object $service Drive double.
      * @param meet_api_source $meet Meet source double.
-     * @return self
+     * @return static
      */
-    public static function make($service, meet_api_source $meet): self {
-        $client = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
+    public static function make($service, meet_api_source $meet): static {
+        $client = (new \ReflectionClass(static::class))->newInstanceWithoutConstructor();
         $client->fakeservice = $service;
         $client->fakemeet = $meet;
         $client->enabled = true;

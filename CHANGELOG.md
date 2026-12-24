@@ -46,6 +46,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The Drive name search of the sync moved, unchanged, into `client::list_drive_recordings()` so
   the probe reports exactly what the sync sees. The probe also prints the auto-sync state of the
   activity (hours setting, per-session attempts, task runs, last sync log rows).
+- "Who can join without asking" (site setting `meetingaccess`, off by default), stage M10a. The organiser of an
+  activity, or a site administrator, closes its Google Meet room to people who do not take part in it. The people of
+  the activity are invited first, as guests of its Google Calendar event, with no e-mail and without seeing each
+  other; the list follows enrolments, groups and accounts, and guests a person invited stay. While the list does not
+  hold (hidden activity, no student, a restriction that is no list, the organiser gone), the room is open and the choice
+  is kept. New tables `googlemeet_guestlists` and `googlemeet_guests`, new setting `meetingguestlimit`, a scheduled task
+  every five minutes, and event observers. No address is stored: only a keyed hash.
 - Meeting rules (site setting `meetingrules`, off by default). The organiser of an activity, or a site
   administrator, turns automatic recording, transcription and notes with Gemini on or off for its Google Meet
   room, in a new section of the form. A background task writes them with the organiser's account and reads the
@@ -120,6 +127,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Changes to a Google Calendar event are sent without notifying its guests (`sendUpdates=none`).
 - The attendance page starts with the class it is about, and its tables read on a phone; dates have one form in
   the hero, the schedule and the list; the class in progress is marked as live in the schedule.
 - The other videos of a meeting never count as classes: progress, completion, latest class, practice,

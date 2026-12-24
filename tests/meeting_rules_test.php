@@ -21,6 +21,7 @@ use mod_googlemeet\local\attendance\meet_rest;
 use mod_googlemeet\local\attendance\meeting_rules_fake_source;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\meeting_rules;
+use mod_googlemeet\local\organiser_client;
 use mod_googlemeet\local\ops_status;
 use mod_googlemeet\local\sync_log;
 use mod_googlemeet\task\apply_meeting_rules;
@@ -106,7 +107,7 @@ final class meeting_rules_test extends \advanced_testcase {
         set_user_preference(scope::PREF_SETTINGS, time(), $this->organiser->id);
         $this->room = new meeting_rules_fake_source();
         $this->client = recording_locator_testable_client::make(new \stdClass(), $this->room);
-        meeting_rules::set_client_factory(fn() => $this->client);
+        organiser_client::set_factory(fn() => $this->client);
         $this->setUser($this->organiser);
     }
 
@@ -114,7 +115,7 @@ final class meeting_rules_test extends \advanced_testcase {
      * Restore the real client (static state shared by every test).
      */
     protected function tearDown(): void {
-        meeting_rules::set_client_factory(null);
+        organiser_client::set_factory(null);
         parent::tearDown();
     }
 
@@ -563,6 +564,24 @@ final class meeting_rules_test extends \advanced_testcase {
             'a copy, without the event of the room' => [['eventid' => null], 1],
             'no room' => [['url' => ''], 1],
         ];
+    }
+
+    /**
+     * A choice kept while the site did not offer it is sent when the site offers it again.
+     */
+    public function test_a_kept_choice_is_sent_when_the_site_offers_it(): void {
+        $this->save(['meetingrule_recording' => 'on']);
+        $this->run_tasks();
+        set_config('meetingrules', 0, 'googlemeet');
+        $this->save(['url' => 'https://meet.google.com/xyz-abcd-efg']);
+        $this->run_tasks();
+        $this->assertSame(['recording' => ['on', 'waiting']], $this->stored());
+        meeting_rules::switched();
+        $this->assertSame(0, $this->queued(), 'Still off.');
+        set_config('meetingrules', 1, 'googlemeet');
+        meeting_rules::switched();
+        $this->run_tasks();
+        $this->assertSame(['recording' => ['on', 'applied']], $this->stored());
     }
 
     /**
@@ -1082,7 +1101,7 @@ final class meeting_rules_test extends \advanced_testcase {
         $this->assertTrue($mform->elementExists('meetingrule_recording'));
         $this->assertSame(['on'], (array)$mform->getElement('meetingrule_recording')->getSelected());
         $labels = array_column($mform->getElement('meetingrule_recording')->_options, 'text');
-        foreach (array_keys(meeting_rules::RULES) as $rule) {
+        foreach (['recording', 'transcription', 'notes'] as $rule) {
             foreach ($labels as $label) {
                 $this->assertStringContainsString("* **{$label}**", get_string("meetingrule_{$rule}_help", 'googlemeet'));
             }

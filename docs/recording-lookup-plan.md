@@ -2,7 +2,7 @@
 
 Status: PROPOSED (2026-10-21). M0 done (results in §2.1), M1 done (§3.2), M2 done (§3.9), M8
 done (§3.10), M11, M11b and M12 done (§3.14), M4 done, M5 done (§4), M7 built and not yet tried with Google (§3.8.1), M9 started (UX findings F1
-and F4 fixed); M3, M6, M10 and M13 not started.
+and F4 fixed), M10a built and not yet tried with Google (§3.12.1); M3, M6, M10b to M10d and M13 not started.
 Owner requirements of 2026-10-21 in §3.7 and §3.8. Owner decisions D1-D8 at the end.
 
 ## 1. Problem
@@ -531,6 +531,74 @@ one member and one Calendar guest, then observe who knocks), then the activity s
 join" (§3.8 `meetingrule_access`) applied with the chosen lever and the guest sync. **M11** staff
 attendance (§3.11).
 
+#### 3.12.1 M10 design (2026-12-24, before any test with a real account; D19-D22 accepted by the owner the same day)
+
+What Google documents now (read 2026-12-24; it settles or corrects some lines above):
+
+- `accessType` RESTRICTED: only invitees join without knocking, "everyone else must knock". Nobody is refused by the API:
+  no field unticks "anyone with the link can ask to join". Whether a Calendar guest is an "invitee", and whether
+  `spaces.patch` takes `accessType` in a room Calendar created, is not documented.
+- TRUSTED lets in the organisation and the "invited external users". So a guest list is useful also when Google refuses
+  RESTRICTED: an external student who is a guest stops knocking.
+- `spaces.members` (GA since 2026-09-11) takes only `meetings.space.created`, the scope of the rooms the app itself
+  created. A room of this plugin is created by Calendar, so co-hosts through it are doubtful until tested.
+- `events.patch` replaces the whole `attendees` list. The interface takes 200 guests per event; the API states no
+  number. Changing guests needs only `calendar.events`, which organisers already granted.
+- `sendUpdates` defaults to `externalOnly`: guests outside Google Calendar get an e-mail at each change. The plugin sends no
+  `sendUpdates` today, which is harmless only because its events have no guests.
+- `guestsCanSeeOtherGuests` defaults to true: every student would see the e-mail address of all the others.
+- Neither core nor auth_loginsteps has a "primary" Google account (D14): `auth_oauth2_linked_login` is a plain list.
+
+The stage in four parts, so that the first does not wait for the test of the others:
+
+| Part | Content | Waits for |
+|---|---|---|
+| **M10a** | "Who can join" for the room of the activity: guest list and RESTRICTED | nothing to be built; a real account to be trusted |
+| **M10b** | teachers as co-hosts (D11) | the test of `spaces.members` on a Calendar room |
+| **M10c** | one meeting per group (D12) | M10a |
+| **M10d** | limits per Workspace domain and live streaming (D13) | M10a; research of live streaming |
+
+Design of M10a, as built (version 2026042009). Two rounds of independent readers attacked it before and after the code; what
+they found is in the rules below, each with a test:
+
+1. **One choice in "Meeting rules"**: "Who can join without asking", "Do not change" (default) or "Only who takes part in
+   this activity". Changed by the organiser or a site administrator (D20), in the activity that has the event of its room.
+2. **People first, then the door.** The room is closed only after a read of the event shows the people, and opened before they
+   go. On deletion, another room, another organiser and an erasure people go whatever the room does: it may never open. A room
+   that has to open and does not is tried once a day, for 180 days when the activity is gone (the other rules of M7 are not:
+   a room that goes on recording shuts nobody out).
+3. **The choice and what is in force are two things.** The rule is `held`, with the room as it was found and the reason on the
+   list, while the activity or course is hidden, there is no student, a restriction is no list of people, the organiser left,
+   the event is gone or is of another room, Google refuses the guests, the last class was over a week ago, or the site switch
+   is off. It closes again by itself. Only a person's "Do not change" ends it.
+4. **The access level uses the engine of M7** (`googlemeet_rules`, rule `access`): recorded before it is sent, read back, undone
+   unless a person changed it. A room whose level Google does not tell is not written.
+5. **Who is invited** (`meeting_people`): active enrolments with `mod/googlemeet:view`, without suspended, unconfirmed and `nologin`
+   accounts and without the organiser, through core's list filter of the activity, its section and, in a subsection, the
+   parent. Dates, completion and grades are ignored where every condition must hold. A role, a cohort, another plugin's
+   condition or an alternative with a date is no list, and closes nothing.
+6. **With which address.** The confirmed Google account linked for the plugin's issuer: the one equal to the Moodle e-mail,
+   else the last one, else the Moodle e-mail (D19). The page shows each person the address Google has, and only theirs.
+7. **One list per event** (`googlemeet_guestlists`), which outlives the activity until its guests are out: a deleted activity,
+   its course or a recycle bin leave nobody behind and lose nobody. The addresses are not stored, only a keyed hash.
+8. **Guests of a person stay.** A row of `googlemeet_guests` exists only for an address that was absent from the read before the
+   write. Each write is made from a read and sent with its etag; after any ending the event is read again. A refusal means that
+   nothing was written, and only a missing answer leaves the row. Whoever is taken out by hand in Google comes back: people
+   leave through the course.
+9. **Silent and private.** `sendUpdates=none` in every change, those of the schedule included, and `guestsCanSeeOtherGuests` and
+   `guestsCanInviteOthers` false in every write of the list (D21). They are never switched back on.
+10. **Above the limit** (setting `meetingguestlimit`, 200): staff, then who is in, then the alphabet. An address Google does not
+    take leaves out one person, found by halves. A quota is waited for.
+11. **When.** Enrolments, roles, groups, visibility, restrictions and accounts mark the lists of a course in one update; a
+    scheduled task every five minutes syncs the marked ones, each list once a day and before each class. A cold node and a
+    fresh cron need nothing: all the state is in the two tables. Choosing, showing the activity and deleting it sync at once.
+12. **Privacy.** Declared, exported and erased here and at Google: the row loses the person and stays until a read shows the
+    address gone, and after that so that the person is not invited again.
+
+Left as decided here, to be told apart from the owner's decisions: a person removed by hand in Google comes back (8), the
+room opens a week after the last class and the guests stay in that event (3), and turning the site switch off opens every
+room and takes the guests out (3).
+
 ### 3.13 Attendance pairing screen (owner proposal, 2026-10-21)
 
 Meet reports participants that the matcher cannot tie to a student: another Google account than the
@@ -864,6 +932,17 @@ Texts for §3.7 and §3.8:
 - **D18 Who changes the rules. DECIDED 2026-12-24.** The organiser or a site administrator only; other teachers see them read-only.
 - **D8 Short-recording threshold.** `extraminutes` = 2 by default; the owner's real recordings of
   2026-10-21/22 will show whether 2 is right.
+### Decisions of M10 (2026-12-24, §3.12.1; all four accepted by the owner)
+
+- **D19 A student without a linked Google account.** Invite the Moodle e-mail, which works when it is a Google account and does
+  no harm when it is not (they knock, as today), or leave them out until they link one. DECIDED: invite it.
+- **D20 Who decides, and the site switch.** The organiser or a site administrator, as in D18, and a switch `meetingaccess` of its
+  own, off by default, because turning it on sends students' addresses to Google. DECIDED.
+- **D21 Guests do not see each other.** The list is hidden from guests and they cannot invite others. The organiser sees it.
+  DECIDED.
+- **D22 Order of the parts.** M10a first, then M10b (co-hosts) with the answer of the test, M10c (groups), M10d (limits and live
+  streaming). DECIDED.
+
 ### Owner decisions of 2026-10-22 (D9-D14)
 
 - **D9 Staff in attendance — DECIDED.** Staff = enrolled holders of `mod/googlemeet:viewreports`

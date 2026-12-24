@@ -87,6 +87,7 @@ class mobile {
             'courseid' => (int)$course->id,
             'intro' => format_module_intro('googlemeet', $googlemeet, $cm->id),
             'hasroom' => $roomurl !== null,
+            'roomaccess' => $roomurl !== null ? \mod_googlemeet\local\meeting_guests::line($googlemeet)['text'] : '',
             'upcomingevent' => schedule::get_upcoming_events($googlemeet->id, $googlemeet->maxupcomingevents ?? 3),
             'recording' => $list,
         ];

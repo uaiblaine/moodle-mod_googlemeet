@@ -42,6 +42,9 @@ class sync_log {
     /** @var string Meeting rules Google Meet did not take. */
     public const KIND_RULES = 'rules';
 
+    /** @var string Guests of the Google Calendar event of a meeting. */
+    public const KIND_GUESTS = 'guests';
+
     /** @var string Waiting for cron. */
     public const STATUS_QUEUED = 'queued';
     /** @var string In progress. */

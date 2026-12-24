@@ -644,7 +644,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         }
         // Stored only for an activity that got its Google event back: a copy does not decide what the room does.
         if (!\mod_googlemeet\local\meeting_rules::denied(null, $this->meetingrules)) {
-            \mod_googlemeet\local\meeting_rules::save((int)$this->get_new_parentid('googlemeet'), $this->meetingrules);
+            \mod_googlemeet\local\meeting_rules::save((int)$this->get_new_parentid('googlemeet'), $this->meetingrules, true);
         }
         // The files may have been unshared when the original was deleted.
         \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'));
