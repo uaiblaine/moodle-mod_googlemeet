@@ -31,6 +31,22 @@ require_once(__DIR__ . '/../../../../lib/behat/behat_base.php');
  * Steps for mod_googlemeet.
  */
 class behat_mod_googlemeet extends behat_base {
+    /**
+     * Keep the pointer out of the Drive player on the page of a recording.
+     *
+     * The player is a frame of another site. The browser can send a click that comes right after a scroll by the positions
+     * from before it: where the player covered the point clicked, the player gets the click and the page never does. No
+     * scenario uses the player itself.
+     *
+     * @BeforeScenario @mod_googlemeet
+     */
+    public function before_scenario(): void {
+        set_config(
+            'additionalhtmlhead',
+            '<style>.googlemeet-recording-player iframe { pointer-events: none; }</style>'
+        );
+    }
+
     // phpcs:disable moodle.Files.LineLength -- A step definition regex cannot be wrapped.
     /**
      * Visit a plugin script of an activity with an explicit recording id (e.g. a stale link).
