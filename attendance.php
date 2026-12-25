@@ -210,6 +210,8 @@ if ($sessions && $session) {
 // The per-staff summary sits under the sessions list, not in a session's view.
 $staffsummary = $sessions && !$session && $canviewstaff ? report::staff_summary($googlemeet, time(), (int)$USER->id) : [];
 
+$pairview = $pair && $canmanage && $session;
+
 echo $OUTPUT->render(new attendance_page(
     $cm,
     $sessions,
@@ -223,9 +225,10 @@ echo $OUTPUT->render(new attendance_page(
     $downloadselector,
     $staffrows,
     $staffsummary,
-    $pair && $canmanage && $session,
+    $pairview,
     $move,
-    report::shows_email($context)
+    report::shows_email($context),
+    $pairview ? report::link_visitors($googlemeet, (int)$USER->id) : []
 ));
 
 echo $OUTPUT->footer();

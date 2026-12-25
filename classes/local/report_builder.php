@@ -128,6 +128,9 @@ class report_builder {
     /**
      * Students: active enrolments that can view the activity, minus report viewers (teachers).
      *
+     * Whoever the restrictions of the activity keep out is not one of them ({@see access_list::narrow()}): what
+     * they did here before is still stored, and is back with their access.
+     *
      * A fenced user ({@see self::is_fenced()}) only gets students of their own course groups, whatever
      * group id is requested.
      *
@@ -161,7 +164,10 @@ class report_builder {
             true
         );
         $staff = get_users_by_capability($this->context, 'mod/googlemeet:viewreports', 'u.id');
-        return array_diff_key($users, $staff);
+        return access_list::narrow(
+            get_fast_modinfo($this->cm->course)->get_cm($this->cm->id),
+            array_diff_key($users, $staff)
+        );
     }
 
     /**

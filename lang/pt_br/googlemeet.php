@@ -287,6 +287,7 @@ $string['attendance_pair_choose'] = 'Escolha um aluno e um participante para par
 $string['attendance_pair_intro'] = 'Escolha um aluno que não compareceu e o participante do Meet que é esse aluno e pareie os dois. Um participante conectado ao Google passa a ser associado a esse aluno também nas próximas aulas; um participante anônimo ou por telefone é pareado só nesta aula.';
 $string['attendance_pair_noabsent'] = 'Todos os alunos compareceram a esta aula.';
 $string['attendance_pair_nounmatched'] = 'Todos os participantes estão associados a um usuário.';
+$string['attendance_pair_others'] = 'Outros alunos do curso';
 $string['attendance_pair_submit'] = 'Parear';
 $string['attendance_pair_unmatched'] = 'Participantes não associados';
 $string['attendance_refetch'] = 'Ler a presença novamente';

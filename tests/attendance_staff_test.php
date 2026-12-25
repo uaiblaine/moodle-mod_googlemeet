@@ -255,6 +255,60 @@ final class attendance_staff_test extends \advanced_testcase {
     }
 
     /**
+     * Whoever the restrictions of the activity keep out is not absent from it, student or staff. Whoever came
+     * is present all the same, and any student can still be linked to a participant.
+     */
+    public function test_nobody_kept_out_is_absent(): void {
+        global $DB;
+        $this->build();
+        $gen = $this->getDataGenerator();
+        $roleid = $gen->create_role(['shortname' => 'moderator', 'name' => 'Moderator']);
+        assign_capability('mod/googlemeet:view', CAP_ALLOW, $roleid, \context_system::instance());
+        assign_capability('moodle/grade:edit', CAP_ALLOW, $roleid, \context_system::instance());
+        $moderator = $gen->create_and_enrol($this->course, 'moderator', ['firstname' => 'Marta', 'lastname' => 'Mediadora']);
+        $group = $gen->create_group(['courseid' => $this->course->id]);
+        $gen->create_group_member(['groupid' => $group->id, 'userid' => $this->students['ana']->id]);
+        $carla = $gen->create_and_enrol($this->course, 'student', ['firstname' => 'Carla', 'lastname' => 'Colega']);
+        $this->attend($this->eventid, $carla, $this->start, 600);
+        [$ana, $bruno] = [(int)$this->students['ana']->id, (int)$this->students['bruno']->id];
+        $viewerid = (int)$this->organiser->id;
+        $this->setUser($this->organiser);
+        $kinds = fn(array $rows): array => array_column($rows, 'kind', 'userid');
+        $students = fn(): array => $kinds(report::session_rows($this->googlemeet, $this->eventid, null, $viewerid));
+        $staff = fn(): array => $kinds(report::staff_rows($this->googlemeet, $this->eventid, $viewerid));
+        $summary = fn(): array => array_column(report::staff_summary($this->googlemeet, time(), $viewerid), 'userid');
+
+        $this->assertEquals(
+            [$carla->id => report::ROW_PRESENT, $ana => report::ROW_ABSENT, $bruno => report::ROW_ABSENT],
+            $students()
+        );
+        $this->assertSame(report::ROW_ABSENT, $staff()[$moderator->id]);
+        $this->assertContains((int)$moderator->id, $summary());
+
+        $condition = (object)['type' => 'group', 'id' => (int)$group->id];
+        $availability = json_encode(\core_availability\tree::get_root_json([$condition]));
+        $DB->set_field('course_modules', 'availability', $availability, ['id' => $this->cm->id]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertEquals([$carla->id => report::ROW_PRESENT, $ana => report::ROW_ABSENT], $students());
+        $this->assertArrayNotHasKey($moderator->id, $staff());
+        $this->assertNotContains((int)$moderator->id, $summary());
+        // The teachers are let in by core.
+        $this->assertSame(report::ROW_ABSENT, $staff()[$this->tutor->id]);
+        $this->assertArrayHasKey($bruno, report::link_candidates($this->googlemeet, $viewerid));
+
+        $html = $this->run_page(['session' => $this->eventid]);
+        $this->assertStringContainsString(fullname($this->students['ana']), $html);
+        $this->assertStringContainsString(fullname($carla), $html);
+        $this->assertStringNotContainsString(fullname($moderator), $html);
+
+        // A moderator who came is staff who was present, and is in the summary for it.
+        $this->attend($this->eventid, $moderator, $this->start, 600);
+        $this->attend($this->create_session($this->start - DAYSECS, true), $moderator, $this->start - DAYSECS, 600);
+        $this->assertSame(report::ROW_PRESENT, $staff()[$moderator->id]);
+        $this->assertContains((int)$moderator->id, $summary());
+    }
+
+    /**
      * Lateness is whole minutes after the scheduled start, 0 when on time or early.
      */
     public function test_minutes_late(): void {
