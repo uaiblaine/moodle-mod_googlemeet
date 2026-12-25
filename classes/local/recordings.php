@@ -269,13 +269,21 @@ class recordings {
 
         // Drive id => row id of active rows the search did not return.
         $missing = [];
+        // A file made before the activity changed organiser is of another account: this one never sees it, gone or not.
+        $organisersince = (int)$DB->get_field('googlemeet', 'organisersince', ['id' => $googlemeetid]);
+        $notseen = 0;
         $updatednotes = 0;
         foreach ($googlemeetrecordings as $googlemeetrecording) {
             if (!isset($fileidsmap[$googlemeetrecording->recordingid])) {
-                if (empty($googlemeetrecording->deleted)) {
-                    // Not returned by the search: trashed below only if Drive confirms the file is gone.
-                    $missing[$googlemeetrecording->recordingid] = $googlemeetrecording->id;
+                if (!empty($googlemeetrecording->deleted)) {
+                    continue;
                 }
+                if ((int)$googlemeetrecording->createdtime < $organisersince) {
+                    $notseen++;
+                    continue;
+                }
+                // Not returned by the search: trashed below only if Drive confirms the file is gone.
+                $missing[$googlemeetrecording->recordingid] = $googlemeetrecording->id;
                 continue;
             }
 
@@ -329,8 +337,8 @@ class recordings {
                     $trashrecordings[] = $rowid;
                 }
             }
-            $stats['missing'] = count($missing) - count($trashrecordings);
         }
+        $stats['missing'] = count($missing) - count($trashrecordings) + $notseen;
 
         if ($trashrecordings) {
             [$insql, $inparams] = $DB->get_in_or_equal($trashrecordings, SQL_PARAMS_NAMED);

@@ -26,6 +26,7 @@
     "courseid": 2,
     "intro": "<p>Clases de los martes</p>",
     "hasroom": true,
+    "roomnotready": false,
     "upcomingevent": {
       "hasupcomingevents": 1,
       "upcomingevents": [{"today": false, "startdate": "Tue. 17 Nov."}],
@@ -79,6 +80,9 @@
       <p class="ion-margin"><% roomaccess %></p>
     <%/roomaccess%>
   <%/hasroom%>
+  <%#roomnotready%>
+    <p class="ion-margin">{{ 'plugin.mod_googlemeet.room_notready' | translate }}</p>
+  <%/roomnotready%>
 
   <%#upcomingevent.hasupcomingevents%>
     <ion-list>

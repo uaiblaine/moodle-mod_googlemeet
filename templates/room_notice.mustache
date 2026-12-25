@@ -1,0 +1,66 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/room_notice
+
+    A room that is still to be created: what is missing, how the last attempt ended, and the button that creates
+    it with the Google account of the viewer or, before that, the one that logs in to Google.
+
+    iscopy: the activity has a room, shared with another one. reason: why no button is offered. settingsurl is empty
+    for who cannot edit the activity. loginpopup is HTML from client::print_login_popup(). Every other value is plain text.
+
+    Example context (json):
+    {
+        "iscopy": false,
+        "message": "This activity has no Google Meet room yet. Students cannot join the class.",
+        "error": "Google did not create the room. Try again in a moment.",
+        "reason": "",
+        "settingsurl": "https://example.com/course/modedit.php?update=1",
+        "loginpopup": "",
+        "cancreate": true,
+        "formaction": "https://example.com/mod/googlemeet/view.php",
+        "cmid": 12,
+        "sesskey": "abc",
+        "account": "The room is created in the Google Calendar of teacher@example.com, who becomes its organiser.",
+        "filter": true,
+        "colleague": true,
+        "button": "Try again"
+    }
+}}
+<div id="googlemeet-room-notice" class="alert {{#iscopy}}alert-info{{/iscopy}}{{^iscopy}}alert-warning{{/iscopy}}" role="region"
+    aria-label="{{#str}} room_notice, mod_googlemeet {{/str}}" tabindex="-1">
+    {{#error}}<p role="alert"><strong>{{error}}</strong></p>{{/error}}
+    <p>{{message}}</p>
+    {{#reason}}<p>{{reason}}</p>{{/reason}}
+    {{#loginpopup}}
+    <p>{{#str}} room_create_login_first, mod_googlemeet {{/str}}</p>
+    {{{loginpopup}}}
+    {{/loginpopup}}
+    {{#cancreate}}
+    {{#account}}<p>{{account}}</p>{{/account}}
+    {{#iscopy}}<p>{{#str}} room_create_copy, mod_googlemeet {{/str}}</p>{{/iscopy}}
+    {{#filter}}<p>{{#str}} room_create_filter, mod_googlemeet {{/str}}</p>{{/filter}}
+    <form method="post" action="{{formaction}}" class="mb-2">
+        <input type="hidden" name="id" value="{{cmid}}">
+        <input type="hidden" name="createroom" value="1">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <button type="submit" class="btn btn-primary">{{button}}</button>
+    </form>
+    {{#colleague}}<p>{{#str}} room_create_colleague, mod_googlemeet {{/str}}</p>{{/colleague}}
+    {{/cancreate}}
+    {{#settingsurl}}<p class="mb-0"><a class="alert-link" href="{{settingsurl}}">{{#str}} room_settings, mod_googlemeet {{/str}}</a></p>{{/settingsurl}}
+</div>

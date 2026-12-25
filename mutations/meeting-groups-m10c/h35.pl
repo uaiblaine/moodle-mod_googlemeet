@@ -1,0 +1,1 @@
+s/ \$CFG->wwwroot,//;

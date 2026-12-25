@@ -99,7 +99,8 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              (a recording linked by hand), meeting_rules (automatic recording, transcription
                              and notes of the room, and closing it), meeting_people (who is invited),
                              meeting_guests (the guests of the event), organiser_client (acting on Google
-                             as the organiser in a task), class_recordings (what counts
+                             as the organiser in a task), room_creation (the room of an activity that has
+                             none), access_list (whom restrictions let in), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
@@ -129,6 +130,12 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - Only the organiser or `moodle/site:config` changes the room URL and the recording filter, and
   `googlemeet.searchname` is the name one of them last saved: the sync reads the organiser's whole Drive.
 - A file found only through a name neither of them saved is stored hidden and never shared.
+- Every room is made by `room_creation::make_event()`. Whoever asks is the organiser. On the activity page the event id is the
+  same at every try, so a retry finds the event of a lost answer; the add form has no activity id yet and cannot.
+- A form changes the room, the organiser or the filter only when the value differs from the one it was opened with
+  (`creator::unchanged()`, asked by the form's check and by the save): the room may have been created since. What the organiser
+  alone decides is asked again under the lock.
+- A 404 is about the account that asked: files older than `googlemeet.organisersince` are never taken for deleted.
 - The meeting rules act on the organiser's room and account: only `creator::may_change_source()` changes one, only an
   activity that holds the Calendar event of its room has them, and `found`/`written` in `googlemeet_rules` are what puts the
   room back: record before sending, restore on a refusal. A rule's status is read from Google after the write, never

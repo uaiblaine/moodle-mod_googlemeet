@@ -66,6 +66,7 @@ $PAGE->set_context($context);
 // Process the view write actions (logout / sync). The handler enforces the
 // editrecording capability, the sesskey check and (for sync) a POST request.
 view_page::handle_view_actions($googlemeet, $cm, $course);
+view_page::handle_room_action($googlemeet, $cm);
 view_page::handle_subscription_action($googlemeet, $cm);
 
 // The `rview` param (cards|list) saves the recordings view preference, then redirects to the same
@@ -141,6 +142,9 @@ if ($hasinvalidmeeturl && has_capability('moodle/course:manageactivities', $cont
         \core\output\notification::NOTIFY_WARNING
     );
 }
+// A room still to be created, and how the last attempt ended.
+$roomresult = optional_param('room', '', PARAM_ALPHA);
+echo \mod_googlemeet\local\room_creation::notice($googlemeet, $context, $roomresult);
 // Asks the organiser to link Google again when the Meet attendance scope is missing (other
 // teachers only get an informative note).
 echo \mod_googlemeet\local\attendance\scope::relink_notice($googlemeet, $context);

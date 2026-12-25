@@ -123,7 +123,8 @@ class process_autosync extends \core\task\scheduled_task {
         }
 
         // An event is open while autosynced = 0. Its first attempt waits autosynchours after the
-        // session ends; later attempts wait for nextsyncattempt (0 = no cooldown).
+        // session ends; later attempts wait for nextsyncattempt (0 = no cooldown). An activity still waiting for
+        // its room and its organiser had no meeting to look for.
         $sql = "SELECT ge.id AS eventid,
                        ge.googlemeetid,
                        ge.eventdate,
@@ -136,6 +137,7 @@ class process_autosync extends \core\task\scheduled_task {
                   FROM {googlemeet_events} ge
                   JOIN {googlemeet} gm ON gm.id = ge.googlemeetid
                  WHERE gm.autosynchours > 0
+                   AND (gm.url <> '' OR gm.creatoremail <> '')
                    AND ge.autosynced = 0
                    AND ge.syncattempts < :maxattempts
                    AND ge.nextsyncattempt <= :nowcooldown

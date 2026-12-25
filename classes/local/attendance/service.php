@@ -106,6 +106,7 @@ class service {
                   JOIN {googlemeet} gm ON gm.id = ge.googlemeetid
              LEFT JOIN {googlemeet_attendance_sync} s ON s.eventid = ge.id
                  WHERE gm.attendanceenabled = 1
+                   AND gm.url <> ''
                    AND s.id IS NULL
                    AND ge.eventdate <= :startlatest
                    AND ge.eventdate + ge.duration <= :latest

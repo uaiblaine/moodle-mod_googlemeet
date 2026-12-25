@@ -185,6 +185,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // which one it is (older than the field) gives none: what only the activity's name finds enters hidden
         // until the organiser saves the copy.
         $data->searchname = trim((string)($data->creatoremail ?? '')) !== '' ? ($data->searchname ?? null) : null;
+        // The files of a former organiser are as invisible to the copy's; a date to come would hide all of them.
+        $data->organisersince = min(max(0, (int)($data->organisersince ?? 0)), time());
         // A copy without user data (new course edition, duplicate) shares the Meet room of the
         // original; reading attendance must be switched on again deliberately by its teacher.
         if (!$this->userinfo) {

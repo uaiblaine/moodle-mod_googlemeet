@@ -69,6 +69,18 @@ class schedule {
             $before = $DB->get_record('googlemeet', ['id' => $id], '*', MUST_EXIST);
             // The timezone belongs to the activity, not to whoever saves it.
             $googlemeet->timezone = $before->timezone;
+            // Asked before the lock too: the activity may have got an organiser since.
+            foreach (creator::denied_source_changes($before, (array)$googlemeet) as $field) {
+                unset($googlemeet->$field);
+            }
+            $organiser = (object)[
+                'id' => $id,
+                'creatoremail' => $googlemeet->creatoremail ?? $before->creatoremail,
+                'creatoruserid' => $googlemeet->creatoruserid ?? $before->creatoruserid,
+            ];
+            if (!creator::may_change_source($organiser)) {
+                unset($googlemeet->searchname);
+            }
             $holidaysbefore = self::get_holidays($id);
             $bodybefore = calendar_sync::current_body($before);
 
@@ -649,6 +661,26 @@ class schedule {
                 'attempts' => attendance_service::MAX_ATTEMPTS,
                 'timemodified' => $now,
             ]);
+        }
+    }
+
+    /**
+     * Close the sessions already over that nothing was read for, of an activity that had no room for them.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return void
+     */
+    public static function close_past_sessions(int $googlemeetid): void {
+        global $DB;
+
+        $now = time();
+        $over = $DB->get_records_select(
+            'googlemeet_events',
+            'googlemeetid = :googlemeetid AND autosynced = 0 AND eventdate + duration <= :now',
+            ['googlemeetid' => $googlemeetid, 'now' => $now]
+        );
+        foreach ($over as $session) {
+            self::close_session($googlemeetid, (int)$session->id, (int)$session->eventdate + (int)$session->duration, $now);
         }
     }
 

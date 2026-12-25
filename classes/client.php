@@ -412,10 +412,7 @@ class client {
 
         if ($this->check_login()) {
             $url = new moodle_url($PAGE->url);
-            $client = $this->get_user_oauth_client();
-            $client->log_out();
-            $this->loggedin = null;
-            self::purge_userinfo_cache();
+            $this->forget_login();
 
             // End the request with a page that navigates back to $PAGE->url. out(false) gives the URL
             // without HTML entities, and json_encode() keeps it from breaking out of the script literal.
@@ -425,6 +422,17 @@ class client {
                     '</script></head><body></body></html>';
             die($html);
         }
+    }
+
+    /**
+     * Forget the Google login of the current user, so that the next one asks Google again.
+     *
+     * @return void
+     */
+    public function forget_login(): void {
+        $this->get_user_oauth_client()->log_out();
+        $this->loggedin = null;
+        self::purge_userinfo_cache();
     }
 
     /**
@@ -506,48 +514,20 @@ class client {
     }
 
     /**
-     * Create a meeting event in Google Calendar
+     * Create the Google Calendar event of an activity being added, with its Meet room, in the calendar of the current user.
+     *
+     * Its title is the plain activity name: Meet names the recordings after it, and the Drive sync matches them by
+     * that name.
      *
      * @param object $googlemeet An object from the form.
-     *
-     * @return object Google Calendar event
+     * @return \stdClass Google Calendar event, whose hangoutLink is the room.
+     * @throws \Throwable When there is no room.
      */
-    public function create_meeting_event($googlemeet) {
-        $calendarid = 'primary';
-
-        // Same body as the edit sync, so times are formatted in the timezone actually sent as timeZone
-        // (not the server's) and the summary is the plain activity name: Meet names the recordings
-        // after it, and the Drive sync matches them by that name.
-        $eventrawpost = \mod_googlemeet\local\calendar_sync::form_body($googlemeet);
-        if (empty($eventrawpost['recurrence'])) {
-            unset($eventrawpost['recurrence']);
-        }
-
-        $service = new rest($this->get_user_oauth_client());
-
-        $eventparams = [
-            'calendarid' => $calendarid,
-        ];
-
-        $eventresponse = helper::request($service, 'insertevent', $eventparams, json_encode($eventrawpost));
-
-        $conferenceparams = [
-            'calendarid' => $calendarid,
-            'eventid' => $eventresponse->id,
-            'conferenceDataVersion' => 1,
-        ];
-
-        $conferencerawpost = [
-            'conferenceData' => [
-                'createRequest' => [
-                    'requestId' => $eventresponse->id,
-                ],
-            ],
-        ];
-
-        $conferenceresponse = helper::request($service, 'createconference', $conferenceparams, json_encode($conferencerawpost));
-
-        return $conferenceresponse;
+    public function create_meeting_event($googlemeet): \stdClass {
+        $body = \mod_googlemeet\local\calendar_sync::form_body($googlemeet);
+        // The activity has no id yet to make one of.
+        $eventid = \mod_googlemeet\local\room_creation::random_id();
+        return \mod_googlemeet\local\room_creation::make_event($this->get_rest_service(), $body, [$eventid]);
     }
 
     /**

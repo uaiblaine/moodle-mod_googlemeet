@@ -40,6 +40,7 @@ $addons = [
         'lang' => [ // Language strings that are used in all the handlers.
             ['pluginname', 'googlemeet'],
             ['entertheroom', 'googlemeet'],
+            ['room_notready', 'googlemeet'],
             ['upcomingevents', 'googlemeet'],
             ['today', 'googlemeet'],
             ['from', 'googlemeet'],

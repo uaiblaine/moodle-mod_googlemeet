@@ -645,8 +645,9 @@ there is a session, recording or attendance row; a restore maps it or closes it.
 | Part | Content | Lines |
 |---|---|---|
 | **1** | Report and attendance follow the restrictions of the activity. Built, see §4 | 500 |
-| **2** | Create the room later, with retry; an activity can wait for its room; "Room settings" for its organiser | 2,300 |
-| **3** | The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one | 1,900 |
+| **2** | Create the room later; an activity can wait for its room; a copy gets its own (D27, D28). Built, see §4 | 1,400 |
+| **2b** | A new room for an activity whose organiser left (D29) | 800 |
+| **3** | "Room settings" for an organiser who cannot open the activity form (D27). The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one | 1,900 |
 | **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set | 1,900 |
 | **5** | Apply a change to the other groups; missing groups; warning about course criteria; the set in a restore | 1,300 |
 | **6** | The single entry of the class | 1,500 |
@@ -881,6 +882,29 @@ not say, for closing a room; `narrow()`, as well as they say, for showing who ta
 - A restriction to a group whose members the viewer may not see is not applied, so nobody is taken for kept out. One to a
   grouping, or to "any group", is applied as core applies it, whatever the visibility of its groups.
 
+M10c part 2 (2026-12-25, version 2026042011): the room of an activity can be created later (`room_creation`). Choices beyond the text:
+
+- One function makes every event, the add form's included. From the activity page the event id is the same at every try of the
+  same person, on the same site, so a retry reads the event of a lost answer instead of making another; an event Google makes
+  no room for is deleted, and the next id is used, a new one after three. Nothing about an attempt is stored. The add form
+  has no activity id yet: a lost answer there, with a deletion that does not get through either, leaves an event behind.
+- Who creates it: `syncgoogledrive`, an active place in the course, and the existing rule of who may change the room (the
+  organiser, a site administrator, anybody while there is no organiser). Leaving the room of a source also takes
+  `manageactivities`. Not in a "Log in as" session. Only while a class is still to come.
+- A new organiser empties the recording filter: who wrote it is not known, and the notice says so before. The classes already over are closed for auto-sync and
+  attendance, except in a copy, whose last class may have been recorded in the old room.
+- A form saved with the room, organiser and filter it was opened with changes none of them (`creator::unchanged()`), and what
+  the organiser alone decides is asked again under the lock of the save: the room may have been created after the form was
+  opened. An editor can still name themselves organiser in the form, as before.
+- A copy without an organiser comes with auto-sync off. Creating its room does not switch it on, because nobody can tell that from a
+  choice of the teacher: the message about the new room says that it is off, and where to change it.
+- A shared room is said to be shared, not copied, in a blue notice: two activities may meet in one room on purpose.
+- The session of the person stays open while Google answers, so that a login Google refuses can be forgotten in it.
+- `organisersince` is written where the account changes (creation, form) and travels in a copy. Recordings older than it are no
+  longer trashed on a 404, at the price that one really deleted in the other Drive stays listed.
+- **To try with a real account before trusting it**: a second insert with the same id (409), a series whose first class is past, and a
+  room Google answers as pending.
+
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already
 has keeps its visibility (security read F1); a placement recomputed by the sync keeps the row's
@@ -1024,6 +1048,11 @@ Texts for §3.7 and §3.8:
   in. Whoever holds `accessallgroups` sees everything. DECIDED.
 - **D26 Editing teachers as guests.** Only the group and its teachers are invited; a choice, off by default, invites the editing
   teachers too. DECIDED.
+
+- **D27 Room settings.** The screen for the meeting rules outside the activity form goes to part 3, with the first organiser who
+  cannot open that form. DECIDED.
+- **D28 Trying again.** A click, not a background task: the person is on the page. Part 4 may add a task for many rooms at once. DECIDED.
+- **D29 An organiser who left.** Replacing their room touches rules, guests and attendance at once, and is a part of its own (2b). DECIDED.
 
 ### Owner decisions of 2026-10-22 (D9-D14)
 

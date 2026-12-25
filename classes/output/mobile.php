@@ -29,6 +29,7 @@ use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recording_media;
 use mod_googlemeet\local\recordings;
+use mod_googlemeet\local\room_creation;
 use mod_googlemeet\local\schedule;
 
 /**
@@ -87,6 +88,7 @@ class mobile {
             'courseid' => (int)$course->id,
             'intro' => format_module_intro('googlemeet', $googlemeet, $cm->id),
             'hasroom' => $roomurl !== null,
+            'roomnotready' => $roomurl === null && room_creation::has_class_to_come((int)$googlemeet->id),
             'roomaccess' => $roomurl !== null ? \mod_googlemeet\local\meeting_guests::line($googlemeet)['text'] : '',
             'upcomingevent' => schedule::get_upcoming_events($googlemeet->id, $googlemeet->maxupcomingevents ?? 3),
             'recording' => $list,

@@ -193,6 +193,36 @@ final class soft_delete_test extends \advanced_testcase {
     }
 
     /**
+     * The account of a new organiser does not see the files of the former one: they are not taken for deleted.
+     */
+    public function test_sync_keeps_the_files_of_a_former_organiser(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        [, $googlemeet] = $this->create_googlemeet_fixture();
+        $changed = time() - WEEKSECS;
+        $theirs = $this->create_recording($googlemeet->id, 'drive-theirs', ['createdtime' => $changed - 1]);
+        $own = $this->create_recording($googlemeet->id, 'drive-own', ['createdtime' => $changed]);
+        $asked = [];
+        $notfound = static function (array $driveids) use (&$asked): array {
+            $asked = $driveids;
+            return $driveids;
+        };
+        $isdeleted = static fn(int $id): int => (int)$DB->get_field('googlemeet_recordings', 'deleted', ['id' => $id]);
+
+        $DB->set_field('googlemeet', 'organisersince', $changed, ['id' => $googlemeet->id]);
+        $result = recordings::sync_recordings($googlemeet->id, [], false, $notfound);
+        $this->assertSame(['drive-own'], $asked);
+        $this->assertSame([0, 1], [$isdeleted($theirs), $isdeleted($own)]);
+        $this->assertSame([1, 1], [$result['stats']['trashed'], $result['stats']['missing']]);
+
+        // Control: in an activity that never changed organiser the answer is about its own files.
+        $DB->set_field('googlemeet', 'organisersince', 0, ['id' => $googlemeet->id]);
+        recordings::sync_recordings($googlemeet->id, [], false, $notfound);
+        $this->assertSame(1, $isdeleted($theirs));
+    }
+
+    /**
      * A trashed recording is restored in place when the same Drive file appears again.
      */
     public function test_sync_restores_same_recordingid_in_place_with_ai_analysis(): void {

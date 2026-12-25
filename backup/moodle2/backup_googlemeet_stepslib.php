@@ -72,6 +72,7 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'timezone',
             // Which name the organiser stands for: restore keeps it only with the organiser.
             'searchname',
+            'organisersince',
         ]);
 
         $events = new backup_nested_element('events');

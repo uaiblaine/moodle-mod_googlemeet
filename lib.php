@@ -166,7 +166,7 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
     }
 
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
-    unset($googlemeet->creatoruserid);
+    unset($googlemeet->creatoruserid, $googlemeet->organisersince);
     // Whoever creates the activity names its organiser, themselves or as an administrator.
     $googlemeet->searchname = $googlemeet->name;
 
@@ -178,30 +178,30 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
 
     $client = new client();
 
-    // Not logged in to Google: keep the Meet URL typed in the form, normalised.
-    if (!$client->check_login()) {
+    if (!empty($googlemeet->roomlater)) {
+        // Whoever creates the room later is its organiser ({@see \mod_googlemeet\local\room_creation}).
+        $googlemeet->url = '';
+        $googlemeet->creatoremail = '';
+        // It is the organiser's to say what is looked for in their Drive.
+        $googlemeet->recordingfilter = null;
+    } else if (!$client->check_login()) {
+        // Not logged in to Google: keep the Meet URL typed in the form, normalised.
         $url = room_entry::clear_url($googlemeet->url);
         if ($url) {
             $googlemeet->url = $url;
         }
     } else {
         try {
-            $calendarevent = $client->create_meeting_event($googlemeet);
-            $googlemeet->url = $calendarevent->hangoutLink;
-
-            $link = new moodle_url($calendarevent->htmlLink);
-            $googlemeet->eventid = $link->get_param('eid');
-            $googlemeet->originalname = $calendarevent->summary;
-            $googlemeet->creatoremail = $calendarevent->creator->email;
-            // The event was created with this user's Google token, so they own the organiser account.
-            $googlemeet->creatoruserid = (int)$USER->id;
+            $room = \mod_googlemeet\local\room_creation::fields($client->create_meeting_event($googlemeet));
+            foreach ($room as $field => $value) {
+                $googlemeet->$field = $value;
+            }
         } catch (\Throwable $e) {
             debugging('mod_googlemeet: Google Calendar event creation failed during add_instance: ' .
                 $e->getMessage(), DEBUG_DEVELOPER);
             \core\notification::warning(get_string('googleeventcreationfailed', 'googlemeet'));
-            if (!isset($googlemeet->url)) {
-                $googlemeet->url = '';
-            }
+            $googlemeet->url = '';
+            $googlemeet->creatoremail = '';
         }
     }
 
@@ -276,7 +276,13 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     $googlemeet->id = $googlemeet->instance;
     // The stored creator stays unless the organiser e-mail changes (below); the data never names it, nor the
     // names the organiser's Drive is searched with, nor the Google event.
-    unset($googlemeet->creatoruserid, $googlemeet->searchname, $googlemeet->originalname, $googlemeet->eventid);
+    unset(
+        $googlemeet->creatoruserid,
+        $googlemeet->searchname,
+        $googlemeet->originalname,
+        $googlemeet->eventid,
+        $googlemeet->organisersince
+    );
 
     if (isset($googlemeet->addmultiply)) {
         if (isset($googlemeet->days)) {
@@ -289,11 +295,16 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
         $googlemeet->period = null;
     }
 
-    if (isset($googlemeet->url)) {
-        $url = room_entry::clear_url($googlemeet->url);
-        if ($url) {
-            $googlemeet->url = $url;
-        }
+    // The room may have been created after the form was opened. No room or no organiser is no change either.
+    foreach (creator::unchanged((array)$googlemeet) as $field) {
+        unset($googlemeet->$field);
+    }
+    $googlemeet->url = room_entry::clear_url($googlemeet->url ?? '');
+    if ($googlemeet->url === null) {
+        unset($googlemeet->url);
+    }
+    if (trim((string)($googlemeet->creatoremail ?? '')) === '') {
+        unset($googlemeet->creatoremail);
     }
 
     $googlemeet->timemodified = time();
@@ -316,8 +327,10 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
             creator::linked_email(),
             (int)$USER->id
         );
-        // The event lives in the calendar of the organiser who leaves; the new account must never be asked for it.
+        // The event lives in the calendar of the organiser who leaves; the new account must never be asked for it,
+        // nor taken at its word about the files of the old one.
         $googlemeet->eventid = null;
+        $googlemeet->organisersince = time();
     }
 
     // The rule of the form, asked again for a caller that skips it.
@@ -327,15 +340,9 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     if ($calendarbefore && meeting_rules::denied($calendarbefore, (array)$googlemeet)) {
         throw new \moodle_exception('meetingrules_changedenied', 'googlemeet');
     }
-    // The name is a search term too: one saved by somebody else finds files, but does not vouch for them.
-    $namevouched = $calendarbefore && creator::may_change_source((object)[
-        'id' => $googlemeet->id,
-        'creatoremail' => $googlemeet->creatoremail ?? $calendarbefore->creatoremail,
-        'creatoruserid' => $googlemeet->creatoruserid ?? $calendarbefore->creatoruserid,
-    ]);
-    if ($namevouched) {
-        $googlemeet->searchname = $googlemeet->name ?? $calendarbefore->name;
-    }
+    // The name is a search term too. One saved by somebody else finds files, but does not vouch for them: the save
+    // drops it, under its lock.
+    $googlemeet->searchname = $googlemeet->name ?? $calendarbefore->name;
 
     $rules = $calendarbefore ? meeting_rules::change_room($calendarbefore, (array)$googlemeet) : [];
 
@@ -345,8 +352,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     // Names now vouched for can make recordings students already see shareable.
     $filterbefore = (string)($calendarbefore->recordingfilter ?? '');
     if (
-        $namevouched && ($googlemeet->searchname !== $calendarbefore->searchname
-            || (string)($googlemeet->recordingfilter ?? $filterbefore) !== $filterbefore)
+        ($googlemeet->searchname ?? $calendarbefore->searchname) !== $calendarbefore->searchname
+            || (string)($googlemeet->recordingfilter ?? $filterbefore) !== $filterbefore
     ) {
         recording_sharing::queue_for_activity((int)$googlemeet->id);
     }
