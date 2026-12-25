@@ -173,6 +173,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The viewing report and the attendance listed every student of the course in an activity restricted to a
+  group, a grouping or a profile, so the others were always absent. They list whom the restrictions let in;
+  a visitor who joined a class is still shown as present, and "Pair participants" offers the other students of
+  the course under a heading of their own.
 - For keyboard and screen reader users: countdowns are no longer read aloud every second, focus stays on
   something useful after each action, renaming has Save and Cancel and loses nothing, and the start, the end and
   the failure of a sync or an AI request are announced. Hidden recordings say so in the cards too.

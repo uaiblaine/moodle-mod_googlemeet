@@ -287,6 +287,7 @@ $string['attendance_pair_choose'] = 'Choose one student and one participant to p
 $string['attendance_pair_intro'] = 'Choose a student who did not attend and the Meet participant who is that student, then pair them. A participant signed in to Google is then matched to that student in later sessions too; an anonymous or phone participant is paired for this session only.';
 $string['attendance_pair_noabsent'] = 'Every student attended this session.';
 $string['attendance_pair_nounmatched'] = 'Every participant is matched to a user.';
+$string['attendance_pair_others'] = 'Other students of the course';
 $string['attendance_pair_submit'] = 'Pair';
 $string['attendance_pair_unmatched'] = 'Participants not matched';
 $string['attendance_refetch'] = 'Read attendance again';

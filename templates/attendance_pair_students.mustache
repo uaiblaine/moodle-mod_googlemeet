@@ -19,6 +19,7 @@
 
     The students who did not attend a session, one radio each (name userid): the student side of the
     pairing form and the choice of the form that moves a participant (mod_googlemeet/attendance_pairing).
+    Under them, others: the students of the course the activity is closed to, one of whom may have visited.
 
     email is empty for a viewer the site does not show it to. Every value is plain text.
 
@@ -28,6 +29,10 @@
         "absent": [
             {"userid": 12, "radioid": "googlemeet-pair-user-12", "name": "Ana Pérez", "email": "ana@example.com"},
             {"userid": 13, "radioid": "googlemeet-pair-user-13", "name": "Ana Pérez", "email": ""}
+        ],
+        "hasothers": true,
+        "others": [
+            {"userid": 14, "radioid": "googlemeet-pair-user-14", "name": "Bruno Lima", "email": ""}
         ]
     }
 }}
@@ -43,3 +48,14 @@
     <p class="text-muted">{{#str}} attendance_pair_noabsent, mod_googlemeet {{/str}}</p>
     {{/hasabsent}}
 </fieldset>
+{{#hasothers}}
+<fieldset class="mt-3">
+    <legend class="h6">{{#str}} attendance_pair_others, mod_googlemeet {{/str}}</legend>
+    {{#others}}
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="userid" id="{{radioid}}" value="{{userid}}">
+        <label class="form-check-label" for="{{radioid}}">{{name}}{{#email}} <small class="text-muted">{{email}}</small>{{/email}}</label>
+    </div>
+    {{/others}}
+</fieldset>
+{{/hasothers}}

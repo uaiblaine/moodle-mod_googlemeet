@@ -1,1 +1,1 @@
-s/if \(\$leaf->type === .group. && !self::sees_members\([^\n]*\{/if (false) {/;
+s/\$group && \(int\)\$group->visibility !== GROUPS_VISIBILITY_ALL/false/;

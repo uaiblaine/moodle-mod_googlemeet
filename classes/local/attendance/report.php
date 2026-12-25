@@ -16,6 +16,8 @@
 
 namespace mod_googlemeet\local\attendance;
 
+use mod_googlemeet\local\access_list;
+
 /**
  * Rows of the teacher attendance view and its export.
  *
@@ -83,6 +85,18 @@ class report {
     }
 
     /**
+     * Students a viewer may link whom the restrictions of the activity keep out: never absent, but one may have visited.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param int $viewerid User doing the linking.
+     * @return \stdClass[] id => user, as {@see service::get_candidates()}.
+     */
+    public static function link_visitors(\stdClass $googlemeet, int $viewerid): array {
+        $candidates = self::link_candidates($googlemeet, $viewerid);
+        return array_diff_key($candidates, self::let_in($googlemeet, $candidates), self::staff($googlemeet));
+    }
+
+    /**
      * Whether a viewer may set the Moodle user of one attendance row of a session.
      *
      * The row must be one the viewer is shown ({@see self::session_rows()}, {@see self::staff_rows()})
@@ -112,6 +126,9 @@ class report {
     /**
      * Build the rows of one session a viewer may see: present students, unmatched participants, absent students.
      *
+     * Absent are the ones who could have come: nobody whom the restrictions of the activity keep out
+     * ({@see access_list::narrow()}). Whoever came is present, let in by them or not.
+     *
      * Staff ({@see self::staff()}) are never among them, present or absent: their rows are
      * {@see self::staff_rows()}. A viewer fenced to their own groups ({@see self::fenced_userids()})
      * only gets the present and absent rows of those groups' members. Unmatched participants belong
@@ -134,8 +151,8 @@ class report {
         global $USER;
 
         $viewerid = $viewerid ?? (int)$USER->id;
-        $candidates = $candidates ?? service::get_candidates($googlemeet);
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
+        $candidates = self::let_in($googlemeet, $candidates ?? service::get_candidates($googlemeet));
         $attendance = service::get_attendance((int)$googlemeet->id, $eventid);
         $staff = self::staff_of_rows($googlemeet, $attendance);
         $present = [];
@@ -210,7 +227,7 @@ class report {
      * the students.
      *
      * @param \stdClass $googlemeet Activity record.
-     * @param bool $onlyactive Only users whose enrolment is active (the ones who can be absent).
+     * @param bool $onlyactive Only users whose enrolment is active.
      * @return \stdClass[] id => user (id, email and name fields).
      */
     public static function staff(\stdClass $googlemeet, bool $onlyactive = false): array {
@@ -229,6 +246,27 @@ class report {
             0,
             $onlyactive
         );
+    }
+
+    /**
+     * The staff who can be absent: their enrolment is active and the restrictions of the activity let them in.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @return \stdClass[] As {@see self::staff()}.
+     */
+    protected static function expected_staff(\stdClass $googlemeet): array {
+        return self::let_in($googlemeet, self::staff($googlemeet, true));
+    }
+
+    /**
+     * The users whom the restrictions of the activity do not keep out ({@see access_list::narrow()}).
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass[] $users id => user.
+     * @return \stdClass[]
+     */
+    protected static function let_in(\stdClass $googlemeet, array $users): array {
+        return access_list::narrow(get_fast_modinfo($googlemeet->course)->get_instance_of('googlemeet', $googlemeet->id), $users);
     }
 
     /**
@@ -325,7 +363,7 @@ class report {
             ];
         }
         if (has_capability('mod/googlemeet:viewstaffattendance', $context, $viewerid)) {
-            foreach (self::staff($googlemeet, true) as $user) {
+            foreach (self::expected_staff($googlemeet) as $user) {
                 $userid = (int)$user->id;
                 if (isset($rows[$userid])) {
                     continue;
@@ -359,7 +397,8 @@ class report {
      * A session is held when attendance read from Google is stored for it and it started by $now: one
      * emptied by a course reset or an erasure is not, one whose last new read failed still is. A
      * staff member attended it when its attendance has their row. Minutes add up the time in each
-     * attended session; the average lateness is over the attended sessions only.
+     * attended session; the average lateness is over the attended sessions only. Somebody whom the restrictions
+     * of the activity keep out is listed for what they attended, and not at all when they attended nothing.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $now Sessions starting after this are left out.
@@ -418,10 +457,14 @@ class report {
 
         $roles = self::role_names($context, array_keys($staff));
         $organiserid = self::organiser_id($googlemeet);
+        $expected = self::let_in($googlemeet, $staff);
         $summary = [];
         foreach ($staff as $user) {
             $userid = (int)$user->id;
             $stat = $stats[$userid];
+            if (!$stat['attended'] && !isset($expected[$userid])) {
+                continue;
+            }
             $summary[$userid] = [
                 'userid' => $userid,
                 'name' => fullname($user),

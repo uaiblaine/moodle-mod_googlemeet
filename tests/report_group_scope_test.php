@@ -150,6 +150,56 @@ final class report_group_scope_test extends \advanced_testcase {
     }
 
     /**
+     * The report lists the students the restrictions of the activity let in, on the page, in the export and for
+     * whoever is fenced to groups. What the others did here is kept, and is back with their access.
+     */
+    public function test_students_kept_out_by_a_restriction(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $cm, $googlemeet, $context, $groupa, $groupb, $studenta, $studentb, $studentnone] =
+            $this->setup_site(SEPARATEGROUPS);
+        $gen = $this->getDataGenerator();
+        $recording = $gen->get_plugin_generator('mod_googlemeet')->create_recording(['googlemeetid' => $googlemeet->id]);
+        $DB->insert_record('googlemeet_recording_progress', (object)['recordingid' => $recording->id,
+            'userid' => $studentb->id, 'watchedseconds' => 600, 'completed' => 1, 'timecreated' => 1, 'timemodified' => 1]);
+        $editing = $gen->create_and_enrol($course, 'editingteacher');
+        $both = $gen->create_and_enrol($course, 'teacher');
+        $gen->create_group_member(['groupid' => $groupa->id, 'userid' => $both->id]);
+        $gen->create_group_member(['groupid' => $groupb->id, 'userid' => $both->id]);
+        $restrict = function (?int $groupid) use ($DB, $cm, $course): void {
+            $condition = (object)['type' => 'group', 'id' => $groupid];
+            $availability = $groupid ? json_encode(\core_availability\tree::get_root_json([$condition])) : null;
+            $DB->set_field('course_modules', 'availability', $availability, ['id' => $cm->id]);
+            rebuild_course_cache($course->id, true);
+        };
+        $listed = function (int $groupid = 0) use ($googlemeet, $cm, $context): array {
+            return array_keys((new report_builder($googlemeet, $cm, $context))->build($groupid)['rows']);
+        };
+
+        $this->setUser($editing);
+        $this->assertEqualsCanonicalizing([(int)$studenta->id, (int)$studentb->id, (int)$studentnone->id], $listed());
+
+        $restrict((int)$groupa->id);
+        $this->assertSame([(int)$studenta->id], $listed());
+        $this->assertSame([], $listed((int)$groupb->id));
+        $data = (new report_builder($googlemeet, $cm, $context))->build();
+        $this->assertSame(1, $data['totalstudents']);
+        $this->assertSame([(int)$studenta->id], $data['studentids']);
+        $this->assertSame(0, $data['recordingstats'][$recording->id]['completed']);
+        $this->assertCount(1, report_builder::export_table($data)['rows']);
+
+        // The counts beside each recording, for a teacher of both groups.
+        $this->setUser($both);
+        $this->assertSame([(int)$studenta->id], (new report_builder($googlemeet, $cm, $context))->get_fenced_student_ids());
+
+        $this->setUser($editing);
+        $restrict((int)$groupb->id);
+        $this->assertSame([(int)$studentb->id], $listed());
+        $data = (new report_builder($googlemeet, $cm, $context))->build();
+        $this->assertSame(1, $data['recordingstats'][$recording->id]['completed']);
+    }
+
+    /**
      * Question statistics and the counts beside each recording describe the same students as the
      * report's rows: a teacher fenced to group A reads nothing of group B, on any page.
      */

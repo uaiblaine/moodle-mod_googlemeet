@@ -697,6 +697,43 @@ final class attendance_pairing_test extends \advanced_testcase {
     }
 
     /**
+     * In an activity restricted to a group the pairing view offers apart the students of the others, one of whom
+     * may have visited the class: whoever is present already is not offered, and neither is staff.
+     */
+    public function test_visitors_can_be_paired(): void {
+        global $DB;
+        $s1 = $this->session(1);
+        $this->fetch($s1, null, 'Bruno Costa');
+        [$ana, $bruno, $carla] = array_map(static fn(\stdClass $user): int => (int)$user->id, array_values($this->students));
+        $x = (int)$this->row($s1, 'Convidado Anonimo')->id;
+        $this->setUser($this->teacher);
+        $pair = ['session' => $s1, 'pair' => 1];
+        $offered = function (array $params) use ($pair): array {
+            // The absent students and, under their own heading, the others.
+            $parts = explode(get_string('attendance_pair_others', 'googlemeet'), $this->run_page($params + $pair, false));
+            return array_map(static function (string $html): array {
+                preg_match_all('~id="googlemeet-pair-user-(\d+)"~', $html, $found);
+                return array_map('intval', $found[1]);
+            }, $parts);
+        };
+        $this->assertSame([[$ana, $carla]], $offered([]), 'Without a restriction there is one list.');
+
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $this->getDataGenerator()->create_group_member(['groupid' => $group->id, 'userid' => $ana]);
+        $condition = (object)['type' => 'group', 'id' => (int)$group->id];
+        $availability = json_encode(\core_availability\tree::get_root_json([$condition]));
+        $DB->set_field('course_modules', 'availability', $availability, ['id' => $this->cm->id]);
+        rebuild_course_cache($this->course->id, true);
+        $this->assertSame([[$ana], [$carla]], $offered([]));
+        $moved = (int)$this->row($s1, 'Bruno Costa')->id;
+        $this->assertSame([[$ana], [$carla]], $offered(['move' => $moved]));
+
+        $this->assertNull($this->run_page($pair + ['action' => 'link', 'attendanceid' => $x, 'userid' => $carla], true));
+        $this->assertEquals($carla, $this->row($s1, 'Convidado Anonimo')->userid);
+        $this->assertSame([[$ana]], $offered([]));
+    }
+
+    /**
      * The pairing view lists every matched participant with how they were matched, staff included, and opens
      * the move of one: the absent students, the student they have now, and no other form.
      */

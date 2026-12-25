@@ -1,1 +1,1 @@
-s/if \(!\$binding \|\| !in_array\(\$leaf->type, self::PASSING_CONDITIONS, true\)\) \{/if (false) {/;
+s/&& \(!\$binding \|\| !in_array\(\$leaf->type, self::PASSING_CONDITIONS, true\)\)/&& false/;

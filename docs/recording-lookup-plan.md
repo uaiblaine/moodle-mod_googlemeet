@@ -555,7 +555,7 @@ The stage in four parts, so that the first does not wait for the test of the oth
 |---|---|---|
 | **M10a** | "Who can join" for the room of the activity: guest list and RESTRICTED | nothing to be built; a real account to be trusted |
 | **M10b** | teachers as co-hosts (D11) | the test of `spaces.members` on a Calendar room |
-| **M10c** | one meeting per group (D12) | M10a |
+| **M10c** | one meeting per group (D12), §3.12.2 | M10a |
 | **M10d** | limits per Workspace domain and live streaming (D13) | M10a; research of live streaming |
 
 Design of M10a, as built (version 2026042009). Two rounds of independent readers attacked it before and after the code; what
@@ -598,6 +598,65 @@ they found is in the rules below, each with a test:
 Left as decided here, to be told apart from the owner's decisions: a person removed by hand in Google comes back (8), the
 room opens a week after the last class and the guests stay in that event (3), and turning the site switch off opens every
 room and takes the guests out (3).
+
+#### 3.12.2 M10c design: one meeting per group (2026-12-25; D23-D26 accepted by the owner the same day)
+
+D12 says what a group gets: its own Calendar event, room, recordings and attendance. It does not say what a course page shows.
+Three models were drawn and attacked by independent readers, against core 5.3 and this code:
+
+| | A. An activity per group | B. One activity, a rooms table | C. One activity, rooms as `googlemeet` rows without a course module |
+|---|---|---|---|
+| Separation | core's own door, plus one rule | a room on seven tables, 166 places that name the recordings | per row, but 107 places to resolve, plus Moodle's calendar and privacy |
+| A forgotten check | a list may show too much; the page stays closed | shows one class to another | mostly finds nothing; an erasure reports success and leaves data |
+| Course page | one line per group (a student sees theirs) | one line | one line |
+| Course completion | trap: "all activities" with two groups' rooms blocks everybody | one criterion | one criterion |
+| Changed lines, tests included | about 8,000 | about 20,000 | about 15,000 |
+| D12 complete after | about 4,500 | about 12,000 | all of it |
+
+**Decided: A, in parts, with a single entry for the class as a last and separate part.** That entry answers the two weak points of A
+without the cost of C, and it adds to A instead of replacing it:
+
+- It is an ordinary Google Meet activity marked as the entry of a set. It has no room: it sends a student to the activity of their
+  group, and shows the teacher the panel of all groups.
+- The activities of the groups become "available but not shown on the course page" (core's stealth, `cm_info`), so a student sees one line.
+  With `allowstealth` off, or in a course format that refuses it, they stay on the page as in A.
+- Its completion is met when the activity of the person's group is, so a course has one criterion for every group. Core's
+  progress leaves out what is not on the course page (`get_user_activities_with_completion()`), so nothing is counted twice.
+
+What the code and core impose on every model:
+
+1. **A room is born only in `googlemeet_add_instance()`.** An activity whose creation failed, a duplicate and a group waiting for its teacher
+   have no way to get one, and the form refuses to save without a URL. Creating the room later comes first.
+2. **A non-editing teacher cannot hold a room.** They lack `syncgoogledrive`, which `creator::problem()` and the sync ask for, and they
+   cannot open the activity form, where the meeting rules are. They need a capability and a "Room settings" form of the organiser.
+3. **A group restriction does not stop them.** The role holds `moodle/course:ignoreavailabilityrestrictions`, so core lets them into every
+   group's activity and `filter_user_list()` puts them on every guest list. The plugin needs a rule of its own.
+4. **The report and the attendance list everybody enrolled**, whatever the restriction: the students of the other groups would be absentees.
+5. **Names must not mark each other.** "Class - Group 1" is taken for "Class" by the search by name; the set is named "Class · Group 1"
+   and every pair is checked with `client::name_marks_activity()`.
+
+The rule of A: `\mod_googlemeet\local\group_fence::allows(int $groupid, int $courseid, int $userid): bool`. Group 0 is open. A group needs
+`moodle/site:accessallgroups` or a row in `{groups_members}` (read directly: core's helpers hide some groups), and an active enrolment or
+`moodle/course:view`. A missing or unmapped group is closed. `googlemeet_cm_info_dynamic()` calls it, so pages, services, files, the app and the
+calendar are held by core; the guest list, the report, the attendance candidates, the reminders, the notices, the alert and the question task call it
+themselves, never through `is_user_visible()`, which answers yes when access restrictions are off. `groupid` does not change once
+there is a session, recording or attendance row; a restore maps it or closes it.
+
+| Part | Content | Lines |
+|---|---|---|
+| **1** | Report and attendance follow the restrictions of the activity. Built, see §4 | 500 |
+| **2** | Create the room later, with retry; an activity can wait for its room; "Room settings" for its organiser | 2,300 |
+| **3** | The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one | 1,900 |
+| **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set | 1,900 |
+| **5** | Apply a change to the other groups; missing groups; warning about course criteria; the set in a restore | 1,300 |
+| **6** | The single entry of the class | 1,500 |
+
+Parts 1 and 2 serve any of the models. To look at in the browser before part 4: what the course page and the course index show a
+non-editing teacher for the activities of the other groups, since core computes that flag before the plugin's callback.
+
+Known and accepted in every model: whoever keeps the Meet link of an old group can knock, or enter a room that is not restricted; a non-editing
+teacher with core's question capabilities can preview questions of other groups through core's own page; a room organised by the
+editing teacher records by itself only when they or a co-host are in it (M10b).
 
 ### 3.13 Attendance pairing screen (owner proposal, 2026-10-21)
 
@@ -810,6 +869,18 @@ M5 (2026-12-24, version 2026042007): §3.3 and §3.5, D3 as recommended (organis
   in the activity); a list of the past sessions without a recording on the page (the dialogue marks them); a limit of
   searches per person (each uses the organiser's own Google quota).
 
+M10c part 1 (2026-12-25, version 2026042010): the report and the attendance follow the restrictions of the activity
+(§3.12.2). `access_list` holds the rule the guest list already had, in two answers: `certain()`, none when Moodle's lists do
+not say, for closing a room; `narrow()`, as well as they say, for showing who takes part. Choices beyond the text:
+
+- Only the absent are fewer. Whoever came is present, matching by name still looks at the whole course (a namesake in
+  another group must stay a doubt), and the pairing view offers the students of the other groups under a heading of their own.
+- Staff kept out are not absent either; the staff summary lists them only for what they attended.
+- The viewing report drops who lost access, as core's assignment does with its participants: what they watched stays
+  stored. The counts beside each recording still count everybody who opened it, for a teacher not fenced to groups.
+- A restriction to a group whose members the viewer may not see is not applied, so nobody is taken for kept out. One to a
+  grouping, or to "any group", is applied as core applies it, whatever the visibility of its groups.
+
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already
 has keeps its visibility (security read F1); a placement recomputed by the sync keeps the row's
@@ -942,6 +1013,17 @@ Texts for §3.7 and §3.8:
   DECIDED.
 - **D22 Order of the parts.** M10a first, then M10b (co-hosts) with the answer of the test, M10c (groups), M10d (limits and live
   streaming). DECIDED.
+
+### Decisions of M10c (2026-12-25, §3.12.2; all four accepted by the owner)
+
+- **D23 What the course shows.** An activity per group, in parts, with a single entry for the class as the last part (A), or one activity
+  whose rooms are rows of their own (C). DECIDED: A.
+- **D24 The group's non-editing teacher.** A new capability, on by default, to create the room of their own group, sync it and set its meeting
+  rules. Not to hide or delete recordings nor to correct attendance. DECIDED.
+- **D25 Teachers of other groups.** Shut out of the rooms, recordings and attendance of a group that is not theirs, although core would let them
+  in. Whoever holds `accessallgroups` sees everything. DECIDED.
+- **D26 Editing teachers as guests.** Only the group and its teachers are invited; a choice, off by default, invites the editing
+  teachers too. DECIDED.
 
 ### Owner decisions of 2026-10-22 (D9-D14)
 

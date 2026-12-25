@@ -179,7 +179,8 @@ recordings.
 - Per-recording page: embedded Drive player, chapters and clickable timestamps, summary, key-points
   checklist, transcript, notes, materials (file attachments) and practice questions, with
   previous and next navigation.
-- Per-student viewing progress, a teacher report on viewing and practice per student (CSV/XLSX),
+- Per-student viewing progress, a teacher report on viewing and practice per student (CSV/XLSX; like the
+  attendance, it lists the students whom the access restrictions of the activity let in),
   and custom completion rules (watch N recordings, watch X % of the recordings, answer N practice
   questions). A class counts as watched after its page was open and in view for 8 minutes, or for 60 %
   of the recording when that is less. "Mark as viewed" shows a recording as viewed to the student but

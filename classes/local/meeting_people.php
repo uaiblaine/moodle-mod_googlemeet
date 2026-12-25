@@ -16,12 +16,6 @@
 
 namespace mod_googlemeet\local;
 
-use core_availability\condition;
-use core_availability\info;
-use core_availability\info_module;
-use core_availability\info_section;
-use core_availability\tree;
-use core_courseformat\sectiondelegatemodule;
 use mod_googlemeet\local\attendance\report;
 
 /**
@@ -50,9 +44,6 @@ final class meeting_people {
     /** @var string Nobody but staff would be on the list. */
     public const REASON_EMPTY = 'empty';
 
-    /** @var string[] Conditions left out of core's lists that only say when, never who, as long as all must hold. */
-    private const PASSING_CONDITIONS = ['date', 'completion', 'grade'];
-
     /** @var int Most ids in one IN list. */
     private const CHUNK = 1000;
 
@@ -80,8 +71,8 @@ final class meeting_people {
             return self::result(self::REASON_HIDDEN);
         }
 
-        $chain = self::chain($cm);
-        $users = $chain ? self::unrestricted(self::enrolled($context), $chain) : null;
+        $chain = access_list::chain($cm);
+        $users = $chain ? access_list::certain($chain, self::enrolled($context)) : null;
         if ($users === null) {
             return self::result(self::REASON_RESTRICTION);
         }
@@ -152,40 +143,6 @@ final class meeting_people {
     }
 
     /**
-     * The activity and, when it is in a subsection, the module that owns the subsection.
-     *
-     * Core refuses entry by the restrictions of that module and of its section too
-     * (section_info::check_delegated_available()), but {@see info_module::filter_user_list()} stops at the
-     * activity's own section.
-     *
-     * @param \cm_info $cm Course module of the activity.
-     * @return \cm_info[]|null cmid => course module, null when a section or the owner of one cannot be read
-     *     (a subsection whose plugin is disabled), and with it what it restricts.
-     */
-    private static function chain(\cm_info $cm): ?array {
-        $chain = [];
-        while (!isset($chain[$cm->id])) {
-            $chain[$cm->id] = $cm;
-            $section = $cm->get_section_info();
-            if (!$section) {
-                return null;
-            }
-            if (!$section->is_delegated()) {
-                break;
-            }
-            $delegate = $section->get_component_instance();
-            if (!$delegate) {
-                return null;
-            }
-            if (!$delegate instanceof sectiondelegatemodule) {
-                break;
-            }
-            $cm = $delegate->get_cm();
-        }
-        return $chain;
-    }
-
-    /**
      * Who has an active place in the course, may see the activity and has an account that can log in.
      *
      * @param \context_module $context Context of the activity.
@@ -207,105 +164,6 @@ final class meeting_people {
      */
     private static function holders(\context $context, string|array $capability): array {
         return get_enrolled_users($context, $capability, 0, 'u.id', 'u.id', 0, 0, true);
-    }
-
-    /**
-     * The users whom the restrictions let in, or null when core's lists do not say.
-     *
-     * @param \stdClass[] $users id => user.
-     * @param \cm_info[] $chain As {@see self::chain()}.
-     * @return \stdClass[]|null
-     */
-    private static function unrestricted(array $users, array $chain): ?array {
-        global $CFG;
-
-        if (empty($CFG->enableavailability)) {
-            return $users;
-        }
-        try {
-            foreach ($chain as $cm) {
-                $section = $cm->get_section_info();
-                if (
-                    !self::is_listable(new info_module($cm), $cm->availability)
-                        || !self::is_listable(new info_section($section), $section->availability)
-                ) {
-                    return null;
-                }
-                $users = (new info_module($cm))->filter_user_list($users);
-            }
-        } catch (\coding_exception | \Error $e) {
-            // How core and its conditions answer a malformed tree. A database failure is not one and goes up.
-            return null;
-        }
-        return $users;
-    }
-
-    /**
-     * Whether core's filter of a user list says who a set of restrictions lets in.
-     *
-     * The filter skips each condition that does not apply to lists, and lets everybody through a set where any
-     * is enough and one was skipped. What was skipped is harmless only when it must hold besides everything else
-     * and says when somebody enters, not who.
-     *
-     * @param info $info Whose restrictions they are.
-     * @param string|null $availability Its availability JSON.
-     * @return bool
-     * @throws \coding_exception When the tree is malformed.
-     */
-    private static function is_listable(info $info, ?string $availability): bool {
-        if ($availability === null) {
-            return true;
-        }
-        $conditions = $info->get_availability_tree()->get_all_children(condition::class);
-        // The tree hides its sets, so where each condition sits is read from the JSON, in the same order.
-        $leaves = self::leaves(json_decode($availability), true);
-        if (count($conditions) !== count($leaves)) {
-            // Core drops a condition whose plugin is missing or disabled without a word.
-            return false;
-        }
-        foreach ($leaves as $index => [$leaf, $binding]) {
-            if (!$conditions[$index]->is_applied_to_user_lists()) {
-                if (!$binding || !in_array($leaf->type, self::PASSING_CONDITIONS, true)) {
-                    return false;
-                }
-            } else if ($leaf->type === 'group' && !self::sees_members((int)($leaf->id ?? 0), (int)$info->get_course()->id)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * The conditions of an availability structure, depth first as {@see tree::get_all_children()} returns them.
-     *
-     * @param \stdClass $node Decoded set, already validated by {@see tree}.
-     * @param bool $binding Whether everything above the set must hold.
-     * @return array[] [condition (\stdClass), whether it must hold for anybody to enter (bool)].
-     */
-    private static function leaves(\stdClass $node, bool $binding): array {
-        $binding = $binding && $node->op === tree::OP_AND;
-        $leaves = [];
-        foreach ($node->c as $child) {
-            $leaves = array_merge($leaves, isset($child->type) ? [[$child, $binding]] : self::leaves($child, $binding));
-        }
-        return $leaves;
-    }
-
-    /**
-     * Whether the current user sees every member of the group of a condition.
-     *
-     * The group condition filters a list with groups_get_members(), which leaves out the members the current
-     * user may not see, while entry is decided with all of them. A restriction to everybody outside such a
-     * group would let its members in.
-     *
-     * @param int $groupid Group id, 0 for "any group", which core reads without regard to visibility.
-     * @param int $courseid Course id.
-     * @return bool
-     */
-    private static function sees_members(int $groupid, int $courseid): bool {
-        $group = $groupid ? groups_get_group($groupid, 'id, visibility') : null;
-        return !$group || (int)$group->visibility === GROUPS_VISIBILITY_ALL
-            || has_capability('moodle/course:viewhiddengroups', \context_course::instance($courseid));
     }
 
     /**

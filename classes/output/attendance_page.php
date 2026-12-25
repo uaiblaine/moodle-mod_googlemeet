@@ -79,6 +79,9 @@ class attendance_page implements \renderable, \templatable {
     /** @var bool Whether the viewer is shown the e-mail of the students, from report::shows_email(). */
     protected $showemail;
 
+    /** @var \stdClass[] Students the restrictions of the activity keep out, from report::link_visitors(). */
+    protected $visitors;
+
     /**
      * Constructor.
      *
@@ -97,6 +100,7 @@ class attendance_page implements \renderable, \templatable {
      * @param bool $pairview Show the pairing view (the caller grants it to managers of attendance only).
      * @param int $moveid Participant the pairing view moves to another student; one the viewer is not shown is ignored.
      * @param bool $showemail Whether the viewer is shown the e-mail of the students.
+     * @param \stdClass[] $visitors Students the pairing view offers apart, from report::link_visitors().
      */
     public function __construct(
         \stdClass $cm,
@@ -113,7 +117,8 @@ class attendance_page implements \renderable, \templatable {
         array $staffsummary = [],
         bool $pairview = false,
         int $moveid = 0,
-        bool $showemail = false
+        bool $showemail = false,
+        array $visitors = []
     ) {
         $this->cm = $cm;
         $this->sessions = $sessions;
@@ -130,6 +135,7 @@ class attendance_page implements \renderable, \templatable {
         $this->pairview = $pairview && $canmanage;
         $this->moveid = $moveid;
         $this->showemail = $showemail;
+        $this->visitors = $visitors;
     }
 
     /**
@@ -327,6 +333,8 @@ class attendance_page implements \renderable, \templatable {
      * The pairing view: absent students, unmatched participants and the matched ones, or the absent
      * students a matched participant can be moved to.
      *
+     * Students whom the restrictions of the activity keep out come apart, for a participant who was visiting.
+     *
      * The rows are the viewer's own ({@see report::session_rows()}, {@see report::staff_rows()}): a teacher
      * fenced to their groups pairs only students of those groups. Matches made by the name are listed
      * with the ones made by hand, since those are the ones that can be wrong.
@@ -393,12 +401,24 @@ class attendance_page implements \renderable, \templatable {
                 }
             }
         }
+        $others = [];
+        foreach (array_diff_key($this->visitors, array_column($this->rows, null, 'userid')) as $user) {
+            $others[] = [
+                'userid' => (int)$user->id,
+                'radioid' => 'googlemeet-pair-user-' . (int)$user->id,
+                'name' => fullname($user),
+                'email' => $this->showemail ? (string)$user->email : '',
+            ];
+        }
+        \core_collator::asort_array_of_arrays_by_key($others, 'name');
         return [
             'hasabsent' => !empty($absent),
             'absent' => $absent,
+            'hasothers' => !empty($others),
+            'others' => array_values($others),
             'hasunmatched' => !empty($unmatched),
             'unmatched' => $unmatched,
-            'cansubmit' => $absent && ($moving || $unmatched),
+            'cansubmit' => ($absent || $others) && ($moving || $unmatched),
             'hasmatched' => !empty($matched),
             'matched' => $matched,
             'moving' => $moving,
