@@ -611,8 +611,13 @@ final class room_creation_test extends \advanced_testcase {
         $next = (object)['islive' => false, 'issoon' => false];
         $page = fn(?\stdClass $next): bool =>
             !empty(output\hero::get_room_cta_context($this->googlemeet, $context, $next, false)['roomnotready']);
-        $app = fn(): string => output\mobile::mobile_course_view(['cmid' => $this->googlemeet->cmid,
-            'courseid' => $this->course->id])['templates'][0]['html'];
+        $app = function (): string {
+            global $PAGE;
+            // Each view is a request of its own. Outside a transaction, the welcome e-mail has set the theme of this page.
+            $PAGE = new \moodle_page();
+            return output\mobile::mobile_course_view(['cmid' => $this->googlemeet->cmid,
+                'courseid' => $this->course->id])['templates'][0]['html'];
+        };
         $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
         $this->setUser($student);
         $this->assertTrue($page($next));
