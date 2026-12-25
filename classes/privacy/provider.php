@@ -31,6 +31,7 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\helper;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
+use mod_googlemeet\local\meeting_guests;
 use mod_googlemeet\local\recording_format;
 
 /**
@@ -227,9 +228,28 @@ class provider implements
         $collection->add_external_location_link(
             'google_calendar',
             [
+                'guest' => 'privacy:metadata:google_calendar:guest',
                 'userid' => 'privacy:metadata:google_calendar:userid',
             ],
             'privacy:metadata:google_calendar'
+        );
+
+        $collection->add_database_table(
+            meeting_guests::GUESTS,
+            [
+                'userid' => 'privacy:metadata:googlemeet_guests:userid',
+                'addresshash' => 'privacy:metadata:googlemeet_guests:addresshash',
+                'timecreated' => 'privacy:metadata:googlemeet_guests:timecreated',
+            ],
+            'privacy:metadata:googlemeet_guests'
+        );
+        $collection->add_database_table(
+            meeting_guests::LISTS,
+            [
+                'creatoruserid' => 'privacy:metadata:googlemeet_guestlists:creatoruserid',
+                'creatoremail' => 'privacy:metadata:googlemeet_guestlists:creatoremail',
+            ],
+            'privacy:metadata:googlemeet_guestlists'
         );
 
         $collection->add_user_preference(
@@ -298,7 +318,15 @@ class provider implements
             INNER JOIN {modules} m ON m.id = cm.module AND m.name = :modname5
             INNER JOIN {googlemeet_recordings} gr5 ON gr5.googlemeetid = cm.instance
             INNER JOIN {googlemeet_ai_analysis} gaa ON gaa.recordingid = gr5.id
-                 WHERE gaa.reviewedby = :userid5";
+                 WHERE gaa.reviewedby = :userid5
+                 UNION
+                SELECT c.id
+                  FROM {context} c
+            INNER JOIN {course_modules} cm ON cm.id = c.instanceid AND c.contextlevel = :contextlevel6
+            INNER JOIN {modules} m ON m.id = cm.module AND m.name = :modname6
+            INNER JOIN {googlemeet_guestlists} gl ON gl.googlemeetid = cm.instance
+            INNER JOIN {googlemeet_guests} gg ON gg.listid = gl.id
+                 WHERE gg.userid = :userid6";
 
         $params = [
             'modname1' => 'googlemeet',
@@ -313,6 +341,9 @@ class provider implements
             'modname4' => 'googlemeet',
             'contextlevel4' => CONTEXT_MODULE,
             'userid4' => $userid,
+            'modname6' => 'googlemeet',
+            'contextlevel6' => CONTEXT_MODULE,
+            'userid6' => $userid,
             'modname5' => 'googlemeet',
             'contextlevel5' => CONTEXT_MODULE,
             'userid5' => $userid,
@@ -422,6 +453,16 @@ class provider implements
 
         $userlist->add_from_sql('userid', $sql, $params);
 
+        // People invited to the meeting.
+        $sql = "SELECT gg.userid
+                  FROM {course_modules} cm
+                  JOIN {modules} m ON m.id = cm.module AND m.name = :modulename
+                  JOIN {googlemeet_guestlists} gl ON gl.googlemeetid = cm.instance
+                  JOIN {googlemeet_guests} gg ON gg.listid = gl.id
+                 WHERE cm.id = :cmid AND gg.userid > 0";
+
+        $userlist->add_from_sql('userid', $sql, $params);
+
         // Teachers who published AI content.
         $sql = "SELECT gaa.reviewedby
                   FROM {course_modules} cm
@@ -506,6 +547,22 @@ class provider implements
                 $contextdata->reminders = $reminders[(int)$context->instanceid];
             }
             writer::with_context($context)->export_data([], $contextdata);
+        }
+
+        $sql = "SELECT gg.id, cm.id AS cmid, gg.timecreated
+                  FROM {context} c
+            INNER JOIN {course_modules} cm ON cm.id = c.instanceid AND c.contextlevel = :contextlevel
+            INNER JOIN {modules} m ON m.id = cm.module AND m.name = :modname
+            INNER JOIN {googlemeet_guestlists} gl ON gl.googlemeetid = cm.instance
+            INNER JOIN {googlemeet_guests} gg ON gg.listid = gl.id
+                 WHERE c.id {$contextsql}
+                   AND gg.userid = :userid
+              ORDER BY gg.id";
+        foreach ($DB->get_records_sql($sql, $params) as $guest) {
+            writer::with_context(\context_module::instance($guest->cmid))->export_data(
+                [get_string('meetingguests', 'googlemeet')],
+                (object)['timecreated' => \core_privacy\local\request\transform::datetime($guest->timecreated)]
+            );
         }
 
         $sql = "SELECT cm.id AS cmid,
@@ -718,6 +775,7 @@ class provider implements
         );
         // Every attendance row, the unmatched participants (userid 0) included.
         self::delete_attendance([(int)$cm->instance]);
+        meeting_guests::erase([(int)$cm->instance]);
     }
 
     /**
@@ -791,6 +849,7 @@ class provider implements
             self::anonymise_reviewer($instanceid, [$userid]);
         }
         self::delete_attendance($instanceids, [(int)$userid]);
+        meeting_guests::erase($instanceids, [(int)$userid]);
     }
 
     /**
@@ -880,6 +939,7 @@ class provider implements
         self::delete_recording_preferences((int)$cm->instance, $userlist->get_userids());
         self::anonymise_reviewer((int)$cm->instance, $userlist->get_userids());
         self::delete_attendance([(int)$cm->instance], $userlist->get_userids());
+        meeting_guests::erase([(int)$cm->instance], array_map('intval', $userlist->get_userids()));
     }
 
     /**

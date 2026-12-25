@@ -90,7 +90,7 @@ class client {
      * The Meet REST API read-only scope is requested while real attendance is enabled or the
      * recording sync reads the Meet meeting records ({@see scope::requested()}), so a site that uses
      * neither never asks teachers for it. The one that changes the settings of a room is requested while the site
-     * offers the meeting rules ({@see meeting_rules::site_enabled()}).
+     * offers a rule that needs it ({@see meeting_rules::permission_requested()}).
      *
      * @return string Space-separated scopes.
      */
@@ -99,7 +99,7 @@ class client {
         if (scope::requested()) {
             $scopes .= ' ' . scope::MEET_SCOPE;
         }
-        if (meeting_rules::site_enabled()) {
+        if (meeting_rules::permission_requested()) {
             $scopes .= ' ' . scope::SETTINGS_SCOPE;
         }
         return $scopes;

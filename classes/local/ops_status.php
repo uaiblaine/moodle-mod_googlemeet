@@ -268,10 +268,10 @@ class ops_status {
           LEFT JOIN {googlemeet} gm ON gm.id = l.googlemeetid
           LEFT JOIN {modules} m ON m.name = :modname
           LEFT JOIN {course_modules} cm ON cm.instance = gm.id AND cm.module = m.id
-              WHERE l.kind IN (:k1, :k2, :k3) AND l.status = :status AND l.timequeued >= :since
+              WHERE l.kind IN (:k1, :k2, :k3, :k4) AND l.status = :status AND l.timequeued >= :since
            ORDER BY l.timequeued DESC",
             ['modname' => 'googlemeet', 'k1' => sync_log::KIND_CALENDAR_UPDATE, 'k2' => sync_log::KIND_CALENDAR_DELETE,
-            'k3' => sync_log::KIND_RULES, 'status' => sync_log::STATUS_ERROR,
+            'k3' => sync_log::KIND_RULES, 'k4' => sync_log::KIND_GUESTS, 'status' => sync_log::STATUS_ERROR,
             'since' => $now - self::WINDOW_DAYS * DAYSECS],
             0,
             200
@@ -300,7 +300,7 @@ class ops_status {
     /**
      * Label of the sync_log kinds calendar_failures() returns, safe to print as HTML.
      *
-     * @param string $kind sync_log::KIND_CALENDAR_* or KIND_RULES value.
+     * @param string $kind sync_log::KIND_CALENDAR_*, KIND_RULES or KIND_GUESTS value.
      * @return string The localised label; any other value cleaned to PARAM_ALPHANUMEXT.
      */
     public static function kind_label(string $kind): string {
@@ -308,6 +308,7 @@ class ops_status {
             sync_log::KIND_CALENDAR_UPDATE => get_string('adminstatus_kind_calupdate', 'googlemeet'),
             sync_log::KIND_CALENDAR_DELETE => get_string('adminstatus_kind_caldelete', 'googlemeet'),
             sync_log::KIND_RULES => get_string('meetingrules', 'googlemeet'),
+            sync_log::KIND_GUESTS => get_string('meetingguests', 'googlemeet'),
             default => clean_param($kind, PARAM_ALPHANUMEXT),
         };
     }

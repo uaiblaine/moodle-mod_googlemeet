@@ -1,9 +1,9 @@
 # M10 manual test: who can enter a Calendar-created meeting
 
-Stage M10 of `docs/recording-lookup-plan.md` (§3.12, decisions D10-D13). The owner runs it on the
-staging site with real Google accounts; the results decide which lever the plugin uses. No plugin
-code is needed: the Meet API calls go through Google's API Explorer ("Try this method" panel on each
-reference page), signed in as the organiser.
+Stage M10 of `docs/recording-lookup-plan.md` (§3.12, decisions D10-D13). The owner runs it with
+real Google accounts, on the staging site or on the mini cluster once its public address is up; the
+results decide which lever the plugin uses. No plugin code is needed: the Meet API calls go through
+Google's API Explorer ("Try this method" panel on each reference page), signed in as the organiser.
 
 ## Setup
 
@@ -32,7 +32,9 @@ reference page), signed in as the organiser.
    it is accepted and whether Meet's Host controls now show Restricted.
 4. **Calendar guests.** In Google Calendar, open the activity's event, add A and B as guests, save
    and choose not to send invitations. A, B, C and D try to join again. Expected with Restricted: A
-   and B enter directly, C asks to join, D asks or is refused.
+   and B enter directly, C asks to join, D asks or is refused. In the event's guest permissions, untick "See guest
+   list" and note whether B, in their own Google Calendar, still sees A's address, and whether B got any e-mail. If the
+   institution has a Google Group, add it as a guest too and let one member who is not a guest by name join.
 5. **Space member as co-host.** On `spaces.members/create`, `parent` = the `spaces/...` name, body
    `{"email": "<C's address>", "role": "COHOST"}`. Note whether a Calendar-created room accepts it.
    C joins: does C enter directly, and can C admit D when D asks? Also try a member without a role

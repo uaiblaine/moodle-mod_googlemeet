@@ -61,6 +61,24 @@ class rest extends \core\oauth2\rest {
     }
 
     /**
+     * Call an API function only if what it changes is still as it was read.
+     *
+     * The header is set here and not by the caller: core clears the headers after every request, so a retry of the call
+     * would go out without it. For the same reason this is never sent through {@see helper::request()}.
+     *
+     * @param string $functionname One of {@see self::get_api_functions()}.
+     * @param array $functionargs Arguments.
+     * @param string $etag Version of the resource the change was made from.
+     * @param string $rawpost Raw request body.
+     * @return string|\stdClass|null
+     * @throws \core\oauth2\rest_exception "412: ..." when somebody changed it since.
+     */
+    public function patch_if_unchanged(string $functionname, array $functionargs, string $etag, string $rawpost) {
+        $this->curl->setHeader('If-Match: ' . $etag);
+        return $this->call($functionname, $functionargs, $rawpost);
+    }
+
+    /**
      * Whether a stored text is the JSON error body Google answers a failed download with.
      *
      * @param string|null $text Transcript text, or notes HTML (whose quotes may be entities).

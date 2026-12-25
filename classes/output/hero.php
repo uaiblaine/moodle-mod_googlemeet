@@ -231,6 +231,7 @@ class hero {
         if ($roomlabel === '') {
             return ['hasroomcta' => false];
         }
+        $access = \mod_googlemeet\local\meeting_guests::line($googlemeet);
 
         return [
             'hasroomcta' => true,
@@ -241,6 +242,8 @@ class hero {
             'roomurl' => \mod_googlemeet\local\room_entry::entry_url((int)$context->instanceid)->out(false),
             'roomlabel' => $roomlabel,
             'roomnote' => $roomnote,
+            'roomaccess' => $access['text'],
+            'roomaccesslinkurl' => $access['linkurl'],
             'roomhascountdown' => $roomhascountdown,
             'roomtargetts' => $nextevent ? $nextevent->timestamp : 0,
             'roomcountdownprefix' => get_string('event_countdown_starts_in_prefix', 'googlemeet'),

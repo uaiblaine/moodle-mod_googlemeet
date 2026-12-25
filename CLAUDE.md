@@ -11,9 +11,9 @@ Plugin context: a Moodle **activity module** ("Google Meet™ for Moodle") that 
 Meet rooms through the Google Calendar API, lists the sessions, finds their recordings (with Meet
 transcripts and "Notes by Gemini") through the Meet meeting records and a Drive search by name, and
 optionally analyses a recording with the Google Gemini API (summary, key points, chapters, practice
-questions published to the question bank). It owns 14 tables (`db/install.xml`), five of them keyed
+questions published to the question bank). It owns 16 tables (`db/install.xml`), six of them keyed
 to a user (notification log, recording subscriptions, viewing progress, practice attempts,
-attendance). It talks to Google
+attendance, meeting guests). It talks to Google
 through a core OAuth 2 issuer (`\core\oauth2\rest`) and to Gemini with an admin API key. Supports
 Moodle **5.2 and 5.3** (`$plugin->requires = 2026042000`, `$plugin->supported = [502, 503]`).
 CI is the moodle-an-hochschulen reusable workflow, one job per supported branch in
@@ -97,14 +97,16 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              recordings, recording_locator (Meet records, session windows, placement),
                              recording_sharing (the Drive link permission), recording_link + drive_videos
                              (a recording linked by hand), meeting_rules (automatic recording, transcription
-                             and notes of the room), class_recordings (what counts
+                             and notes of the room, and closing it), meeting_people (who is invited),
+                             meeting_guests (the guests of the event), organiser_client (acting on Google
+                             as the organiser in a task), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
                              (header, logout/sync/subscribe actions)
 classes/output/              hero (hero, room CTA, continue watching, progress summary),
                              recordings_list, recording_hub (static builders); mobile; *_page renderables
-classes/task/                15 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing, rules)
+classes/task/                17 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing, rules, guests)
 classes/privacy/provider.php metadata + request + userlist providers for all user tables
 templates/, amd/src/         recording hub, recordings table, practice, AI review UI (DOM API, no jQuery)
 backup/moodle2/              backup/restore (AI content travels without user data)
@@ -131,6 +133,13 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
   activity that holds the Calendar event of its room has them, and `found`/`written` in `googlemeet_rules` are what puts the
   room back: record before sending, restore on a refusal. A rule's status is read from Google after the write, never
   assumed. No lock of its rows is ever held while Google is asked, and one room has the rules of one activity.
+- A room is closed only while `meeting_guests::may_close()` says the people of the activity are guests of its event: people
+  first, then the door; the other way round when it is taken back. A cause that opens it leaves the choice (`held`).
+- A row of `googlemeet_guests` is made only for an address the read before the write did not have, and goes only after a read
+  shows it gone: it is what tells the plugin's guests from a person's. No deletion path deletes one by itself.
+- `meeting_people` fails closed: a restriction core does not turn into a list gives a reason, never a wrong list.
+- Observers only mark a list; who changes what decides the list marks it, and nobody asks Google in a page or a save.
+- Every change of a Calendar event carries `calendar_sync::SILENT`, or Google e-mails the guests outside its calendar.
 - `source = manual` is written only by `classes/local/recording_link.php`, for the organiser's own Google account in
   their own login: like Meet's record it vouches for the file (texts read, file shared), so a restore never keeps it.
 - The sync restores only what the sync trashed (`trashreason = sync`); a purged recording stays as an

@@ -1,1 +1,1 @@
-s/return self::site_enabled\(\) && !empty\(\$googlemeet->eventid\)/return self::site_enabled()/;
+s/return !empty\(\$googlemeet->eventid\) && self::code\(\$googlemeet\) !== .{2};/return self::code(\$googlemeet) !== "";/;

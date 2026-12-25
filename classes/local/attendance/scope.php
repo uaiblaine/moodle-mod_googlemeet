@@ -143,7 +143,7 @@ class scope {
             set_user_preference(self::PREF_GRANTED, time(), $userid);
             self::retry_sessions($userid);
         }
-        if (meeting_rules::site_enabled()) {
+        if (meeting_rules::permission_requested()) {
             set_user_preference(self::PREF_SETTINGS, time(), $userid);
             meeting_rules::retry_for($userid);
         }

@@ -1,1 +1,1 @@
-s/return self::site_enabled\(\) && !empty\(\$googlemeet->eventid\)/return !empty(\$googlemeet->eventid)/;
+s/return self::enabled\(\) && self::has_room\(\$googlemeet\);/return self::has_room(\$googlemeet);/; s/foreach \(\$restored \? array_keys\(self::RULES\) : self::enabled\(\) as \$rule\)/foreach (array_keys(self::RULES) as \$rule)/;

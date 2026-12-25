@@ -1,1 +1,1 @@
-s/if \([^\n]*meeting_rules::site_enabled\(\)\) \{/if (true) {/;
+s/if \([^\n]*meeting_rules::permission_requested\(\)\) \{/if (true) {/;

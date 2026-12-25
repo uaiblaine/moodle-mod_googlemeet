@@ -80,4 +80,14 @@ $tasks = [
         'dayofweek' => '*',
         'month' => '*',
     ],
+    // One query while no activity has a guest list.
+    [
+        'classname' => 'mod_googlemeet\task\sync_guest_lists',
+        'blocking' => 0,
+        'minute' => '*/5',
+        'hour' => '*',
+        'day' => '*',
+        'dayofweek' => '*',
+        'month' => '*',
+    ],
 ];

@@ -1,0 +1,1 @@
+s/ && \$conflicts < self::CONFLICTS; /; /;

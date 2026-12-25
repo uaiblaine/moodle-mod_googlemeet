@@ -693,6 +693,66 @@ $string['maxupcomingevents'] = 'Upcoming sessions shown';
 $string['maxupcomingevents_help'] = 'How many of the next sessions the activity page and the Moodle app show, from 1 to 10. The full schedule stays available on the activity page.
 
 **Example**: with 3 and classes on Mondays and Wednesdays, students see Monday, Wednesday and the following Monday.';
+$string['meetingaccess'] = 'Who can join without asking';
+$string['meetingaccess_closedelsewhere'] = 'Another activity uses this Google Meet room and closed it to people who do not take part in it. The students of this activity may have to ask to join.';
+$string['meetingaccess_desc'] = 'Lets the organiser of an activity close its Google Meet room to people who do not take part in it, from the activity form.
+
+* **Checked**: the form has the choice "Who can join without asking". It starts at "Do not change", so no room is closed until somebody chooses.
+* **Unchecked**: the choice does not appear. Rooms closed before open again, and the people the plugin invited leave the events.
+
+**When to use it**
+
+* Links of classes are shared outside the courses: check it.
+* Classes are open to anybody who has the link: leave it unchecked.
+
+Checking it sends the e-mail addresses of the people of those activities to Google, as guests of the event in the organiser\'s calendar. It asks for one more Google permission, meetings.space.settings, which Google classes as non-sensitive: organisers who linked their account before link it again.';
+$string['meetingaccess_held'] = 'This choice is not closing the room. {$a}';
+$string['meetingaccess_held_empty'] = 'The activity has no student who can be invited yet.';
+$string['meetingaccess_held_ended'] = 'The last class is over. New dates in the schedule close it again.';
+$string['meetingaccess_held_event'] = 'The event was deleted in Google Calendar, or it is the event of another room.';
+$string['meetingaccess_held_hidden'] = 'The activity or the course is hidden from students.';
+$string['meetingaccess_held_off'] = 'The site does not offer it.';
+$string['meetingaccess_held_organiser'] = 'The organiser cannot run this activity any more.';
+$string['meetingaccess_held_refused'] = 'Google Calendar did not accept the guests.';
+$string['meetingaccess_held_restriction'] = 'The activity has a restriction that cannot be turned into a guest list: by role, by cohort, by another plugin, or one of several alternatives.';
+$string['meetingaccess_held_site'] = 'The site home has no list of participants.';
+$string['meetingaccess_others'] = 'Other activities that use this room: {$a}. If you close it, their students have to ask to join.';
+$string['meetingaccess_state_applied'] = 'The room is closed to other people. Checked on {$a}.';
+$string['meetingaccess_state_notopened'] = 'Google Meet did not open the room. It is still closed to other people.';
+$string['meetingaccess_state_opening'] = 'The room is being opened to other people.';
+$string['meetingaccess_state_refused'] = 'Google Meet did not close the room. The people of this activity are invited, and the others join as before.';
+$string['meetingaccess_state_waiting'] = 'People are being invited. The room is closed when they are in.';
+$string['meetingaccess_stillclosed'] = 'The room is still closed to other people, until it can be opened. {$a}';
+$string['meetingaccess_you_invited'] = 'Join with the Google account {$a}: it is the one invited to this meeting.';
+$string['meetingaccess_you_link'] = 'Link another Google account';
+$string['meetingaccess_you_notinvited'] = 'Moodle did not invite you to this meeting, so you may have to ask to join.';
+$string['meetingguestlimit'] = 'Guests per meeting';
+$string['meetingguestlimit_desc'] = 'How many guests a Google Calendar event takes, the ones a person invited in Google included. Above it, teachers come first, then who is already invited, then the others in alphabetical order. The form says how many were left out: they have to ask to join.
+
+**Example**: with 200 and a course of 230 people, 30 have to ask.
+
+Google documents 200 guests per event. Raise it only if your organisation\'s edition takes more.';
+$string['meetingguests'] = 'Meeting guests';
+$string['meetingguests_count'] = 'Invited: {$a->invited}. Left out: {$a->leftout}.';
+$string['meetingguests_log_failed'] = 'the guests of the room {$a} could not be changed: the Google account of the organiser could not be used.';
+$string['meetingguests_log_givenup'] = 'the guests of the room {$a} are still in the organiser\'s Google Calendar. They could not be taken out for 180 days, and nothing tries again.';
+$string['meetingguests_log_nopermission'] = 'the guests of the room {$a} could not be changed: the organiser has to link their Google account again.';
+$string['meetingguests_log_refused'] = 'Google Calendar did not accept the guests of the room {$a}.';
+$string['meetingrule_access'] = 'Who can join without asking';
+$string['meetingrule_access_help'] = 'Who enters the meeting without asking.
+
+* **Do not change**: the room stays as it is in Google Meet.
+* **Only who takes part in this activity**: everybody enrolled who can open this activity is invited to the meeting, with the Google account they linked or with their Moodle e-mail. The room is closed to other people, who have to ask to join.
+
+**When to use each one**
+
+* The link of the class travels outside the course: "Only who takes part in this activity".
+* Guest speakers or other classes come in: "Do not change", or invite them to the event in Google Calendar, where they stay.
+
+**Example**: a course has 40 students. The class appears in the Google Calendar of the 40, with no e-mail and without one seeing the others. Somebody who got the link from a colleague asks to join and waits for you to admit them.
+
+The room is closed only after people are invited, and the list follows the enrolments and the groups. Restrictions by date, completion or grade that everybody must meet do not change it. With a restriction by role, by cohort, by another plugin or with alternatives, and while the activity is hidden, the room is not closed.';
+$string['meetingrule_access_on'] = 'Only who takes part in this activity';
 $string['meetingrule_keep'] = 'Do not change';
 $string['meetingrule_notes'] = 'Take notes with Gemini automatically';
 $string['meetingrule_notes_help'] = 'Whether Gemini takes notes by itself in each meeting of this room, as a document in the organiser\'s Google Drive.
@@ -888,6 +948,7 @@ $string['privacy:aireviews'] = 'Published AI summaries';
 $string['privacy:attendance'] = 'Attendance';
 $string['privacy:metadata:core_oauth2'] = 'The Google Meet activity makes use of the OAuth 2 subsystem to authenticate users against Google services.';
 $string['privacy:metadata:google_calendar'] = 'Calendar events and the Meet room are created and read in the user\'s Google Calendar on their behalf using their OAuth 2 authorisation.';
+$string['privacy:metadata:google_calendar:guest'] = 'When the organiser closes the meeting to people who do not take part in the activity, the e-mail address of each participant (their linked Google account or their Moodle e-mail) is added as a guest of the event. The organiser sees it, and the event appears in the participant\'s Google Calendar. The other participants do not see it.';
 $string['privacy:metadata:google_calendar:userid'] = 'The identity of the authenticated user is sent to Google Calendar to manage their events and Meet room.';
 $string['privacy:metadata:google_drive'] = 'Recordings are read from the user\'s Google Drive on their behalf using their OAuth 2 authorisation.';
 $string['privacy:metadata:google_drive:linksharing'] = 'When the site shares recordings by link, Google Drive is asked to let anyone who has the link of a recording watch it, so the voices, images and names in it are open to whoever receives that link.';
@@ -924,6 +985,13 @@ $string['privacy:metadata:googlemeet_attendance:timejoined'] = 'When the partici
 $string['privacy:metadata:googlemeet_attendance:timeleft'] = 'When the participant last left.';
 $string['privacy:metadata:googlemeet_attendance:timemodified'] = 'When the attendance was last updated.';
 $string['privacy:metadata:googlemeet_attendance:userid'] = 'The matched user.';
+$string['privacy:metadata:googlemeet_guestlists'] = 'The organisers of the Google Calendar events the plugin keeps guests on.';
+$string['privacy:metadata:googlemeet_guestlists:creatoremail'] = 'The Google account of the organiser.';
+$string['privacy:metadata:googlemeet_guestlists:creatoruserid'] = 'The organiser of the event.';
+$string['privacy:metadata:googlemeet_guests'] = 'The people invited to the meeting of an activity as guests of its Google Calendar event.';
+$string['privacy:metadata:googlemeet_guests:addresshash'] = 'A keyed code that recognises the e-mail address that was invited. The address itself is not stored.';
+$string['privacy:metadata:googlemeet_guests:timecreated'] = 'When the person was invited.';
+$string['privacy:metadata:googlemeet_guests:userid'] = 'The person who was invited.';
 $string['privacy:metadata:googlemeet_meetapi'] = 'The Google Meet REST API is read with the organiser account, for the recordings and, when it is on, for the attendance: the meeting code and the time window of the sessions are sent to Google. The attendance brings the names and Google ids of the participants.';
 $string['privacy:metadata:googlemeet_meetapi:displayname'] = 'Participant names and Google ids returned by Google Meet.';
 $string['privacy:metadata:googlemeet_notify_done'] = 'Which reminders were sent to which user. The rows of a session are deleted once it starts.';
@@ -1343,6 +1411,8 @@ $string['task_apply_meeting_rules'] = 'Apply the meeting rules of an activity to
 $string['task_calendar_delete_event'] = 'Delete the Google Calendar event of a deleted Google Meet activity';
 $string['task_calendar_update_event'] = 'Update the Google Calendar event of an edited Google Meet activity';
 $string['task_purge_trash'] = 'Purge expired recordings from the trash';
+$string['task_sync_guest_list'] = 'Update the guests of a meeting';
+$string['task_sync_guest_lists'] = 'Keep the guests of the meetings up to date';
 $string['task_sync_recordings'] = 'Sync Google Meet recordings requested by a teacher';
 $string['task_update_recording_sharing'] = 'Share or unshare recordings on Google Drive';
 $string['thereisnorecordingtoshow'] = 'There are no recorded classes yet.';

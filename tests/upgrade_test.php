@@ -29,7 +29,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
     /** @var string The last step, whose number every upgrade ends with. */
-    private const LATEST_STEP = '2026042008';
+    private const LATEST_STEP = '2026042009';
 
     /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
@@ -210,6 +210,41 @@ final class upgrade_test extends \advanced_testcase {
             $this->assertSame(1, $DB->count_records('googlemeet_rules'));
         }
         $DB->delete_records('googlemeet_rules');
+    }
+
+    /**
+     * Step 2026042009 creates the tables of the meeting guests as install.xml has them, and widens the values of a rule.
+     */
+    public function test_meeting_guests_step(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $dbman = $DB->get_manager();
+        $tables = ['googlemeet_guestlists', 'googlemeet_guests', 'googlemeet_rules'];
+        $installed = array_map(static fn(string $table): array => $DB->get_columns($table, false), $tables);
+        $indexes = array_map(static fn(string $table): array => $DB->get_indexes($table), $tables);
+        $dbman->drop_table(new \xmldb_table('googlemeet_guests'));
+        $dbman->drop_table(new \xmldb_table('googlemeet_guestlists'));
+        $rules = new \xmldb_table('googlemeet_rules');
+        foreach (['found', 'written'] as $name) {
+            $dbman->change_field_precision($rules, new \xmldb_field($name, XMLDB_TYPE_CHAR, '8'));
+        }
+        $kept = ['googlemeetid' => 1, 'rule' => 'notes', 'choice' => 'on', 'found' => 'OFF', 'written' => 'ON'];
+        $DB->insert_record('googlemeet_rules', (object)$kept);
+
+        foreach ([1, 2] as $run) {
+            set_config('version', 2026042008, 'mod_googlemeet');
+            $this->assertTrue(xmldb_googlemeet_upgrade(2026042008));
+        }
+        foreach ($tables as $i => $table) {
+            $this->assertEquals($installed[$i], $DB->get_columns($table, false), $table);
+            $columns = static fn(array $all): array => array_column($all, 'columns');
+            $this->assertEqualsCanonicalizing($columns($indexes[$i]), $columns($DB->get_indexes($table)), $table);
+        }
+        $this->assertTrue($DB->record_exists('googlemeet_rules', $kept));
+        $DB->delete_records('googlemeet_rules');
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
     }
 
     /**

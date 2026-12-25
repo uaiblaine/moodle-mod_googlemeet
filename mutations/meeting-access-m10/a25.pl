@@ -1,0 +1,1 @@
+s/            \$adding = array_slice\(\$change->add, 0, \$size, true\);/            \$adding = array_slice(\$change->add, 0, \$size, true);\n            self::record(\$list, array_intersect_key(\$change->chosen, \$change->present), self::IN);/;

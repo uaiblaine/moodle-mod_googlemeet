@@ -112,7 +112,8 @@ class meeting_rules_fake_source extends meet_api_source {
      * @return void
      */
     public function patch_space(string $name, string $setting, string $value): void {
-        $this->note('patch ' . substr(strrchr($setting, '.'), 1) . '=' . $value);
+        $keys = explode('.', $setting);
+        $this->note('patch ' . end($keys) . '=' . $value);
         $error = $this->errors[$setting] ?? '';
         if ($error === 'scope') {
             throw new scope_exception('403: Request had insufficient authentication scopes.');

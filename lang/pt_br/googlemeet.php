@@ -693,6 +693,66 @@ $string['maxupcomingevents'] = 'Próximas aulas exibidas';
 $string['maxupcomingevents_help'] = 'Quantas das próximas aulas a página da atividade e o aplicativo Moodle mostram, de 1 a 10. O cronograma completo continua disponível na página da atividade.
 
 **Exemplo**: com 3 e aulas às segundas e quartas, os alunos veem a segunda, a quarta e a segunda seguinte.';
+$string['meetingaccess'] = 'Quem pode entrar sem pedir';
+$string['meetingaccess_closedelsewhere'] = 'Outra atividade usa esta sala do Google Meet e a fechou para quem não participa dela. Os alunos desta atividade podem precisar pedir para entrar.';
+$string['meetingaccess_desc'] = 'Permite que o organizador de uma atividade feche a sala do Google Meet para quem não participa dela, pelo formulário da atividade.
+
+* **Marcado**: o formulário tem a escolha "Quem pode entrar sem pedir". Ela começa em "Não alterar", então nenhuma sala é fechada até alguém escolher.
+* **Desmarcado**: a escolha não aparece. As salas fechadas antes voltam a abrir, e as pessoas que o plugin convidou saem dos eventos.
+
+**Quando usar**
+
+* Os links das aulas circulam fora dos cursos: marque.
+* As aulas são abertas a quem tiver o link: deixe desmarcado.
+
+Marcar envia ao Google os endereços de e-mail das pessoas dessas atividades, como convidadas do evento na agenda do organizador. Exige mais uma permissão do Google, meetings.space.settings, que o Google classifica como não sensível: os organizadores que vincularam a conta antes precisam vinculá-la de novo.';
+$string['meetingaccess_held'] = 'Esta escolha não está fechando a sala. {$a}';
+$string['meetingaccess_held_empty'] = 'A atividade ainda não tem nenhum aluno que possa ser convidado.';
+$string['meetingaccess_held_ended'] = 'A última aula já passou. Novas datas na programação voltam a fechá-la.';
+$string['meetingaccess_held_event'] = 'O evento foi excluído no Google Agenda, ou é o evento de outra sala.';
+$string['meetingaccess_held_hidden'] = 'A atividade ou o curso está oculto para os alunos.';
+$string['meetingaccess_held_off'] = 'O site não oferece essa opção.';
+$string['meetingaccess_held_organiser'] = 'O organizador não pode mais conduzir esta atividade.';
+$string['meetingaccess_held_refused'] = 'O Google Agenda não aceitou os convidados.';
+$string['meetingaccess_held_restriction'] = 'A atividade tem uma restrição que não pode virar uma lista de convidados: por papel, por coorte, de outro plugin, ou uma entre várias alternativas.';
+$string['meetingaccess_held_site'] = 'A página inicial do site não tem uma lista de participantes.';
+$string['meetingaccess_others'] = 'Outras atividades que usam esta sala: {$a}. Se você a fechar, os alunos delas precisam pedir para entrar.';
+$string['meetingaccess_state_applied'] = 'A sala está fechada para outras pessoas. Verificado em {$a}.';
+$string['meetingaccess_state_notopened'] = 'O Google Meet não abriu a sala. Ela continua fechada para outras pessoas.';
+$string['meetingaccess_state_opening'] = 'A sala está sendo aberta para outras pessoas.';
+$string['meetingaccess_state_refused'] = 'O Google Meet não fechou a sala. As pessoas desta atividade estão convidadas, e as outras entram como antes.';
+$string['meetingaccess_state_waiting'] = 'As pessoas estão sendo convidadas. A sala é fechada quando elas estiverem na lista.';
+$string['meetingaccess_stillclosed'] = 'A sala continua fechada para outras pessoas, até que seja possível abri-la. {$a}';
+$string['meetingaccess_you_invited'] = 'Entre com a conta Google {$a}: é a que foi convidada para esta reunião.';
+$string['meetingaccess_you_link'] = 'Vincular outra conta Google';
+$string['meetingaccess_you_notinvited'] = 'O Moodle não convidou você para esta reunião, então pode ser preciso pedir para entrar.';
+$string['meetingguestlimit'] = 'Convidados por reunião';
+$string['meetingguestlimit_desc'] = 'Quantos convidados um evento do Google Agenda aceita, contando os que uma pessoa convidou no Google. Acima disso, os professores vêm primeiro, depois quem já foi convidado e depois os outros, em ordem alfabética. O formulário diz quantos ficaram de fora: eles precisam pedir para entrar.
+
+**Exemplo**: com 200 e um curso de 230 pessoas, 30 precisam pedir.
+
+O Google documenta 200 convidados por evento. Aumente só se a edição da sua organização aceitar mais.';
+$string['meetingguests'] = 'Convidados da reunião';
+$string['meetingguests_count'] = 'Convidados: {$a->invited}. Fora da lista: {$a->leftout}.';
+$string['meetingguests_log_failed'] = 'não foi possível mudar os convidados da sala {$a}: a conta Google do organizador não pôde ser usada.';
+$string['meetingguests_log_givenup'] = 'os convidados da sala {$a} continuam no Google Agenda do organizador. Não foi possível retirá-los por 180 dias, e não haverá novas tentativas.';
+$string['meetingguests_log_nopermission'] = 'não foi possível mudar os convidados da sala {$a}: o organizador precisa vincular a conta Google de novo.';
+$string['meetingguests_log_refused'] = 'o Google Agenda não aceitou os convidados da sala {$a}.';
+$string['meetingrule_access'] = 'Quem pode entrar sem pedir';
+$string['meetingrule_access_help'] = 'Quem entra na reunião sem pedir.
+
+* **Não alterar**: a sala fica como está no Google Meet.
+* **Só quem participa desta atividade**: todos os inscritos que podem abrir esta atividade são convidados para a reunião, com a conta Google que vincularam ou com o e-mail do Moodle. A sala fica fechada para as outras pessoas, que precisam pedir para entrar.
+
+**Quando usar cada uma**
+
+* O link da aula circula fora do curso: "Só quem participa desta atividade".
+* Palestrantes ou outras turmas participam: "Não alterar", ou convide essas pessoas no evento do Google Agenda, onde elas são mantidas.
+
+**Exemplo**: um curso tem 40 alunos. A aula aparece no Google Agenda dos 40, sem e-mail e sem que um veja os outros. Quem recebeu o link de um colega pede para entrar e espera você liberar.
+
+A sala só é fechada depois que as pessoas são convidadas, e a lista acompanha as inscrições e os grupos. Restrições por data, conclusão ou nota que todos precisam cumprir não mudam a lista. Com uma restrição por papel, por coorte, de outro plugin ou com alternativas, e enquanto a atividade está oculta, a sala não é fechada.';
+$string['meetingrule_access_on'] = 'Só quem participa desta atividade';
 $string['meetingrule_keep'] = 'Não alterar';
 $string['meetingrule_notes'] = 'Fazer anotações com o Gemini automaticamente';
 $string['meetingrule_notes_help'] = 'Se o Gemini faz anotações sozinho em cada reunião desta sala, em um documento no Google Drive do organizador.
@@ -888,6 +948,7 @@ $string['privacy:aireviews'] = 'Resumos de IA publicados';
 $string['privacy:attendance'] = 'Presença';
 $string['privacy:metadata:core_oauth2'] = 'A atividade Google Meet utiliza o subsistema OAuth 2 para autenticar os usuários nos serviços do Google.';
 $string['privacy:metadata:google_calendar'] = 'Os eventos e a sala do Meet são criados e lidos no Google Agenda do usuário, em nome dele, com a autorização OAuth 2.';
+$string['privacy:metadata:google_calendar:guest'] = 'Quando o organizador fecha a reunião para quem não participa da atividade, o endereço de e-mail de cada participante (a conta Google vinculada ou o e-mail do Moodle) é incluído como convidado do evento. O organizador o vê, e o evento aparece no Google Agenda do participante. Os outros participantes não o veem.';
 $string['privacy:metadata:google_calendar:userid'] = 'A identidade do usuário autenticado é enviada ao Google Agenda para gerenciar os eventos e a sala do Meet dele.';
 $string['privacy:metadata:google_drive'] = 'As gravações são lidas do Google Drive do usuário, em nome dele, com a autorização OAuth 2.';
 $string['privacy:metadata:google_drive:linksharing'] = 'Quando o site compartilha as gravações por link, o Google Drive é instruído a deixar qualquer pessoa com o link da gravação assisti-la; as vozes, imagens e nomes que ela contém ficam abertos a quem receber esse link.';
@@ -924,6 +985,13 @@ $string['privacy:metadata:googlemeet_attendance:timejoined'] = 'Quando o partici
 $string['privacy:metadata:googlemeet_attendance:timeleft'] = 'Quando o participante saiu pela última vez.';
 $string['privacy:metadata:googlemeet_attendance:timemodified'] = 'Quando a presença foi atualizada pela última vez.';
 $string['privacy:metadata:googlemeet_attendance:userid'] = 'O usuário associado.';
+$string['privacy:metadata:googlemeet_guestlists'] = 'Os organizadores dos eventos do Google Agenda em que o plugin mantém convidados.';
+$string['privacy:metadata:googlemeet_guestlists:creatoremail'] = 'A conta Google do organizador.';
+$string['privacy:metadata:googlemeet_guestlists:creatoruserid'] = 'O organizador do evento.';
+$string['privacy:metadata:googlemeet_guests'] = 'As pessoas convidadas para a reunião de uma atividade, como convidadas do evento no Google Agenda.';
+$string['privacy:metadata:googlemeet_guests:addresshash'] = 'Um código com chave que reconhece o endereço de e-mail convidado. O endereço em si não é guardado.';
+$string['privacy:metadata:googlemeet_guests:timecreated'] = 'Quando a pessoa foi convidada.';
+$string['privacy:metadata:googlemeet_guests:userid'] = 'A pessoa que foi convidada.';
 $string['privacy:metadata:googlemeet_meetapi'] = 'A API REST do Google Meet é lida com a conta do organizador, para as gravações e, quando ligada, para a presença: o código da reunião e o intervalo de tempo das aulas são enviados ao Google. A presença traz os nomes e os ids do Google dos participantes.';
 $string['privacy:metadata:googlemeet_meetapi:displayname'] = 'Nomes dos participantes e ids do Google retornados pelo Google Meet.';
 $string['privacy:metadata:googlemeet_notify_done'] = 'Quais lembretes foram enviados a qual usuário. As linhas de uma aula são excluídas depois que ela começa.';
@@ -1343,6 +1411,8 @@ $string['task_apply_meeting_rules'] = 'Aplicar as regras da reunião de uma ativ
 $string['task_calendar_delete_event'] = 'Excluir o evento do Google Agenda de uma atividade do Google Meet excluída';
 $string['task_calendar_update_event'] = 'Atualizar o evento do Google Agenda de uma atividade do Google Meet editada';
 $string['task_purge_trash'] = 'Limpar da lixeira as gravações expiradas';
+$string['task_sync_guest_list'] = 'Atualizar os convidados de uma reunião';
+$string['task_sync_guest_lists'] = 'Manter em dia os convidados das reuniões';
 $string['task_sync_recordings'] = 'Sincronizar as gravações do Google Meet solicitadas por um professor';
 $string['task_update_recording_sharing'] = 'Compartilhar ou deixar de compartilhar gravações no Google Drive';
 $string['thereisnorecordingtoshow'] = 'Ainda não há aulas gravadas.';

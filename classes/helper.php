@@ -95,7 +95,7 @@ class helper {
                 return true;
             }
             // A token Google no longer accepts, or any failure of its own.
-            $status = self::extract_http_status($e);
+            $status = self::http_status($e);
             if ($status === 401 || $status === 408 || $status >= 500) {
                 return true;
             }
@@ -115,7 +115,7 @@ class helper {
      * @return bool
      */
     private static function is_service_not_enabled_error(\Exception $e): bool {
-        return self::extract_http_status($e) === 403
+        return self::http_status($e) === 403
             && strpos($e->getMessage(), 'Access Not Configured') !== false;
     }
 
@@ -133,7 +133,7 @@ class helper {
      */
     private static function is_transient_google_error(\Exception $e): bool {
         $message = $e->getMessage();
-        $status = self::extract_http_status($e);
+        $status = self::http_status($e);
         $hastransientreason = preg_match('/rate ?limit ?exceeded|\bbackend ?error\b/i', $message);
 
         if ($status === 403) {
@@ -152,12 +152,23 @@ class helper {
     }
 
     /**
+     * Whether Google refuses for now what it takes on another day: an account may invite so many people in so much time.
+     *
+     * @param \Exception $e Google's answer.
+     * @return bool
+     */
+    public static function is_quota_error(\Exception $e): bool {
+        return in_array(self::http_status($e), [403, 429], true)
+            && preg_match('/quota|usage ?limits|limit ?exceeded/i', $e->getMessage());
+    }
+
+    /**
      * Extract an HTTP status code from a Moodle OAuth REST exception.
      *
      * @param \Exception $e The exception to inspect.
      * @return int|null HTTP status code, or null when it is not available.
      */
-    private static function extract_http_status(\Exception $e): ?int {
+    public static function http_status(\Exception $e): ?int {
         $code = (int)$e->getCode();
         if ($code >= 400 && $code <= 599) {
             return $code;
