@@ -20,7 +20,8 @@
     The activities made for the groups of a course, one row each, and the groups that have none.
 
     loginpopup is HTML from client::print_login_popup(). Every other value is plain text. account and loginpopup are
-    empty when there is no room for the viewer to create.
+    empty when there is no room for the viewer to create. criteria is the context of mod_googlemeet/group_criteria, empty when
+    the course can be completed. hasclosed is whether an activity shown has no group of the course.
 
     Example context (json):
     {
@@ -31,14 +32,15 @@
         "loginpopup": "",
         "rows": [
             {
-                "cmid": 12, "group": "Morning", "activity": "Class · Morning",
+                "cmid": 12, "group": "Morning", "chooseurl": "", "activity": "Class · Morning",
                 "url": "https://example.com/mod/googlemeet/view.php?id=12", "nextclass": "Mon. 28 Dec. 2026 08:00",
                 "isready": true, "iscopy": false, "isroomless": false, "organiser": "Organiser: Marcos Tutor", "rules": "",
                 "cancreate": false, "error": "", "created": "The room is ready, and you are its organiser.",
                 "lastrecording": "Mon. 21 Dec. 2026"
             },
             {
-                "cmid": 13, "group": "Evening", "activity": "Class · Evening",
+                "cmid": 13, "group": "Closed: its group is not in this course", "activity": "Class · Evening",
+                "chooseurl": "https://example.com/course/modedit.php?update=13",
                 "url": "https://example.com/mod/googlemeet/view.php?id=13", "nextclass": "Mon. 28 Dec. 2026 19:00",
                 "isready": false, "iscopy": false, "isroomless": true, "organiser": "", "rules": "Record automatically: On",
                 "cancreate": true, "error": "Google did not create the room. Try again in a moment.",
@@ -47,10 +49,13 @@
         ],
         "hasmissing": true,
         "missing": [{"group": "Saturday", "elsewhere": "Has another activity: Revision"}],
+        "hasclosed": true,
+        "criteria": {"text": "Nobody outside its group can complete the course.", "advice": "Do not select it.", "url": ""},
         "addurl": "https://example.com/mod/googlemeet/groups_add.php?id=12"
     }
 }}
 <div id="googlemeet-groups">
+{{#criteria}}<div class="alert alert-warning">{{> mod_googlemeet/group_criteria}}</div>{{/criteria}}
 {{#account}}<p>{{account}}</p>{{/account}}
 {{#loginpopup}}
 <p>{{#str}} groupset_login, mod_googlemeet {{/str}}</p>
@@ -70,7 +75,7 @@
         <tbody>
             {{#rows}}
             <tr id="googlemeet-group-{{cmid}}">
-                <td class="cell c0 googlemeet-people-name">{{group}}</td>
+                <td class="cell c0 googlemeet-people-name">{{group}}{{#chooseurl}} <a class="d-block" href="{{chooseurl}}">{{#str}} groupset_choosegroup, mod_googlemeet {{/str}}<span class="visually-hidden"> {{activity}}</span></a>{{/chooseurl}}</td>
                 <td class="cell c1" data-label="{{#str}} groupset_col_next, mod_googlemeet {{/str}}">{{nextclass}}</td>
                 <td class="cell c2" data-label="{{#str}} groupset_col_room, mod_googlemeet {{/str}}">
                     <div class="googlemeet-groups-room">
@@ -110,6 +115,9 @@
     <li>{{group}}{{#elsewhere}} <span class="text-muted">({{elsewhere}})</span>{{/elsewhere}}</li>
     {{/missing}}
 </ul>
-{{#addurl}}<p><a class="btn btn-secondary" href="{{addurl}}">{{#str}} groupset_add, mod_googlemeet {{/str}}</a></p>{{/addurl}}
+{{#addurl}}
+{{#hasclosed}}<p>{{#str}} groupset_closed_note, mod_googlemeet {{/str}}</p>{{/hasclosed}}
+<p><a class="btn btn-secondary" href="{{addurl}}">{{#str}} groupset_add, mod_googlemeet {{/str}}</a></p>
+{{/addurl}}
 {{/hasmissing}}
 </div>

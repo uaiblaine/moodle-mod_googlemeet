@@ -1,0 +1,1 @@
+s/\$mayany \= \!\$foreverybody \&\& /\$mayany = /;

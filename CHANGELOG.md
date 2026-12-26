@@ -46,6 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each group's next class, room and last recording side by side, and adds the activities that are missing with a table of names
   and class times. They start without a room, which the teacher of the group or the person who coordinates creates with one
   click; the meeting rules of the first activity wait for it. New column `googlemeet.groupset`.
+- A warning when the completion of a course asks everybody for the activity of one group, which keeps the other people from ever
+  completing the course: on the page "Groups", and right after the conditions are saved.
+- The page of an activity made together with others says how many groups have none, to who may add them, and the page "Groups"
+  leads to the settings of an activity whose group is not in the course.
 - The room of an activity can be created later: on its page, by whoever clicks "Create the room", who becomes its
   organiser. The form has "Create the room later"; an activity whose room Google did not create, which could not
   even be saved again, and a copy that still has the room of its source have the button too. Students read that
@@ -193,6 +197,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - The settings form did not show why it refused a series of sessions longer than a year.
+- A course imported twice into another one, or a backup restored over its own course, mixed or lost the sets of activities for
+  groups. The activities that come together are now a set of their own.
+- The meeting rules of the activity of a group disappeared, without a word, in a copy of the course. They wait for the new room.
+- An activity whose group did not come with a restore was said to have had its group deleted.
 - The viewing report and the attendance listed every student of the course in an activity restricted to a
   group, a grouping or a profile, so the others were always absent. They list whom the restrictions let in;
   a visitor who joined a class is still shown as present, and "Pair participants" offers the other students of

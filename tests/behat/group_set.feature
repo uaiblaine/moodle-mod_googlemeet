@@ -11,8 +11,8 @@ Feature: Google Meet activities for all the groups of a course
       | editor1  | Editing   | Teacher  | editor1@example.com  |
       | teacher1 | Evening   | Teacher  | teacher1@example.com |
     And the following "courses" exist:
-      | fullname | shortname |
-      | Course 1 | C1        |
+      | fullname | shortname | enablecompletion |
+      | Course 1 | C1        | 1                |
     And the following "course enrolments" exist:
       | user     | course | role           |
       | editor1  | C1     | editingteacher |
@@ -26,8 +26,8 @@ Feature: Google Meet activities for all the groups of a course
       | user     | group |
       | teacher1 | G2    |
     And the following "activities" exist:
-      | activity   | name            | intro           | course | idnumber | url                                  | creatoremail        | eventid | eventdate    | starthour | endhour |
-      | googlemeet | Algebra Morning | Bring your book | C1     | gm1      | https://meet.google.com/abc-defg-hij | editor1@example.com | ZXZlbnQ | ##tomorrow## | 10        | 11      |
+      | activity   | name            | intro           | course | idnumber | url                                  | creatoremail        | eventid | eventdate    | starthour | endhour | completion |
+      | googlemeet | Algebra Morning | Bring your book | C1     | gm1      | https://meet.google.com/abc-defg-hij | editor1@example.com | ZXZlbnQ | ##tomorrow## | 10        | 11      | 1          |
 
   @javascript
   Scenario: The activities of the other groups are added from the first one
@@ -62,3 +62,22 @@ Feature: Google Meet activities for all the groups of a course
     And I should see "Bring your book"
     And I should see "For the group Evening"
     And I should not see "See the activities of all groups"
+
+  @javascript
+  Scenario: Whoever makes the activity of one group a condition of the course is told
+    Given I am on the "Algebra Morning" "googlemeet activity editing" page logged in as "editor1"
+    And I set the field "Who this activity is for" to "Morning"
+    And I press "Save and return to course"
+    And I navigate to "Course completion" in current page administration
+    And I click on "Condition: Activity completion" "link"
+    And I set the field "- Algebra Morning" to "1"
+    When I press "Save changes"
+    Then I should see "Nobody outside that group can complete the course."
+    # Said once there, and for as long as it is true on the page of the groups.
+    And I am on the "Course 1" course page
+    And I should not see "Nobody outside that group can complete the course."
+    And I am on the "Algebra Morning" "googlemeet activity" page
+    And I follow "See the activities of all groups"
+    And I should see "Nobody outside that group can complete the course."
+    And I follow "Open \"Course completion\""
+    And I should see "Condition: Activity completion"

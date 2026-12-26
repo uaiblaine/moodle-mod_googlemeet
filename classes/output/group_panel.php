@@ -18,6 +18,7 @@ namespace mod_googlemeet\output;
 
 use mod_googlemeet\client;
 use mod_googlemeet\local\class_recordings;
+use mod_googlemeet\local\group_criteria;
 use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\group_set;
 use mod_googlemeet\local\meeting_rules;
@@ -80,18 +81,23 @@ final class group_panel {
         $account = $islogged ? $client->get_email() : '';
 
         $rows = [];
+        $hasclosed = false;
         foreach ($shown as $cmid => $member) {
             $id = (int)$member->id;
             $groupid = group_fence::group_of($member);
+            $isclosed = $groupid !== group_fence::EVERYBODY && !isset($groups[$groupid]);
+            $hasclosed = $hasclosed || $isclosed;
             $name = isset($groups[$groupid]) ? group_fence::name_of($groups[$groupid], $context) : '';
             $rows[] = [
                 'cmid' => $cmid,
                 'group' => match (true) {
                     $groupid === group_fence::EVERYBODY => get_string('group_everybody', 'googlemeet'),
-                    !isset($groups[$groupid]) => get_string('groupset_gone', 'googlemeet'),
+                    $isclosed => get_string('group_gone', 'googlemeet'),
                     $name === '' => get_string('groupset_hidden', 'googlemeet'),
                     default => $name,
                 },
+                'chooseurl' => $isclosed && has_capability('moodle/course:manageactivities', \context_module::instance($cmid))
+                    ? (new \moodle_url('/course/modedit.php', ['update' => $cmid, 'return' => 1]))->out(false) : '',
                 'activity' => format_string($member->name, true, ['context' => $context, 'escape' => false]),
                 'url' => (new \moodle_url('/mod/googlemeet/view.php', ['id' => $cmid]))->out(false),
                 'nextclass' => isset($next[$id]) ? recording_format::short_date($next[$id], 'strftimedmyhm')
@@ -120,6 +126,8 @@ final class group_panel {
             'loginpopup' => $isoffered && !$islogged ? $client->print_login_popup() : '',
             'hasmissing' => (bool)$missing,
             'missing' => $missing,
+            'hasclosed' => $hasclosed,
+            'criteria' => group_criteria::warning((int)$googlemeet->course),
             'addurl' => $mayadd && $missing
                 ? (new \moodle_url('/mod/googlemeet/groups_add.php', ['id' => $context->instanceid]))->out(false) : '',
         ];

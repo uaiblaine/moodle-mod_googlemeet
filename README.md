@@ -130,8 +130,9 @@ recordings.
   edition or a licence without it) is shown there, on the activity page and in the sync status. "Do not
   change", another room, another organiser and the deletion of the activity put back what the room had
   before, unless somebody changed it in Google meanwhile; a room that cannot be put back is named in the sync
-  status. A copy of an activity has no rules, unless they were still waiting for its room, and a room takes them from one activity only. Saving the form again
-  retries a rule that is not in force.
+  status. A copy that keeps the room of its original has no rules. One that is left without a room (the activity of a group
+  in a copy of the course) keeps them waiting, shown to whoever creates its room. A room takes rules from one activity only.
+  Saving the form again retries a rule that is not in force.
 - Optional "Who can join without asking" (`meetingaccess`, off by default): the organiser, or a site
   administrator, closes the room to people who do not take part in the activity; they have to ask to join.
   The people of the activity are invited first, as guests of its Google Calendar event, with the Google
@@ -182,7 +183,13 @@ to be changed. It takes `moodle/course:manageactivities` and `moodle/site:access
 - **A group that appears later** is listed there without an activity, and is added in the same way. An activity for everybody can be
   the first one too: it stays open to everybody.
 - **When something fails,** the activities already added stay, and sending the table again adds only the missing ones.
-- A copy of an activity in the same course does not belong to the others; a copy of the whole course has a set of its own.
+- A copy of one activity, or of a section, does not belong to the others. The activities of a copied or imported course are a set of their own,
+  each time another one.
+- **A group that has none** is counted beside the link to that page, in the activity, for whoever may add activities, once two
+  or more were made together.
+- **The completion of the course.** Core asks everybody for every activity selected in "Course completion", also for one they can
+  never enter. The page "Groups", and the next page after those conditions are saved, name the activities of groups that keep
+  other people from completing the course, and say what to select. Nothing is changed by itself.
 
 Known limits:
 
@@ -196,8 +203,9 @@ Known limits:
 - Absences follow the group as it is today: somebody who joins in week 8 is absent from weeks 1 to 7.
 - A file shared "anyone with the link" (`makerecordingspublic`) opens for whoever has its link, and an old link of the room still
   leads to its door.
-- A course completion that asks for every activity needs one criterion that everybody can meet: nobody can complete the
-  activities of the other groups.
+- A course completion that asks for the activities of the groups works for everybody only when they are the only activities
+  selected, one for each group, with "ANY selected activities to be completed", and everybody is in a group. Beside other
+  activities, leave them out.
 
 ### Recordings
 

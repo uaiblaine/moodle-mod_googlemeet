@@ -1,0 +1,1 @@
+s/\$hasclosed \= \$hasclosed \|\| \$isclosed\;//;

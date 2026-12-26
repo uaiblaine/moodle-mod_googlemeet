@@ -18,6 +18,7 @@ namespace mod_googlemeet;
 
 use mod_googlemeet\local\attendance\recording_locator_fake_meet_source;
 use mod_googlemeet\local\group_activities;
+use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\group_set;
 use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\room_creation;
@@ -212,7 +213,69 @@ final class group_panel_test extends \advanced_testcase {
         $this->assertSame(['Saturday'], array_column($this->panel()['missing'], 'group'));
 
         groups_delete_group($this->groups['morning']);
-        $this->assertSame([get_string('groupset_gone', 'googlemeet')], array_keys($this->panel()['rows']));
+        $this->assertSame([get_string('group_gone', 'googlemeet')], array_keys($this->panel()['rows']));
+    }
+
+    /**
+     * An activity whose group is not in the course is told apart, with the way to its settings for who may change them.
+     */
+    public function test_a_closed_activity(): void {
+        global $DB, $OUTPUT;
+        $closed = get_string('group_gone', 'googlemeet');
+        $panel = $this->panel();
+        $this->assertFalse($panel['hasclosed']);
+        $this->assertSame(['', ''], array_values(array_column($panel['rows'], 'chooseurl')));
+        $evening = $this->of_group('evening');
+        $cmid = (int)$this->cm_of('evening')->id;
+        $DB->set_field('googlemeet', 'groupid', group_fence::LOST, ['id' => $evening->id]);
+        $panel = $this->panel();
+        $this->assertTrue($panel['hasclosed']);
+        $this->assertSame('', $panel['rows']['Morning']['chooseurl']);
+        $this->assertStringContainsString("/course/modedit.php?update=$cmid", $panel['rows'][$closed]['chooseurl']);
+        // Its group looks like one without an activity: whoever may add one is told of the closed one first.
+        $this->assertSame(['Evening', 'Saturday'], array_column($panel['missing'], 'group'));
+        $html = fn(): string => $OUTPUT->render_from_template('mod_googlemeet/group_panel', $this->panel());
+        $this->assertStringContainsString(get_string('groupset_closed_note', 'googlemeet'), $html());
+
+        $this->set_permission('editingteacher', 'moodle/course:manageactivities', CAP_PROHIBIT);
+        $this->assertSame('', $this->panel()['rows'][$closed]['chooseurl']);
+        $this->assertStringNotContainsString(get_string('groupset_closed_note', 'googlemeet'), $html());
+
+        // An activity for everybody is not closed.
+        $this->set_permission('editingteacher', 'moodle/course:manageactivities', CAP_ALLOW);
+        $DB->set_field('googlemeet', 'groupid', group_fence::EVERYBODY, ['id' => $evening->id]);
+        $panel = $this->panel();
+        $this->assertFalse($panel['hasclosed']);
+        $this->assertSame(['', ''], array_values(array_column($panel['rows'], 'chooseurl')));
+    }
+
+    /**
+     * The page of an activity says how many groups have none, to who may add them.
+     */
+    public function test_groups_that_have_none(): void {
+        global $DB;
+        $line = fn(): string => view_page::group_line($this->stored(), $this->context);
+        $says = static fn(int $count): string => '(' . get_string('groupset_all_missing', 'googlemeet', $count) . ')';
+        $this->assertStringContainsString($says(1), $line());
+        $this->getDataGenerator()->create_group(['courseid' => $this->course->id, 'name' => 'Sunday']);
+        $this->assertStringContainsString($says(2), $line());
+
+        $nothing = get_string('groupset_all_missing', 'googlemeet', '');
+        $this->set_permission('editingteacher', 'moodle/course:manageactivities', CAP_PROHIBIT);
+        $this->assertStringContainsString('groups.php', $line());
+        $this->assertStringNotContainsString($nothing, $line());
+        $this->set_permission('editingteacher', 'moodle/course:manageactivities', CAP_ALLOW);
+        $this->assertStringContainsString($says(2), $line());
+
+        // One alone was not made for the groups; and with an activity for each there is nothing to say.
+        $key = $this->stored()->groupset;
+        $this->store(['groupset' => group_set::new_key()]);
+        $this->assertStringContainsString('groups.php', $line());
+        $this->assertStringNotContainsString($nothing, $line());
+        $this->store(['groupset' => $key]);
+        $DB->set_field_select('groups', 'participation', 0, "name <> 'Morning' AND name <> 'Evening'");
+        $this->assertStringContainsString('groups.php', $line());
+        $this->assertStringNotContainsString($nothing, $line());
     }
 
     /**

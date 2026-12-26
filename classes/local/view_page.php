@@ -50,6 +50,8 @@ class view_page {
     /**
      * The group the activity is for, or that it is gone, with the way to the activities made with it.
      *
+     * Who may add activities reads there how many groups have none, since nobody opens the page of the groups to look for it.
+     *
      * @param object $googlemeet the googlemeet instance record
      * @param context_module $context its context
      * @return string HTML, '' when there is no group the viewer may know and no other activity to show them
@@ -61,10 +63,13 @@ class view_page {
         $name = group_fence::name($googlemeet, $context);
         $haspanel = group_set::may_open($context) && ($name !== '' || group_set::is_key($googlemeet->groupset));
         if ($name !== '' || $haspanel) {
+            $members = $haspanel && group_set::may_add($googlemeet, $context) ? group_set::members($googlemeet) : [];
             $html = $OUTPUT->render_from_template('mod_googlemeet/group_line', [
                 'text' => $name === '' ? '' : get_string('group_line', 'googlemeet', $name),
                 'url' => $haspanel
                     ? (new moodle_url('/mod/googlemeet/groups.php', ['id' => $context->instanceid]))->out(false) : '',
+                // One alone was not made for the groups.
+                'missing' => count($members) > 1 ? count(group_set::missing($googlemeet, $members)) : 0,
             ]);
         }
         if (group_fence::is_closed($googlemeet)) {

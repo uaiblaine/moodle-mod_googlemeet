@@ -218,7 +218,7 @@ final class group_choice_test extends \advanced_testcase {
         groups_delete_group($this->groups['morning']);
         foreach ([(int)$this->groups['morning']->id, group_fence::LOST] as $groupid) {
             $this->store(['groupid' => $groupid]);
-            $this->assertContains('Closed: the group no longer exists', $this->offered());
+            $this->assertContains('Closed: its group is not in this course', $this->offered());
             // A save that leaves it alone does not open it.
             $this->assertSame([], $this->save(['name' => 'Still closed']));
             $this->assertEquals($groupid, $this->stored()->groupid);
