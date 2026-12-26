@@ -99,6 +99,21 @@ final class admin_status_page_test extends \advanced_testcase {
     }
 
     /**
+     * The status of a stuck analysis is written in words, not as it is stored.
+     */
+    public function test_stuck_analyses(): void {
+        global $PAGE;
+        $this->resetAfterTest();
+        $row = static fn(string $status): \stdClass => (object)['coursename' => 'Curso', 'name' => 'Sala', 'cmid' => 70,
+            'recordingname' => 'Aula 1', 'status' => $status, 'timemodified' => 1760000000, 'retrycount' => 1, 'error' => ''];
+        $page = new admin_status_page([], [$row('processing'), $row('pending')], [], []);
+        $html = $PAGE->get_renderer('core')->render($page);
+        foreach (['ai_status_processing', 'ai_status_pending'] as $label) {
+            $this->assertSame(1, substr_count($html, '<td class="cell c3">' . get_string($label, 'googlemeet') . '</td>'), $label);
+        }
+    }
+
+    /**
      * The truncation note appears once the last-sync list reaches its limit, not before.
      */
     public function test_truncated(): void {

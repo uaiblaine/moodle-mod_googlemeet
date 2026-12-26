@@ -20,6 +20,7 @@ use core\output\notification;
 use mod_googlemeet\local\attendance\clicks;
 use mod_googlemeet\local\attendance\report;
 use mod_googlemeet\local\attendance\service;
+use mod_googlemeet\local\recording_format;
 use moodle_url;
 use renderer_base;
 use single_button;
@@ -243,7 +244,7 @@ class attendance_page implements \renderable, \templatable {
             'heading' => get_string(
                 'attendance_session_heading',
                 'googlemeet',
-                userdate($this->session->eventdate, get_string('strftimedatetime', 'langconfig'))
+                recording_format::short_date((int)$this->session->eventdate, 'strftimedmyhm')
             ),
             'statuslabel' => report::status_label($sync->status ?? null),
             'statusclass' => match ($sync->status ?? null) {
@@ -285,7 +286,7 @@ class attendance_page implements \renderable, \templatable {
         $present = $row['kind'] === report::ROW_PRESENT;
         $canunlink = $this->canmanage && $present && $row['attendanceid'] && !$this->pairview;
         $matchedby = report::matchedby_label((string)$row['matchedby']);
-        $timeformat = get_string('strftimetime', 'langconfig');
+        $timeformat = get_string('strftimehm', 'googlemeet');
         return [
             'name' => (string)$row['name'],
             'organiser' => (bool)$row['organiser'],
@@ -348,7 +349,7 @@ class attendance_page implements \renderable, \templatable {
      * @return array
      */
     protected function export_pairing(moodle_url $sessionurl): array {
-        $timeformat = get_string('strftimetime', 'langconfig');
+        $timeformat = get_string('strftimehm', 'googlemeet');
         $pairurl = new moodle_url($sessionurl, ['pair' => 1]);
         $absent = [];
         $unmatched = [];
@@ -448,7 +449,7 @@ class attendance_page implements \renderable, \templatable {
         // so on later fetches.
         $canunlink = $this->canmanage && $kind === report::ROW_PRESENT && $attendanceid;
         $matchedby = report::matchedby_label((string)$row['matchedby']);
-        $timeformat = get_string('strftimetime', 'langconfig');
+        $timeformat = get_string('strftimehm', 'googlemeet');
         return [
             'name' => (string)$row['name'],
             'unmatched' => $kind === report::ROW_UNMATCHED,

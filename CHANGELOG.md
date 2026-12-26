@@ -207,6 +207,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A recording a student marked as viewed read "Viewed" to them and "Not viewed" in the viewing report. The report and
+  its download now say that the student marked it, and still count only measured viewing time.
+- The download of the viewing report printed a started recording as a number that looked like a percentage of the video.
+  It now says, like the page, "Started" and the minutes left to count as viewed.
+- The times of the attendance read "19:00 PM" in Brazilian Portuguese. They are now written as in the rest of the plugin.
+- The sync status page printed the status of a stuck AI analysis in English, as it is stored.
 - A recording Google was still preparing was announced as "No recordings found", or as "already up to date" with nothing on
   the page. The result of the sync now says that it is on its way and to sync again in a few minutes.
 - The transcript read from a Gemini notes document began with the notes, since Google now writes the title of the meeting
