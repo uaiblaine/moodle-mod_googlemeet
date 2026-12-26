@@ -45,4 +45,11 @@ interface source {
      * @throws scope_exception When the token lacks the Meet scope.
      */
     public function list_participants(string $conference): array;
+
+    /**
+     * The Google account that reads, as {@see self::list_participants()} names whoever joined with it.
+     *
+     * @return string Google id, '' when it is not known.
+     */
+    public function account(): string;
 }

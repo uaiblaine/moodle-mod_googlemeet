@@ -23,6 +23,7 @@ use mod_googlemeet\local\attendance\report;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\attendance\service;
 use mod_googlemeet\local\attendance\source;
+use mod_googlemeet\local\google_accounts;
 use mod_googlemeet\task\fetch_attendance;
 use mod_googlemeet\tests\attendance_source_double;
 use mod_googlemeet\tests\impatient_file_lock_factory;
@@ -85,6 +86,14 @@ final class attendance_rules_test extends \advanced_testcase {
         $this->luis = $gen->create_and_enrol($this->course, 'student', ['firstname' => 'Luis', 'lastname' => 'Prado']);
         $this->googlemeet = $this->create_activity();
         $this->base = intdiv(time() - 2 * DAYSECS, HOURSECS) * HOURSECS;
+    }
+
+    /**
+     * Ask the login plugin of the site again.
+     */
+    protected function tearDown(): void {
+        google_accounts::set_loginsteps(null);
+        parent::tearDown();
     }
 
     /**
@@ -629,17 +638,29 @@ final class attendance_rules_test extends \advanced_testcase {
                 return $this->email;
             }
             /**
-             * The planned source.
+             * The id of that account.
              *
+             * @return string
+             */
+            public function get_account_id(): string {
+                return 'users/900';
+            }
+            /**
+             * The planned source, told the account that reads.
+             *
+             * @param string $account Google id.
              * @return meet_api_source
              */
-            public function get_attendance_source(): meet_api_source {
+            public function get_attendance_source(string $account = ''): meet_api_source {
+                $this->source->reader = $account;
                 return $this->source;
             }
         };
         $task->client->source = new class ($t) extends meet_api_source {
             /** @var int Meeting start. */
             private $start;
+            /** @var string Google id of the account that reads. */
+            public $reader = '';
             /**
              * Constructor.
              *
@@ -647,6 +668,14 @@ final class attendance_rules_test extends \advanced_testcase {
              */
             public function __construct(int $start) {
                 $this->start = $start;
+            }
+            /**
+             * The account the client named.
+             *
+             * @return string
+             */
+            public function account(): string {
+                return $this->reader;
             }
             /**
              * One meeting.
@@ -667,7 +696,9 @@ final class attendance_rules_test extends \advanced_testcase {
              */
             public function list_participants(string $conference): array {
                 return [['type' => 'signedin', 'displayname' => 'Ana Costa', 'googleuserid' => 'users/1', 'email' => '',
-                    'sessions' => [[$this->start, $this->start + 60]]]];
+                    'sessions' => [[$this->start, $this->start + 60]]],
+                    ['type' => 'signedin', 'displayname' => 'Ollie', 'googleuserid' => 'users/900', 'email' => '',
+                    'sessions' => [[$this->start, $this->start + 120]]]];
             }
         };
         scope::after_login((int)$this->teacher->id);
@@ -700,7 +731,172 @@ final class attendance_rules_test extends \advanced_testcase {
         $task->client->email = 'Organiser@Example.com';
         $run();
         $this->assertSame(service::STATUS_DONE, $this->due($sid)->status);
-        $this->assertSame(['Ana Costa' => 60], $this->seconds($sid));
+        $this->assertSame(['Ana Costa' => 60, 'Ollie' => 120], $this->seconds($sid));
+        // The account that read is the organiser's, whatever it is called in Google.
+        $this->assertSame((int)$this->teacher->id, (int)$this->row($sid, 'users/900')->userid);
+    }
+
+    /**
+     * Whoever joined with the account that read the meeting is its organiser, by neither name nor e-mail.
+     */
+    public function test_the_organiser_is_told_by_the_account_that_reads(): void {
+        global $DB;
+        $sid = $this->session($this->base);
+        $at = [[$this->base, $this->base + 600]];
+        $people = [$this->person('Prof O', 'users/900', $at), $this->person('Somebody', 'users/901', $at),
+            $this->person('Phone of a visitor', '', $at)];
+        $source = $this->source([[$this->base, $this->base + HOURSECS, $people]]);
+
+        // Not told which account reads: the anonymous participant, who has no id either, is nobody.
+        $this->assertSame(service::STATUS_DONE, $this->read($sid, $source));
+        $this->assertSame(0, (int)$this->row($sid, 'users/900')->userid);
+        $this->assertSame(3, $DB->count_records('googlemeet_attendance', ['eventid' => $sid, 'userid' => 0]));
+
+        $source->account = 'users/900';
+        $this->read($sid, $source);
+        $row = $this->row($sid, 'users/900');
+        $this->assertSame([(int)$this->teacher->id, service::MATCH_ORGANISER], [(int)$row->userid, $row->matchedby]);
+        $this->assertSame(2, $DB->count_records('googlemeet_attendance', ['eventid' => $sid, 'userid' => 0]));
+
+        // An organiser who is not enrolled (an administrator who holds the room) is staff who came, not a student.
+        $admin = get_admin();
+        $DB->set_field('googlemeet', 'creatoruserid', $admin->id, ['id' => $this->googlemeet->id]);
+        $this->read($sid, $source);
+        $googlemeet = $DB->get_record('googlemeet', ['id' => $this->googlemeet->id]);
+        $came = static fn(array $rows): array => array_values(array_map('intval', array_column(array_filter(
+            $rows,
+            static fn(array $row): bool => $row['kind'] === report::ROW_PRESENT
+        ), 'userid')));
+        $this->assertSame([(int)$admin->id], $came(report::staff_rows($googlemeet, $sid, (int)$admin->id)));
+        $this->assertSame([], $came(report::session_rows($googlemeet, $sid, null, (int)$admin->id)));
+
+        // Unlinked by mistake, they can be linked again, by a teacher too, and the next class keeps it.
+        $link = fn(int $eventid, int $userid) => service::link_manually(
+            $googlemeet,
+            (int)$this->row($eventid, 'users/900')->id,
+            $userid,
+            (int)$this->teacher->id
+        );
+        $link($sid, 0);
+        $this->assertSame([], $came(report::staff_rows($googlemeet, $sid, (int)$admin->id)));
+        $this->assertArrayHasKey((int)$admin->id, report::link_candidates($googlemeet, (int)$this->teacher->id));
+        $link($sid, (int)$admin->id);
+        $this->assertSame([(int)$admin->id], $came(report::staff_rows($googlemeet, $sid, (int)$admin->id)));
+        $next = $this->session($this->base + DAYSECS);
+        $later = [[$this->base + DAYSECS, $this->base + DAYSECS + 600]];
+        $source = $this->source([[$this->base + DAYSECS, $this->base + DAYSECS + HOURSECS,
+            [$this->person('Prof O', 'users/900', $later)]]]);
+        $this->read($next, $source);
+        $this->assertSame((int)$admin->id, (int)$this->row($next, 'users/900')->userid);
+        // Nobody else enters the list of people to choose from.
+        $this->assertArrayNotHasKey(
+            (int)$this->getDataGenerator()->create_user()->id,
+            report::link_candidates($googlemeet, (int)$this->teacher->id)
+        );
+
+        // Where a restriction keeps people out, one of them may have visited; the organiser is no visitor.
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        $DB->set_field('course_modules', 'availability', json_encode(\core_availability\tree::get_root_json(
+            [\availability_group\condition::get_json((int)$group->id)]
+        )), ['id' => get_coursemodule_from_instance('googlemeet', $googlemeet->id)->id]);
+        rebuild_course_cache($this->course->id, true);
+        $visitors = report::link_visitors($googlemeet, (int)$this->teacher->id);
+        $this->assertArrayHasKey((int)$this->ana->id, $visitors);
+        $this->assertArrayNotHasKey((int)$admin->id, $visitors);
+    }
+
+    /**
+     * Whoever proved to the site that a Google account is theirs is told by it, with each of their accounts, whatever
+     * they are called in Google; a name that is another student's does not take the presence.
+     */
+    public function test_people_are_told_by_the_accounts_they_proved(): void {
+        $sid = $this->session($this->base);
+        $at = [[$this->base, $this->base + 600]];
+        $source = $this->source([[$this->base, $this->base + HOURSECS, [$this->person('Lulu', 'users/501', $at),
+            $this->person('Ana Costa', 'users/502', $at), $this->person('Nobody we know', 'users/503', $at)]]]);
+        $matched = fn(): array => array_map(fn(string $gid): array => [
+            (int)$this->row($sid, $gid)->userid, $this->row($sid, $gid)->matchedby], ['users/501', 'users/502', 'users/503']);
+
+        // Nobody proved anything: the name is all there is.
+        google_accounts::set_loginsteps(static fn(array $subs): array => []);
+        $this->read($sid, $source);
+        $this->assertSame([[0, ''], [(int)$this->ana->id, 'name'], [0, '']], $matched());
+
+        // Both accounts are Luis's, the second one named after Ana.
+        $luis = (int)$this->luis->id;
+        google_accounts::set_loginsteps(static fn(array $subs): array => array_intersect_key(
+            ['501' => $luis, '502' => $luis, '777' => $luis],
+            array_flip($subs)
+        ));
+        $this->read($sid, $source);
+        $this->assertSame([[$luis, service::MATCH_ACCOUNT], [$luis, service::MATCH_ACCOUNT], [0, '']], $matched());
+        // Two accounts at once are one person: the time is counted once.
+        $this->assertSame(['Ana Costa' => 0, 'Lulu' => 600, 'Nobody we know' => 600], $this->seconds($sid));
+    }
+
+    /**
+     * An account proved by somebody who does not take part here is nobody's: nobody outside the class is named, and
+     * a namesake in the class does not take the presence. The teacher tells who it was.
+     */
+    public function test_an_account_of_somebody_who_is_not_in_the_class(): void {
+        $sid = $this->session($this->base);
+        $at = [[$this->base, $this->base + 600]];
+        $parent = $this->getDataGenerator()->create_user();
+        $old = $this->getDataGenerator()->create_and_enrol($this->course, 'student', [], 'manual', 0, 0, ENROL_USER_SUSPENDED);
+        google_accounts::set_loginsteps(static fn(array $subs): array => ['501' => $parent->id, '502' => $old->id]);
+        $this->read($sid, $this->source([[$this->base, $this->base + HOURSECS, [
+            $this->person('Family laptop', 'users/501', $at), $this->person('Ana Costa', 'users/502', $at)]]]));
+        $this->assertSame(0, (int)$this->row($sid, 'users/501')->userid);
+        $row = $this->row($sid, 'users/502');
+        $this->assertSame([0, ''], [(int)$row->userid, $row->matchedby]);
+        service::link_manually($this->googlemeet, (int)$row->id, (int)$this->ana->id);
+        $this->assertSame((int)$this->ana->id, (int)$this->row($sid, 'users/502')->userid);
+    }
+
+    /**
+     * What a teacher decided about an account wins over what its owner proved.
+     */
+    public function test_a_teachers_decision_wins_over_a_proved_account(): void {
+        $first = $this->session($this->base);
+        $second = $this->session($this->base + DAYSECS);
+        $luis = (int)$this->luis->id;
+        google_accounts::set_loginsteps(static fn(array $subs): array => ['501' => $luis]);
+        $read = function (int $sid, int $start): array {
+            $this->read($sid, $this->source([[$start, $start + HOURSECS,
+                [$this->person('Room 3', 'users/501', [[$start, $start + 600]])]]]));
+            $row = $this->row($sid, 'users/501');
+            return [(int)$row->userid, $row->matchedby];
+        };
+        $this->assertSame([$luis, service::MATCH_ACCOUNT], $read($first, $this->base));
+        service::link_manually($this->googlemeet, (int)$this->row($first, 'users/501')->id, 0);
+        $this->assertSame([0, ''], $read($second, $this->base + DAYSECS));
+
+        service::link_manually($this->googlemeet, (int)$this->row($second, 'users/501')->id, (int)$this->ana->id);
+        $this->assertSame([(int)$this->ana->id, service::MATCH_MANUAL], $read($second, $this->base + DAYSECS));
+    }
+
+    /**
+     * What a teacher decided about the organiser's Google account stays, in this session and in later ones.
+     */
+    public function test_a_teachers_decision_about_the_organisers_account_wins(): void {
+        $first = $this->session($this->base);
+        $second = $this->session($this->base + DAYSECS);
+        $read = function (int $sid, int $start): int {
+            $person = $this->person('Shared laptop', 'users/900', [[$start, $start + 600]]);
+            $source = $this->source([[$start, $start + HOURSECS, [$person]]]);
+            $source->account = 'users/900';
+            $this->read($sid, $source);
+            return (int)$this->row($sid, 'users/900')->userid;
+        };
+        $this->assertSame((int)$this->teacher->id, $read($first, $this->base));
+
+        // A student used the teacher's computer in class.
+        service::link_manually($this->googlemeet, (int)$this->row($first, 'users/900')->id, (int)$this->ana->id);
+        $this->assertSame((int)$this->ana->id, $read($first, $this->base));
+        $this->assertSame((int)$this->ana->id, $read($second, $this->base + DAYSECS));
+
+        service::link_manually($this->googlemeet, (int)$this->row($second, 'users/900')->id, 0);
+        $this->assertSame(0, $read($second, $this->base + DAYSECS));
     }
 
     /**

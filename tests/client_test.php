@@ -221,18 +221,48 @@ final class client_test extends \advanced_testcase {
         $info = $second->get_cached_userinfo();
         $this->assertSame('Ana Docente', $info['name']);
         $this->assertSame(base64_encode('JPEGDATA'), $info['picture']);
+        // The id of the account, as Meet names its people, comes with the e-mail.
+        $this->assertSame('users/104', $second->get_account_id());
         $this->assertSame(1, client_test_fake_oauth_client::$userinfocalls);
 
         // Purging (logout / relink) forces a refetch.
         client::purge_userinfo_cache();
         $third = $reflection->newInstanceWithoutConstructor();
-        $third->get_email();
+        client_test_fake_oauth_client::$sub = null;
+        $this->assertSame('teacher@example.com', $third->get_email());
+        $this->assertSame('', $third->get_account_id());
+        client_test_fake_oauth_client::$sub = '104';
         $this->assertSame(2, client_test_fake_oauth_client::$userinfocalls);
 
         // Not logged in: no request, empty email, cache purged.
         client_test_fake_oauth_client::$loggedin = false;
         $fourth = $reflection->newInstanceWithoutConstructor();
         $this->assertSame('', $fourth->get_email());
+        $this->assertSame('', $fourth->get_account_id());
         $this->assertSame(2, client_test_fake_oauth_client::$userinfocalls);
+    }
+
+    /**
+     * The source of the attendance knows the account it was told, and none when it was told none.
+     */
+    public function test_the_attendance_source_is_told_its_account(): void {
+        $client = new class extends client {
+            /**
+             * No Google behind it.
+             */
+            public function __construct() {
+            }
+
+            /**
+             * A login that asks nothing.
+             *
+             * @return \core\oauth2\client
+             */
+            protected function get_user_oauth_client() {
+                return (new \ReflectionClass(\core\oauth2\client::class))->newInstanceWithoutConstructor();
+            }
+        };
+        $this->assertSame('users/104', $client->get_attendance_source('users/104')->account());
+        $this->assertSame('', $client->get_attendance_source()->account());
     }
 }

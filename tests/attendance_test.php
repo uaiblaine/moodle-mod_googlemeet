@@ -253,7 +253,8 @@ final class attendance_test extends \advanced_testcase {
         $this->assertSame('late', report::kind_label('late<'));
 
         $methods = ['email' => 'attendance_matchedby_email', 'googleuser' => 'attendance_matchedby_googleuser',
-            'name' => 'attendance_matchedby_name', service::MATCH_MANUAL => 'attendance_matchedby_manual',
+            'name' => 'attendance_matchedby_name', service::MATCH_ORGANISER => 'attendance_matchedby_organiser',
+            service::MATCH_ACCOUNT => 'attendance_matchedby_account', service::MATCH_MANUAL => 'attendance_matchedby_manual',
             service::MATCH_UNLINKED => 'attendance_matchedby_unlinked'];
         foreach ($methods as $method => $key) {
             $this->assertSame(get_string($key, 'googlemeet'), report::matchedby_label($method));

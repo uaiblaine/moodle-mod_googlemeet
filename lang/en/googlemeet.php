@@ -216,7 +216,7 @@ $string['attendance_activity'] = 'Read real attendance from Google Meet';
 $string['attendance_activity_disabled'] = 'Attendance is not enabled for this activity. <a href="{$a}">Enable it in the activity settings</a>.';
 $string['attendance_activity_help'] = 'After each session, reads from Google Meet who joined, when and for how long, and matches them to the people enrolled in the course.
 
-* Matching uses the e-mail when Google gives it, a Google account already linked in this activity, and the name.
+* People are matched by their Google account when it is known: the organiser\'s, one already linked in this activity, or one somebody proved in the login of the site. Otherwise by the name.
 * Whoever is not matched is listed apart, and you can link them by hand.
 * Teachers appear in a list of their own.
 
@@ -258,7 +258,7 @@ $string['attendance_counts'] = '{$a->matched} matched of {$a->total}';
 $string['attendance_download'] = 'Download attendance';
 $string['attendance_header'] = 'Attendance';
 $string['attendance_heading'] = 'Real attendance (Google Meet)';
-$string['attendance_heading_desc'] = 'Who joined each live session, when and for how long, read from the Google Meet REST API after the session ends. Google returns only the meetings organised by the account linked in the activity, and usually gives names and Google ids rather than e-mail addresses: people are matched mostly by name, and a teacher links the rest by hand.';
+$string['attendance_heading_desc'] = 'Who joined each live session, when and for how long, read from the Google Meet REST API after the session ends. Google returns only the meetings organised by the account linked in the activity, and usually gives names and Google ids rather than e-mail addresses: people are matched by their Google account when it is known, otherwise by name, and a teacher links the rest by hand.';
 $string['attendance_intro'] = 'Who joined each live session, read from Google Meet after the session ends. Durations add up all the times each person was in the room.';
 $string['attendance_kind_absent'] = 'Did not attend';
 $string['attendance_kind_present'] = 'Attended';
@@ -274,10 +274,12 @@ $string['attendance_linked'] = 'Participant linked. The same Google account will
 $string['attendance_login_needed'] = 'Log in with the Google account that organises the meetings to read their attendance.';
 $string['attendance_matched'] = 'Participants already matched';
 $string['attendance_matched_intro'] = 'A match by name can be wrong when two people have similar names. Move the participant to the student who really joined, or unpair them to leave them unmatched.';
+$string['attendance_matchedby_account'] = 'by Google account';
 $string['attendance_matchedby_email'] = 'by e-mail';
-$string['attendance_matchedby_googleuser'] = 'by Google account';
+$string['attendance_matchedby_googleuser'] = 'linked in another session';
 $string['attendance_matchedby_manual'] = 'linked by hand';
 $string['attendance_matchedby_name'] = 'by name';
+$string['attendance_matchedby_organiser'] = 'by the organiser\'s Google account';
 $string['attendance_matchedby_unlinked'] = 'unlinked by a teacher';
 $string['attendance_move'] = 'Move to another student';
 $string['attendance_move_choose'] = 'Choose the student this participant really is.';

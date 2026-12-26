@@ -97,9 +97,10 @@ class recording_locator_testable_client extends client {
     /**
      * The Meet double; get_recording_locator() still decides whether to use it.
      *
+     * @param string $account Google id of the account that reads.
      * @return meet_api_source
      */
-    public function get_attendance_source(): meet_api_source {
+    public function get_attendance_source(string $account = ''): meet_api_source {
         return $this->fakemeet;
     }
 }

@@ -156,11 +156,13 @@ class client {
     /**
      * Meet REST API attendance source authenticated as the current user.
      *
+     * @param string $account {@see self::get_account_id()}, for a reader that has to tell the organiser among the people.
      * @return \mod_googlemeet\local\attendance\meet_api_source
      */
-    public function get_attendance_source(): \mod_googlemeet\local\attendance\meet_api_source {
+    public function get_attendance_source(string $account = ''): \mod_googlemeet\local\attendance\meet_api_source {
         return new \mod_googlemeet\local\attendance\meet_api_source(
-            new \mod_googlemeet\local\attendance\meet_rest($this->get_user_oauth_client())
+            new \mod_googlemeet\local\attendance\meet_rest($this->get_user_oauth_client()),
+            $account
         );
     }
 
@@ -384,7 +386,8 @@ class client {
      * Avoids the userinfo + avatar HTTP requests on every page load of a linked teacher.
      * Entries live for an hour (cache TTL) and are purged on logout/relink.
      *
-     * @return array|null ['username' => email, 'name' => full name, 'picture' => base64 jpeg] or null.
+     * @return array|null ['username' => email, 'id' => Google's id of the account, 'name' => full name,
+     *                    'picture' => base64 jpeg] or null.
      */
     public function get_cached_userinfo(): ?array {
         if (!$this->check_login()) {
@@ -398,13 +401,17 @@ class client {
             return $cached;
         }
 
-        $userinfo = $this->get_user_oauth_client()->get_userinfo();
+        $oauth = $this->get_user_oauth_client();
+        $userinfo = $oauth->get_userinfo();
         if (empty($userinfo) || !is_array($userinfo)) {
             return null;
         }
+        // The mapping of core leaves the id out; the answer it was made from is kept, so this asks nothing again.
+        $raw = $oauth->get_raw_userinfo();
 
         $data = [
             'username' => (string)($userinfo['username'] ?? ''),
+            'id' => (string)($raw->sub ?? ''),
             'name' => trim(($userinfo['firstname'] ?? '') . ' ' . ($userinfo['lastname'] ?? '')),
             'picture' => !empty($userinfo['picture']) ? base64_encode($userinfo['picture']) : '',
         ];
@@ -2006,5 +2013,17 @@ class client {
     public function get_email() {
         $userinfo = $this->get_cached_userinfo();
         return $userinfo['username'] ?? '';
+    }
+
+    /**
+     * The id of the logged in Google account, as the Meet API names whoever joined a meeting with it.
+     *
+     * It comes from the answer that gave {@see self::get_email()}, so both speak of the same account.
+     *
+     * @return string users/<id>, or '' when no account is logged in or Google did not say its id.
+     */
+    public function get_account_id(): string {
+        $id = $this->get_cached_userinfo()['id'] ?? '';
+        return $id === '' ? '' : 'users/' . $id;
     }
 }

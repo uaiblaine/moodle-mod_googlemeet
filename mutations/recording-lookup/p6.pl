@@ -1,1 +1,1 @@
-s/\n\s*\|\| !isset\(self::get_candidates\(\$googlemeet\)\[\(int\)\$decision->userid\]\)//;
+s/\n\s*\|\| !isset\(self::get_matchable\(\$googlemeet\)\[\(int\)\$decision->userid\]\)//;
