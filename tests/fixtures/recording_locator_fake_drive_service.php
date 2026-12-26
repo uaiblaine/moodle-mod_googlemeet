@@ -117,7 +117,16 @@ class recording_locator_fake_drive_service {
                 } else {
                     $kind = 'docs';
                 }
-                return json_decode(json_encode(['files' => $this->lists[$kind] ?? []]));
+                $files = $this->lists[$kind] ?? [];
+                if ($kind === 'folders') {
+                    // A folder with a name is found by that name, and answers it only when the name is asked for.
+                    $files = array_filter($files, static fn(array $folder): bool => !isset($folder['name'])
+                        || str_contains($q, '"' . $folder['name'] . '"'));
+                    if (!preg_match('/[(,]name\b/', (string)($params['fields'] ?? ''))) {
+                        $files = array_map(static fn(array $folder): array => array_diff_key($folder, ['name' => '']), $files);
+                    }
+                }
+                return json_decode(json_encode(['files' => array_values($files)]));
             case 'filemetadata':
                 $file = $this->files[$params['fileid']] ?? null;
                 if ($file === null) {

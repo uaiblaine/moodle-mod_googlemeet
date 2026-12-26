@@ -1,0 +1,1 @@
+s/\$linessince <= 3 && //;

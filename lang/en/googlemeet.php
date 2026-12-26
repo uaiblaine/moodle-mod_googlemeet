@@ -325,7 +325,7 @@ $string['attendanceenabled_desc'] = 'Adds to the settings of each activity the o
 * Teachers who linked their account before that permission was requested are asked to link it again.
 
 It stores the names and the times of the people in the meeting, people from outside the course included: tell the participants before turning it on.';
-$string['autosync_authalert_action_api'] = 'Enable the Google Drive/Calendar API in the Google Cloud Console';
+$string['autosync_authalert_action_api'] = 'Turn on the Google Calendar API, the Google Drive API and the Google Meet API in the Google Cloud console';
 $string['autosync_authalert_action_token'] = 'Re-link the Google account from a Google Meet activity';
 $string['autosync_authalert_body'] = 'Google Meet auto-sync is blocked.
 
@@ -735,8 +735,7 @@ $string['isnotcreatoremail'] = 'Only the Google account of the organiser can syn
 $string['issuerid'] = 'OAuth service';
 $string['issuerid_desc'] = 'The Google service that Moodle uses to reach Google Calendar and Google Drive, created in "Site administration > Server > OAuth 2 services". Until one is chosen nobody can link a Google account and no room can be created.
 
-* In the Google Cloud project, enable the Google Calendar API and the Google Drive API.
-* Enable the Google Meet REST API as well when "Where to look for recordings" includes the Google Meet meeting record, or "Enable real attendance" is on.
+In the Google Cloud project, turn on the Google Calendar API, the Google Drive API and the Google Meet API.
 
 [How to set up the Google service](https://github.com/uaiblaine/moodle-mod_googlemeet#google-cloud-setup)';
 $string['lastsync'] = 'Last sync:';
@@ -842,7 +841,7 @@ $string['meetingaccess_desc'] = 'Lets the organiser of an activity close its Goo
 * Links of classes are shared outside the courses: check it.
 * Classes are open to anybody who has the link: leave it unchecked.
 
-Checking it sends the e-mail addresses of the people of those activities to Google, as guests of the event in the organiser\'s calendar. It asks for one more Google permission, meetings.space.settings, which Google classes as non-sensitive: organisers who linked their account before link it again.';
+Checking it sends the e-mail addresses of the people of those activities to Google, as guests of the event in the organiser\'s calendar. It asks for one more Google permission, meetings.space.settings, which Google classes as non-sensitive: organisers who linked their account before link it again. Google may not offer the closing to an organiser\'s account, as is the case of personal accounts.';
 $string['meetingaccess_held'] = 'This choice is not closing the room. {$a}';
 $string['meetingaccess_held_empty'] = 'The activity has no student who can be invited yet.';
 $string['meetingaccess_held_ended'] = 'The last class is over. New dates in the schedule close it again.';
@@ -857,7 +856,7 @@ $string['meetingaccess_others'] = 'Other activities that use this room: {$a}. If
 $string['meetingaccess_state_applied'] = 'The room is closed to other people. Checked on {$a}.';
 $string['meetingaccess_state_notopened'] = 'Google Meet did not open the room. It is still closed to other people.';
 $string['meetingaccess_state_opening'] = 'The room is being opened to other people.';
-$string['meetingaccess_state_refused'] = 'Google Meet did not close the room. The people of this activity are invited, and the others join as before.';
+$string['meetingaccess_state_refused'] = 'Google Meet did not close the room: the organiser\'s Google account may not offer it, as is the case of personal accounts. The people of this activity are invited, and the others join as before.';
 $string['meetingaccess_state_waiting'] = 'People are being invited. The room is closed when they are in.';
 $string['meetingaccess_stillclosed'] = 'The room is still closed to other people, until it can be opened. {$a}';
 $string['meetingaccess_you_invited'] = 'Join with the Google account {$a}: it is the one invited to this meeting.';
@@ -888,7 +887,7 @@ $string['meetingrule_access_help'] = 'Who enters the meeting without asking.
 
 **Example**: a course has 40 students. The class appears in the Google Calendar of the 40, with no e-mail and without one seeing the others. Somebody who got the link from a colleague asks to join and waits for you to admit them.
 
-The room is closed only after people are invited, and the list follows the enrolments and the groups. In the activity of a group, only the group is invited. Restrictions by date, completion or grade that everybody must meet do not change it. With a restriction by role, by cohort, by another plugin or with alternatives, and while the activity is hidden, the room is not closed.';
+The room is closed only after people are invited, and the list follows the enrolments and the groups. In the activity of a group, only the group is invited. Restrictions by date, completion or grade that everybody must meet do not change it. With a restriction by role, by cohort, by another plugin or with alternatives, and while the activity is hidden, the room is not closed. Google may also not offer this to the organiser\'s account, as is the case of personal accounts.';
 $string['meetingrule_access_on'] = 'Only who takes part in this activity';
 $string['meetingrule_keep'] = 'Do not change';
 $string['meetingrule_notes'] = 'Take notes with Gemini automatically';
@@ -1475,7 +1474,7 @@ $string['search_match_notes'] = 'Match in notes';
 $string['search_match_summary'] = 'Match in summary';
 $string['search_match_topics'] = 'Match in topics';
 $string['search_match_transcript'] = 'Match in transcript';
-$string['servicenotenabled'] = 'Google refused the request. Make sure the Google Drive API and the Google Calendar API are enabled in the Google Cloud project.';
+$string['servicenotenabled'] = 'Google refused the request. Make sure the Google Calendar API, the Google Drive API and the Google Meet API are enabled in the Google Cloud project.';
 $string['sessionexpired'] = 'Your Google session expired before the activity was saved. Log in again.';
 $string['sessionwindow_invalid'] = 'Enter whole minutes from 0 to {$a}, or leave it empty to use the site value.';
 $string['sessionwindowafter'] = 'Session window: minutes after the end';
@@ -1556,6 +1555,7 @@ $string['sync_new_recordings'] = '{$a} new recording(s) added';
 $string['sync_no_changes'] = 'Sync complete. {$a} recording(s) already up to date';
 $string['sync_no_recordings_found'] = 'Sync complete. No recordings found in Google Drive for this meeting';
 $string['sync_notloggedin'] = 'Log in to your Google account to sync the Google Meet recordings with Moodle';
+$string['sync_recordings_pending'] = 'Google is still preparing the recording of {$a} class(es). Sync again in a few minutes.';
 $string['sync_reload'] = 'Reload to see the changes';
 $string['sync_restored_recordings'] = '{$a} recording(s) restored from trash';
 $string['sync_settings'] = 'Sync settings';

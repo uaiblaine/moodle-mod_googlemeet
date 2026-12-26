@@ -325,7 +325,7 @@ $string['attendanceenabled_desc'] = 'Acrescenta às configurações de cada ativ
 * Os professores que vincularam a conta antes de essa permissão ser solicitada são convidados a vincular de novo.
 
 Guarda os nomes e os horários das pessoas na reunião, inclusive as de fora do curso: avise os participantes antes de ligar.';
-$string['autosync_authalert_action_api'] = 'Habilite a API do Google Drive/Agenda no Google Cloud Console';
+$string['autosync_authalert_action_api'] = 'Ative a Google Calendar API, a Google Drive API e a Google Meet API no console do Google Cloud';
 $string['autosync_authalert_action_token'] = 'Vincule a conta Google novamente a partir de uma atividade do Google Meet';
 $string['autosync_authalert_body'] = 'A sincronização automática do Google Meet está bloqueada.
 
@@ -735,8 +735,7 @@ $string['isnotcreatoremail'] = 'Somente a conta Google do organizador pode sincr
 $string['issuerid'] = 'Serviço OAuth';
 $string['issuerid_desc'] = 'O serviço do Google que o Moodle usa para acessar o Google Agenda e o Google Drive, criado em "Administração do site > Servidor > Serviços OAuth 2". Enquanto nenhum for escolhido, ninguém consegue vincular uma conta Google e nenhuma sala pode ser criada.
 
-* No projeto do Google Cloud, ative a Google Calendar API e a Google Drive API.
-* Ative também a Google Meet REST API quando "Onde procurar as gravações" incluir o registro da reunião no Google Meet, ou quando "Habilitar presença real" estiver ligada.
+No projeto do Google Cloud, ative a Google Calendar API, a Google Drive API e a Google Meet API.
 
 [Como configurar o serviço do Google](https://github.com/uaiblaine/moodle-mod_googlemeet#google-cloud-setup)';
 $string['lastsync'] = 'Última sincronização:';
@@ -842,7 +841,7 @@ $string['meetingaccess_desc'] = 'Permite que o organizador de uma atividade fech
 * Os links das aulas circulam fora dos cursos: marque.
 * As aulas são abertas a quem tiver o link: deixe desmarcado.
 
-Marcar envia ao Google os endereços de e-mail das pessoas dessas atividades, como convidadas do evento na agenda do organizador. Exige mais uma permissão do Google, meetings.space.settings, que o Google classifica como não sensível: os organizadores que vincularam a conta antes precisam vinculá-la de novo.';
+Marcar envia ao Google os endereços de e-mail das pessoas dessas atividades, como convidadas do evento na agenda do organizador. Exige mais uma permissão do Google, meetings.space.settings, que o Google classifica como não sensível: os organizadores que vincularam a conta antes precisam vinculá-la de novo. O Google pode não oferecer o fechamento à conta do organizador, como é o caso de uma conta pessoal.';
 $string['meetingaccess_held'] = 'Esta escolha não está fechando a sala. {$a}';
 $string['meetingaccess_held_empty'] = 'A atividade ainda não tem nenhum aluno que possa ser convidado.';
 $string['meetingaccess_held_ended'] = 'A última aula já passou. Novas datas na programação voltam a fechá-la.';
@@ -857,7 +856,7 @@ $string['meetingaccess_others'] = 'Outras atividades que usam esta sala: {$a}. S
 $string['meetingaccess_state_applied'] = 'A sala está fechada para outras pessoas. Verificado em {$a}.';
 $string['meetingaccess_state_notopened'] = 'O Google Meet não abriu a sala. Ela continua fechada para outras pessoas.';
 $string['meetingaccess_state_opening'] = 'A sala está sendo aberta para outras pessoas.';
-$string['meetingaccess_state_refused'] = 'O Google Meet não fechou a sala. As pessoas desta atividade estão convidadas, e as outras entram como antes.';
+$string['meetingaccess_state_refused'] = 'O Google Meet não fechou a sala: a conta Google do organizador pode não oferecer isso, como é o caso de uma conta pessoal. As pessoas desta atividade estão convidadas, e as outras entram como antes.';
 $string['meetingaccess_state_waiting'] = 'As pessoas estão sendo convidadas. A sala é fechada quando elas estiverem na lista.';
 $string['meetingaccess_stillclosed'] = 'A sala continua fechada para outras pessoas, até que seja possível abri-la. {$a}';
 $string['meetingaccess_you_invited'] = 'Entre com a conta Google {$a}: é a que foi convidada para esta reunião.';
@@ -888,7 +887,7 @@ $string['meetingrule_access_help'] = 'Quem entra na reunião sem pedir.
 
 **Exemplo**: um curso tem 40 alunos. A aula aparece no Google Agenda dos 40, sem e-mail e sem que um veja os outros. Quem recebeu o link de um colega pede para entrar e espera você liberar.
 
-A sala só é fechada depois que as pessoas são convidadas, e a lista acompanha as inscrições e os grupos. Na atividade de um grupo, só o grupo é convidado. Restrições por data, conclusão ou nota que todos precisam cumprir não mudam a lista. Com uma restrição por papel, por coorte, de outro plugin ou com alternativas, e enquanto a atividade está oculta, a sala não é fechada.';
+A sala só é fechada depois que as pessoas são convidadas, e a lista acompanha as inscrições e os grupos. Na atividade de um grupo, só o grupo é convidado. Restrições por data, conclusão ou nota que todos precisam cumprir não mudam a lista. Com uma restrição por papel, por coorte, de outro plugin ou com alternativas, e enquanto a atividade está oculta, a sala não é fechada. O Google também pode não oferecer isso à conta do organizador, como é o caso de uma conta pessoal.';
 $string['meetingrule_access_on'] = 'Só quem participa desta atividade';
 $string['meetingrule_keep'] = 'Não alterar';
 $string['meetingrule_notes'] = 'Fazer anotações com o Gemini automaticamente';
@@ -1475,7 +1474,7 @@ $string['search_match_notes'] = 'Encontrado nas anotações';
 $string['search_match_summary'] = 'Encontrado no resumo';
 $string['search_match_topics'] = 'Encontrado nos tópicos';
 $string['search_match_transcript'] = 'Encontrado na transcrição';
-$string['servicenotenabled'] = 'O Google recusou a solicitação. Verifique se a Google Drive API e a Google Calendar API estão ativadas no projeto do Google Cloud.';
+$string['servicenotenabled'] = 'O Google recusou a solicitação. Verifique se a Google Calendar API, a Google Drive API e a Google Meet API estão ativadas no projeto do Google Cloud.';
 $string['sessionexpired'] = 'A sua sessão do Google expirou antes de a atividade ser salva. Faça login novamente.';
 $string['sessionwindow_invalid'] = 'Informe minutos inteiros de 0 a {$a}, ou deixe vazio para usar o valor do site.';
 $string['sessionwindowafter'] = 'Janela da aula: minutos após o término';
@@ -1556,6 +1555,7 @@ $string['sync_new_recordings'] = '{$a} nova(s) gravação(ões) adicionada(s)';
 $string['sync_no_changes'] = 'Sincronização concluída. {$a} gravação(ões) já estavam atualizadas';
 $string['sync_no_recordings_found'] = 'Sincronização concluída. Nenhuma gravação encontrada no Google Drive para esta reunião';
 $string['sync_notloggedin'] = 'Faça login na sua conta Google para sincronizar as gravações do Google Meet com o Moodle';
+$string['sync_recordings_pending'] = 'O Google ainda está preparando a gravação de {$a} aula(s). Sincronize de novo em alguns minutos.';
 $string['sync_reload'] = 'Recarregue para ver as alterações';
 $string['sync_restored_recordings'] = '{$a} gravação(ões) restaurada(s) da lixeira';
 $string['sync_settings'] = 'Configurações de sincronização';

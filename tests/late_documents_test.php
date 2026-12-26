@@ -217,6 +217,63 @@ final class late_documents_test extends \advanced_testcase {
     }
 
     /**
+     * Without a transcript of its own, a recording takes the one Google wrote inside its notes document, and nothing
+     * of a document that has none.
+     */
+    public function test_the_transcript_inside_the_notes(): void {
+        global $DB;
+        $ages = ['last' => HOURSECS];
+        $said = "Room\nSummary\nClass notes\nRoom - Transcript\n00:00:01\nAna: Hello from the notes.";
+        $client = function (string $text, bool $caption = false) use ($ages): recording_locator_testable_client {
+            $created = gmdate('Y-m-d\TH:i:s\Z', time() - $ages['last']);
+            $file = ['id' => 'last', 'name' => 'Room - Recording', 'permissionIds' => ['owner'], 'createdTime' => $created,
+                'videoMediaMetadata' => ['durationMillis' => '2400000'], 'owners' => [['me' => true]],
+                'webViewLink' => 'https://drive.google.com/file/d/last/view'];
+            return recording_locator_testable_client::make(
+                new recording_locator_fake_drive_service(
+                    ['videos' => [$file],
+                        'docs' => [['id' => 'notes', 'name' => 'Room - Notes by Gemini', 'createdTime' => $created]],
+                        'captions' => $caption ? [['id' => 'caption', 'name' => 'Room.txt']] : []],
+                    ['last' => $file],
+                    ['notes|text/html' => '<body><h2>Summary</h2><p>Class notes</p></body>', 'notes|text/plain' => $text],
+                    ['caption' => 'Ana: Hello.']
+                ),
+                new recording_locator_fake_meet_source([], [])
+            );
+        };
+        $again = static function (array $fields) use ($DB): int {
+            $id = (int)$DB->get_field('googlemeet_recordings', 'id', ['recordingid' => 'last'], MUST_EXIST);
+            $DB->update_record('googlemeet_recordings', (object)(['id' => $id, 'transcripttext' => null,
+                'transcriptfileid' => null] + $fields));
+            return $id;
+        };
+        $expected = "00:00:01\nAna: Hello from the notes.";
+
+        // The sync that reads the texts itself: a document without a transcript, then one with it.
+        $client("Room\nSummary\nClass notes")->syncrecordings($this->googlemeet, true);
+        $this->assertSame([true, null], $this->texts('last'));
+        $again(['notestext' => null, 'notesdocid' => null]);
+        $client($said)->syncrecordings($this->googlemeet, true);
+        $this->assertSame([true, $expected], $this->texts('last'));
+
+        // The background task: the notes found now, or stored before.
+        $id = $again(['notestext' => null, 'notesdocid' => null]);
+        $client($said)->enrich_recordings($this->googlemeet, [$id]);
+        $this->assertSame([true, $expected], $this->texts('last'));
+        $again([]);
+        $client("Room\nSummary\nClass notes")->enrich_recordings($this->googlemeet, [$id]);
+        $this->assertSame([true, null], $this->texts('last'));
+        $client($said)->enrich_recordings($this->googlemeet, [$id]);
+        $this->assertSame([true, $expected], $this->texts('last'));
+
+        // A transcript of its own comes first.
+        $again([]);
+        $client($said, true)->enrich_recordings($this->googlemeet, [$id]);
+        $this->assertSame([true, 'Ana: Hello.'], $this->texts('last'));
+        $this->resetDebugging();
+    }
+
+    /**
      * The enrichment asks the same account check as the sync, and gives up on an organiser problem.
      */
     public function test_enrichment_checks_the_account(): void {

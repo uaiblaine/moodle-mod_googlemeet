@@ -23,6 +23,7 @@ use mod_googlemeet\local\sync_log;
 use mod_googlemeet\local\sync_manager;
 use mod_googlemeet\task\sync_recordings_task;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -205,6 +206,50 @@ final class sync_manager_test extends \advanced_testcase {
 
         $this->assertTrue(sync_manager::request($gm, (int)$teacher->id));
         $this->assertSame(sync_log::STATUS_ERROR, $DB->get_field(sync_log::TABLE, 'status', ['id' => $old->id]));
+    }
+
+    /**
+     * What a sync did, and the sentences its result has.
+     *
+     * @return array
+     */
+    public static function result_provider(): array {
+        $none = 'Sync complete. No recordings found in Google Drive for this meeting';
+        $uptodate = 'Sync complete. 3 recording(s) already up to date';
+        $pending = 'Google is still preparing the recording of 2 class(es). Sync again in a few minutes.';
+        $queued = 'Transcripts, notes and permissions are being processed in the background.';
+        return [
+            'nothing' => [['found' => 0, 'pending' => []], $none],
+            'nothing yet' => [['found' => 0, 'pending' => [7, 9]], $pending],
+            'no change' => [['found' => 3, 'pending' => []], $uptodate],
+            'no change yet' => [['found' => 3, 'pending' => [7, 9]], "{$uptodate}. {$pending}"],
+            'a new one' => [['found' => 1, 'inserted' => 1, 'pending' => []], "1 new recording(s) added. {$queued}"],
+            'a new one, others to come' => [
+                ['found' => 1, 'inserted' => 1, 'pending' => [7, 9]],
+                "1 new recording(s) added. {$queued} {$pending}",
+            ],
+        ];
+    }
+
+    /**
+     * The teacher reads that Google is still preparing a recording, not that there is none.
+     *
+     * @param array $stats Result of the sync.
+     * @param string $expected Message the page shows.
+     */
+    #[DataProvider('result_provider')]
+    public function test_the_result_says_what_google_is_preparing(array $stats, string $expected): void {
+        [$gm, , $teacher] = $this->make_activity();
+        $this->fake_runner($stats);
+        sync_manager::request($gm, (int)$teacher->id);
+
+        ob_start();
+        $this->runAdhocTasks(sync_recordings_task::class);
+        ob_end_clean();
+
+        $status = sync_manager::get_status($gm);
+        $this->assertSame(sync_log::STATUS_SUCCESS, $status['status']);
+        $this->assertSame($expected, $status['message']);
     }
 
     /**

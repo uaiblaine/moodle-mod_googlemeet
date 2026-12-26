@@ -272,6 +272,114 @@ final class schedule_timezone_test extends \advanced_testcase {
     }
 
     /**
+     * When the form is opened, where, and the class it offers.
+     *
+     * @return array
+     */
+    public static function first_class_provider(): array {
+        return [
+            'within an hour' => ['2026-03-10 13:20', 'Europe/London', '2026-03-10', 14],
+            'on the hour' => ['2026-03-10 13:00', 'Europe/London', '2026-03-10', 14],
+            'the last that ends the same day' => ['2026-03-10 21:59', 'Europe/London', '2026-03-10', 22],
+            'one that would end at midnight' => ['2026-03-10 22:00', 'Europe/London', '2026-03-11', 8],
+            'the hour is on the next day' => ['2026-03-10 23:30', 'Europe/London', '2026-03-11', 8],
+            // On the server it is 16:20 of the day before.
+            'already tomorrow in the east' => ['2026-03-11 01:20', 'Asia/Tokyo', '2026-03-11', 2],
+            // On the server it is 05:30 of the next day.
+            'still yesterday in the west' => ['2026-03-10 22:30', 'America/Los_Angeles', '2026-03-11', 8],
+            'the eve of a day with 23 hours' => ['2026-03-28 23:30', 'Europe/Madrid', '2026-03-29', 8],
+        ];
+    }
+
+    /**
+     * A new activity is offered an hour of class from the next full hour, on the day it starts.
+     *
+     * @param string $now Local date and time.
+     * @param string $zone Timezone of the schedule.
+     * @param string $day Day offered.
+     * @param int $hour Hour offered.
+     */
+    #[DataProvider('first_class_provider')]
+    public function test_the_first_class_offered(string $now, string $zone, string $day, int $hour): void {
+        $this->assertSame(
+            ['eventdate' => self::midnight($day, $zone), 'starthour' => $hour, 'startminute' => 0, 'endhour' => $hour + 1,
+                'endminute' => 0],
+            schedule_zone::first_class((new \DateTime($now, new \DateTimeZone($zone)))->getTimestamp(), $zone)
+        );
+    }
+
+    /**
+     * The date and the times a form shows.
+     *
+     * @param \MoodleQuickForm $mform QuickForm with its defaults.
+     * @return string Y-m-d H:i-H:i.
+     */
+    private static function times_shown(\MoodleQuickForm $mform): string {
+        $post = self::as_submitted($mform);
+        $date = $post['eventdate'];
+        return sprintf(
+            '%04d-%02d-%02d %02d:%02d-%02d:%02d',
+            $date['year'],
+            $date['month'],
+            $date['day'],
+            $post['starthour'],
+            $post['startminute'],
+            $post['endhour'],
+            $post['endminute']
+        );
+    }
+
+    /**
+     * The form of a new activity offers that class in its creator's timezone; an existing one shows its own.
+     */
+    public function test_only_a_new_activity_is_offered_times(): void {
+        global $PAGE;
+        $googlemeet = $this->create_series();
+        // It is 14:20 in Madrid.
+        $this->mock_clock_with_frozen((new \DateTime('2026-03-10 13:20', new \DateTimeZone('Europe/London')))->getTimestamp());
+
+        $PAGE = new \moodle_page();
+        $PAGE->set_url('/course/modedit.php');
+        $PAGE->set_course($this->course);
+        [, , $cw, , $data] = prepare_new_moduleinfo_data($this->course, 'googlemeet', 0);
+        $form = new \mod_googlemeet_mod_form($data, $cw->section, null, $this->course);
+        $form->set_data($data);
+        $this->assertSame(
+            '2026-03-10 15:00-16:00',
+            self::times_shown((new \ReflectionProperty(\moodleform::class, '_form'))->getValue($form))
+        );
+
+        [, $mform] = $this->open_form($googlemeet);
+        $day = schedule_zone::day((int)$googlemeet->eventdate, 'Europe/Madrid');
+        $this->assertSame("{$day} 00:30-02:00", self::times_shown($mform));
+    }
+
+    /**
+     * Late in the evening the class is offered for tomorrow, and a series saved as offered does not end before it.
+     */
+    public function test_a_new_series_repeats_until_the_offered_day(): void {
+        global $PAGE;
+        // It is 23:20 in Madrid, on a day after the real one, so that "today" of the date selector is before it.
+        $this->mock_clock_with_frozen((new \DateTime('2030-03-10 23:20', new \DateTimeZone('Europe/Madrid')))->getTimestamp());
+        $this->setUser($this->creator);
+
+        $PAGE = new \moodle_page();
+        $PAGE->set_url('/course/modedit.php');
+        $PAGE->set_course($this->course);
+        [, , $cw, , $data] = prepare_new_moduleinfo_data($this->course, 'googlemeet', 0);
+        $form = new \mod_googlemeet_mod_form($data, $cw->section, null, $this->course);
+        $form->set_data($data);
+        $post = self::as_submitted((new \ReflectionProperty(\moodleform::class, '_form'))->getValue($form));
+
+        $days = [];
+        foreach (['eventdate', 'eventenddate'] as $field) {
+            $date = $post[$field];
+            $days[$field] = sprintf('%04d-%02d-%02d', $date['year'], $date['month'], $date['day']);
+        }
+        $this->assertSame(['eventdate' => '2030-03-11', 'eventenddate' => '2030-03-11'], $days);
+    }
+
+    /**
      * The form names the timezone of the schedule only to somebody in another one.
      */
     public function test_the_form_says_which_timezone_it_is_in(): void {

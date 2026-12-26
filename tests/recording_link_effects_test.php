@@ -394,7 +394,8 @@ final class recording_link_effects_test extends \advanced_testcase {
         $doc = fn(string $id, string $name): array => ['id' => $id, 'name' => $name . ' - Notes by Gemini',
             'createdTime' => gmdate('Y-m-d\TH:i:s\Z', $this->t0 + HOURSECS)];
         $lists = ['docs' => [$doc('other', 'lesson'), $doc('own', $dated)]];
-        $exports = ['other|text/html' => '<p>Another meeting</p>', 'own|text/html' => '<p>This class</p>'];
+        $exports = ['other|text/html' => '<p>Another meeting</p>', 'own|text/html' => '<p>This class</p>',
+            'own|text/plain' => 'This class'];
         $video = fn(string $id, string $name): array => ['id' => $id, 'name' => $name, 'permissionIds' => ['owner'],
             'createdTime' => gmdate('Y-m-d\TH:i:s\Z', $this->t0 + HOURSECS),
             'videoMediaMetadata' => ['durationMillis' => '2400000'], 'webViewLink' => "https://drive.google.com/file/d/{$id}/view"];
