@@ -205,8 +205,7 @@ final class group_activities {
             throw new \coding_exception('Each activity is saved by itself, which a transaction of the caller would undo.');
         }
         schedule_zone::ensure((int)$googlemeet->id);
-        $factory = \core\lock\lock_config::get_lock_factory('mod_googlemeet');
-        $lock = $factory->get_lock('groupset_' . $courseid, self::LOCK_WAIT);
+        $lock = self::lock($courseid);
         if (!$lock) {
             throw new \moodle_exception('groupset_busy', 'googlemeet');
         }
@@ -215,6 +214,17 @@ final class group_activities {
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The lock of whoever adds or changes the activities of the groups of a course.
+     *
+     * @param int $courseid Course.
+     * @return \core\lock\lock|null Null when somebody else holds it for too long.
+     */
+    public static function lock(int $courseid): ?\core\lock\lock {
+        return \core\lock\lock_config::get_lock_factory('mod_googlemeet')->get_lock('groupset_' . $courseid, self::LOCK_WAIT)
+            ?: null;
     }
 
     /**

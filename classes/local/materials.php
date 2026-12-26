@@ -63,6 +63,33 @@ class materials {
     }
 
     /**
+     * Give an activity the files another one has in an area, in the place of its own.
+     *
+     * @param int $fromcmid Course module the files are of.
+     * @param int $tocmid Course module that gets them.
+     * @param string $area intro or attachment.
+     * @param string|null $name Only the file with this name, which goes when the first activity has none; null for all of them.
+     * @return void
+     */
+    public static function replace_files(int $fromcmid, int $tocmid, string $area, ?string $name = null): void {
+        $storage = get_file_storage();
+        $of = static fn(int $cmid): array => array_filter(
+            $storage->get_area_files(context_module::instance($cmid)->id, 'mod_googlemeet', $area, 0, 'id', $name === null),
+            static fn(\stored_file $file): bool => $name === null || $file->get_filename() === $name
+        );
+        $files = $of($fromcmid);
+        foreach ($of($tocmid) as $file) {
+            $file->delete();
+        }
+        $contextid = context_module::instance($tocmid)->id;
+        foreach ($files as $file) {
+            if (!$file->is_directory()) {
+                $storage->create_file_from_storedfile(['contextid' => $contextid], $file);
+            }
+        }
+    }
+
+    /**
      * Print the teacher-provided attachment files as a download list for students.
      *
      * Does nothing if the activity has no attachments.

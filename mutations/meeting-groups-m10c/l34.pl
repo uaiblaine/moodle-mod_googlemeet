@@ -1,0 +1,1 @@
+s/        if \(\!optional_param\(\'send\'\, 0\, PARAM_BOOL\)\) \{\n            return\;\n        \}\n        require_sesskey\(\)\;/        if (!optional_param('send', 0, PARAM_BOOL)) {\n            return;\n        }/;

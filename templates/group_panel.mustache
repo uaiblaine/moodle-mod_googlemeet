@@ -21,7 +21,8 @@
 
     loginpopup is HTML from client::print_login_popup(). Every other value is plain text. account and loginpopup are
     empty when there is no room for the viewer to create. criteria is the context of mod_googlemeet/group_criteria, empty when
-    the course can be completed. hasclosed is whether an activity shown has no group of the course.
+    the course can be completed. hasclosed is whether an activity shown has no group of the course. changeurl is empty for
+    who may not apply changes, or when there is no activity to get one.
 
     Example context (json):
     {
@@ -50,6 +51,7 @@
         "hasmissing": true,
         "missing": [{"group": "Saturday", "elsewhere": "Has another activity: Revision"}],
         "hasclosed": true,
+        "changeurl": "https://example.com/mod/googlemeet/groups_change.php?id=12",
         "criteria": {"text": "Nobody outside its group can complete the course.", "advice": "Do not select it.", "url": ""},
         "addurl": "https://example.com/mod/googlemeet/groups_add.php?id=12"
     }
@@ -108,6 +110,7 @@
         </tbody>
     </table>
 </div>
+{{#changeurl}}<p><a class="btn btn-secondary" href="{{changeurl}}">{{#str}} groupset_change, mod_googlemeet {{/str}}</a></p>{{/changeurl}}
 {{#hasmissing}}
 <h3 class="googlemeet-attendance-heading">{{#str}} groupset_missing, mod_googlemeet {{/str}}</h3>
 <ul>

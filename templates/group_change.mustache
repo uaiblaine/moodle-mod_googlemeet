@@ -1,0 +1,102 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/group_change
+
+    What a change does in the activity of each group, with a tick for each one that would get it.
+
+    description is HTML from format_module_intro(). Every other value is plain text. seen is what the row was made from, for the
+    server to tell whether it is still so.
+
+    Example context (json):
+    {
+        "id": 12,
+        "key": "period-20270208-20270209",
+        "sesskey": "abc",
+        "formaction": "https://example.com/mod/googlemeet/groups_change.php",
+        "backurl": "https://example.com/mod/googlemeet/groups_change.php?id=12",
+        "label": "No classes: Carnival, Mon. 8 Feb. 2027 to Tue. 9 Feb. 2027",
+        "description": "",
+        "timezone": "",
+        "rows": [
+            {"cmid": 13, "group": "Evening", "activity": "Class - Evening", "url": "https://example.com/mod/googlemeet/view.php?id=13",
+            "gives": true, "ticked": true, "seen": "abc", "lines": ["Leaves the schedule: Mon. 8 Feb. 2027 19:00"]},
+            {"cmid": 14, "group": "Afternoon", "activity": "Class - Afternoon",
+            "url": "https://example.com/mod/googlemeet/view.php?id=14", "gives": false, "ticked": false, "seen": "",
+            "lines": ["Nothing to change here."]}
+        ],
+        "allticked": true,
+        "isschedule": true,
+        "hidden": false
+    }
+}}
+<div id="googlemeet-groups">
+<h3>{{label}}</h3>
+{{#description}}<div class="border rounded p-3 mb-3">{{{description}}}</div>{{/description}}
+<p>{{#str}} groupset_change_ticked, mod_googlemeet {{/str}}</p>
+{{#timezone}}<p>{{timezone}}</p>{{/timezone}}
+<form method="post" action="{{formaction}}">
+    <input type="hidden" name="id" value="{{id}}">
+    <input type="hidden" name="change" value="{{key}}">
+    <input type="hidden" name="send" value="1">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    {{! Outside the table, whose heading a phone does not show. }}
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" id="googlemeet-changes-all" data-action="toggle" data-toggle="toggler"
+            data-togglegroup="googlemeet-changes" {{#allticked}}checked{{/allticked}}>
+        <label class="form-check-label" for="googlemeet-changes-all">{{#str}} selectall {{/str}}</label>
+    </div>
+    <div class="table-responsive">
+        <table class="generaltable googlemeet-people">
+            <thead>
+                <tr>
+                    <th class="header c0" scope="col">{{#str}} groupset_col_group, mod_googlemeet {{/str}}</th>
+                    <th class="header c1" scope="col">{{#str}} groupset_change_col, mod_googlemeet {{/str}}</th>
+                    <th class="header c2 lastcol" scope="col">{{#str}} groupset_col_activity, mod_googlemeet {{/str}}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{#rows}}
+                <tr>
+                    <td class="cell c0">
+                        {{#gives}}
+                        <input type="hidden" name="seen[{{cmid}}]" value="{{seen}}">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="apply[{{cmid}}]" value="1" id="googlemeet-change-{{cmid}}"
+                                {{#ticked}}checked{{/ticked}} data-action="toggle" data-toggle="target" data-togglegroup="googlemeet-changes">
+                            <label class="form-check-label" for="googlemeet-change-{{cmid}}">{{group}}</label>
+                        </div>
+                        {{/gives}}
+                        {{^gives}}<span class="googlemeet-people-name">{{group}}</span>{{/gives}}
+                    </td>
+                    <td class="cell c1"><div class="googlemeet-groups-room{{^gives}} text-muted{{/gives}}">{{#lines}}<span>{{.}}</span>{{/lines}}</div></td>
+                    <td class="cell c2 lastcol" data-label="{{#str}} groupset_col_activity, mod_googlemeet {{/str}}"><a href="{{url}}">{{activity}}</a></td>
+                </tr>
+                {{/rows}}
+            </tbody>
+        </table>
+    </div>
+    <p class="text-muted mt-3">{{#str}} groupset_change_kept, mod_googlemeet {{/str}}{{#isschedule}} {{#str}} groupset_change_google, mod_googlemeet {{/str}}{{/isschedule}}{{#hidden}} {{#str}} groupset_change_hidden, mod_googlemeet {{/str}}{{/hidden}}</p>
+    <button type="submit" class="btn btn-primary">{{#str}} groupset_change_send, mod_googlemeet {{/str}}</button>
+    <a class="btn btn-secondary" href="{{backurl}}">{{#str}} back {{/str}}</a>
+</form>
+</div>
+{{#js}}
+require(['core/checkbox-toggleall'], function(ToggleAll) {
+    ToggleAll.init();
+});
+{{/js}}

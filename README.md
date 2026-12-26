@@ -182,6 +182,14 @@ to be changed. It takes `moodle/course:manageactivities` and `moodle/site:access
   start with the room.
 - **A group that appears later** is listed there without an activity, and is added in the same way. An activity for everybody can be
   the first one too: it stays open to everybody.
+- **A change during the term** goes from one activity to the others with "Apply a change to the other groups", on the page "Groups": an
+  exclusion period (also taken out), a cancelled class, "Repeat until", the description, a file for students (also taken out), the
+  reminders, the lists of the page and the search for recordings. The page lists only what differs. One change is chosen at a
+  time, and before anything is saved it shows what happens in each activity, with the classes that leave or enter. A group is
+  ticked already only where nothing of its own is replaced. Names, times, rooms, meeting rules, attendance, completion
+  and access restrictions are changed in each activity. It takes `moodle/course:manageactivities` in each activity and
+  `moodle/site:accessallgroups`. Classes already held, recordings and attendance stay; an event in Google Calendar is updated in the
+  account of its organiser, without a message to anybody.
 - **When something fails,** the activities already added stay, and sending the table again adds only the missing ones.
 - A copy of one activity, or of a section, does not belong to the others. The activities of a copied or imported course are a set of their own,
   each time another one.

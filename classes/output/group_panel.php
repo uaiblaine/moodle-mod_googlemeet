@@ -18,6 +18,7 @@ namespace mod_googlemeet\output;
 
 use mod_googlemeet\client;
 use mod_googlemeet\local\class_recordings;
+use mod_googlemeet\local\group_changes;
 use mod_googlemeet\local\group_criteria;
 use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\group_set;
@@ -87,15 +88,9 @@ final class group_panel {
             $groupid = group_fence::group_of($member);
             $isclosed = $groupid !== group_fence::EVERYBODY && !isset($groups[$groupid]);
             $hasclosed = $hasclosed || $isclosed;
-            $name = isset($groups[$groupid]) ? group_fence::name_of($groups[$groupid], $context) : '';
             $rows[] = [
                 'cmid' => $cmid,
-                'group' => match (true) {
-                    $groupid === group_fence::EVERYBODY => get_string('group_everybody', 'googlemeet'),
-                    $isclosed => get_string('group_gone', 'googlemeet'),
-                    $name === '' => get_string('groupset_hidden', 'googlemeet'),
-                    default => $name,
-                },
+                'group' => self::group_name($member, $groups, $context),
                 'chooseurl' => $isclosed && has_capability('moodle/course:manageactivities', \context_module::instance($cmid))
                     ? (new \moodle_url('/course/modedit.php', ['update' => $cmid, 'return' => 1]))->out(false) : '',
                 'activity' => format_string($member->name, true, ['context' => $context, 'escape' => false]),
@@ -128,9 +123,30 @@ final class group_panel {
             'missing' => $missing,
             'hasclosed' => $hasclosed,
             'criteria' => group_criteria::warning((int)$googlemeet->course),
+            'changeurl' => group_changes::may_give($context) && group_changes::targets($googlemeet)
+                ? group_change::url($context)->out(false) : '',
             'addurl' => $mayadd && $missing
                 ? (new \moodle_url('/mod/googlemeet/groups_add.php', ['id' => $context->instanceid]))->out(false) : '',
         ];
+    }
+
+    /**
+     * The group of an activity, as whoever sees all of them reads it.
+     *
+     * @param stdClass $member Activity record.
+     * @param stdClass[] $groups Groups of the course, by id.
+     * @param \context_module $context Context of an activity of the course.
+     * @return string Plain text.
+     */
+    public static function group_name(stdClass $member, array $groups, \context_module $context): string {
+        $groupid = group_fence::group_of($member);
+        if ($groupid === group_fence::EVERYBODY) {
+            return get_string('group_everybody', 'googlemeet');
+        }
+        if (!isset($groups[$groupid])) {
+            return get_string('group_gone', 'googlemeet');
+        }
+        return group_fence::name_of($groups[$groupid], $context) ?: get_string('groupset_hidden', 'googlemeet');
     }
 
     /**

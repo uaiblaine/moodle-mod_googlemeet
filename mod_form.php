@@ -298,6 +298,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $mform->setExpanded('headerholidayperiods', false);
         $mform->addHelpButton('headerholidayperiods', 'holidayperiods', 'googlemeet');
 
+        if ($stored && $this->has_others($stored)) {
+            $mform->addElement('static', 'groupset_note', '', get_string('groupset_change_note', 'googlemeet'));
+        }
+
         // Define the elements for a single holiday period.
         $holidayelements = [];
         $holidayelements[] = $mform->createElement(
@@ -507,6 +511,17 @@ class mod_googlemeet_mod_form extends moodleform_mod {
 
         // Add standard buttons.
         $this->add_action_buttons();
+    }
+
+    /**
+     * Whether the current user may apply a change of the activity to the ones of other groups.
+     *
+     * @param stdClass $stored Activity record.
+     * @return bool
+     */
+    private function has_others(stdClass $stored): bool {
+        return \mod_googlemeet\local\group_changes::may_give($this->context)
+            && \mod_googlemeet\local\group_changes::targets($stored);
     }
 
     /**

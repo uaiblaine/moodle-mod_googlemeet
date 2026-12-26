@@ -1,0 +1,55 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/group_change_list
+
+    What an activity has and the activities of other groups do not, and what only they have: one link for each change.
+
+    Every value is plain text.
+
+    Example context (json):
+    {
+        "activity": "Class - Morning",
+        "hashere": true,
+        "here": [
+            {"label": "No classes: Carnival, Mon. 8 Feb. 2027 to Tue. 9 Feb. 2027", "count": "Activities that change: 3",
+            "url": "https://example.com/mod/googlemeet/groups_change.php?id=12&change=period-20270208-20270209"}
+        ],
+        "haselsewhere": true,
+        "elsewhere": [
+            {"label": "Take out the file: old.pdf", "count": "Activities that change: 1",
+            "url": "https://example.com/mod/googlemeet/groups_change.php?id=12&change=fileout-abc"}
+        ],
+        "nothing": false
+    }
+}}
+<div id="googlemeet-groups">
+{{#nothing}}<p>{{#str}} groupset_change_nothing, mod_googlemeet {{/str}}</p>{{/nothing}}
+{{#hashere}}
+<p>{{#str}} groupset_change_choose, mod_googlemeet, {{activity}} {{/str}}</p>
+<ul class="list-group mb-3">
+    {{#here}}<li class="list-group-item d-flex flex-wrap justify-content-between gap-2"><a href="{{url}}">{{label}}</a><span class="text-muted">{{count}}</span></li>{{/here}}
+</ul>
+{{/hashere}}
+{{#haselsewhere}}
+<h3 class="googlemeet-attendance-heading">{{#str}} groupset_change_elsewhere, mod_googlemeet {{/str}}</h3>
+<ul class="list-group mb-3">
+    {{#elsewhere}}<li class="list-group-item d-flex flex-wrap justify-content-between gap-2"><a href="{{url}}">{{label}}</a><span class="text-muted">{{count}}</span></li>{{/elsewhere}}
+</ul>
+{{/haselsewhere}}
+<p class="text-muted">{{#str}} groupset_change_never, mod_googlemeet {{/str}}</p>
+</div>
