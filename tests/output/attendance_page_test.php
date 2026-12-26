@@ -274,6 +274,51 @@ final class attendance_page_test extends \advanced_testcase {
     }
 
     /**
+     * The times of a session have 24 hours, like the rest of the plugin: core's formats end in AM or PM, and the
+     * Brazilian Portuguese ones add it to a time that already has 24 hours.
+     */
+    public function test_times_have_no_am_or_pm(): void {
+        global $PAGE;
+        $this->setTimezone('America/Sao_Paulo');
+        $this->session->eventdate = (new \DateTime('2026-10-14 19:00', new \DateTimeZone('America/Sao_Paulo')))->getTimestamp();
+        $start = $this->session->eventdate;
+        $times = ['clicked' => $start + 2 * MINSECS, 'timejoined' => $start + 5 * MINSECS, 'timeleft' => $start + 70 * MINSECS];
+        $rows = array_map(
+            static fn(array $row): array => $row['kind'] === report::ROW_ABSENT ? $row : $times + $row,
+            $this->rows()
+        );
+        $staff = [['name' => 'Tereza Tutor', 'kind' => report::ROW_PRESENT, 'matchedby' => 'email', 'attendanceid' => 43,
+            'meetname' => 'Tereza', 'userid' => 7, 'email' => '', 'organiser' => false, 'roles' => 'Teacher', 'minuteslate' => 5,
+            'durationseconds' => 3900, 'participanttype' => 'signedin'] + $times];
+        $meridiem = '~\d\s*[AP]M\b~i';
+        $core = userdate($start, get_string('strftimetime', 'langconfig'));
+        $this->assertMatchesRegularExpression($meridiem, $core, 'What core writes would be found.');
+
+        foreach ([false, true] as $pairview) {
+            $page = new attendance_page(
+                $this->cm,
+                [$this->session->id => $this->session],
+                $this->session,
+                null,
+                $rows,
+                true,
+                [],
+                [],
+                '',
+                '',
+                $staff,
+                [],
+                $pairview
+            );
+            $html = $PAGE->get_renderer('core')->render($page);
+            $this->assertMatchesRegularExpression('~<h3>[^<]*19:00</h3>~', $html);
+            $this->assertStringContainsString('19:05', $html);
+            $this->assertStringContainsString('20:10', $html);
+            $this->assertDoesNotMatchRegularExpression($meridiem, $html);
+        }
+    }
+
+    /**
      * Empty states: no past session shows the notice and no table; a session without rows shows its status
      * (with the error message) but no table and no export.
      */
