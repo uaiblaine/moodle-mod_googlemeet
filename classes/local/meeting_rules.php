@@ -508,6 +508,69 @@ final class meeting_rules {
     }
 
     /**
+     * Keep choices for an activity that has no room yet: they start with it ({@see self::room_created()}).
+     *
+     * Not what a form posts, which names no room to have them ({@see self::save()}): only the activities made for the
+     * groups of a course, which take the choices of the first one, and a restore of an activity that was waiting.
+     *
+     * @param int $googlemeetid Activity id, just added.
+     * @param string[] $choices Rule => choice ({@see self::choices()}).
+     * @return void
+     */
+    public static function wait(int $googlemeetid, array $choices): void {
+        global $DB;
+        foreach ($choices as $rule => $choice) {
+            if ($choice !== self::KEEP && in_array($choice, self::values_of_choice($rule), true)) {
+                $DB->insert_record(self::TABLE, (object)['googlemeetid' => $googlemeetid, 'rule' => $rule, 'choice' => $choice,
+                    'status' => self::WAITING, 'timemodified' => time()]);
+            }
+        }
+    }
+
+    /**
+     * The rules that start with the room of each activity that has none, in words.
+     *
+     * Whoever creates the room is told them before, since they act in their Google account.
+     *
+     * @param int[] $googlemeetids Ids of activities without a room.
+     * @return array[] Activity id => rule and choice, as plain text. Only the rules the site offers.
+     */
+    public static function waiting(array $googlemeetids): array {
+        global $DB;
+        if (!$googlemeetids) {
+            return [];
+        }
+        $waiting = [];
+        foreach ($DB->get_records_list(self::TABLE, 'googlemeetid', $googlemeetids, 'googlemeetid, id') as $row) {
+            if (in_array($row->rule, self::enabled(), true) && $row->choice !== self::UNDO) {
+                $waiting[$row->googlemeetid][] = get_string('meetingrules_waiting_one', 'googlemeet', (object)[
+                    'rule' => self::label($row->rule),
+                    'choice' => self::options($row->rule)[$row->choice],
+                ]);
+            }
+        }
+        return $waiting;
+    }
+
+    /**
+     * Send the rules that waited for the room of an activity.
+     *
+     * @param stdClass $googlemeet Activity record that has just got its room.
+     * @return void
+     */
+    public static function room_created(stdClass $googlemeet): void {
+        $id = (int)$googlemeet->id;
+        if (!self::rows($id)) {
+            return;
+        }
+        if (self::access_chosen($id)) {
+            // The guests first, as in a save.
+            meeting_guests::attach($googlemeet);
+        }
+        self::queue(['googlemeetid' => $id]);
+    }
+
+    /**
      * Send the access rule again when the guest list says something else than the rule does.
      *
      * @param stdClass $googlemeet Activity record whose list was just synced.

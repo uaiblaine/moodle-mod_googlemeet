@@ -1,0 +1,1 @@
+s/        if \(\(\$_SERVER\[\'REQUEST_METHOD\'\] \?\? \'\'\) \!\=\= \'POST\'\) \{\n            throw new moodle_exception\(\'invalidrequest\'\, \'error\'\)\;\n        \}\n        \$cmid/        \$cmid/;

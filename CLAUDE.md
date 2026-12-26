@@ -101,7 +101,8 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              meeting_guests (the guests of the event), organiser_client (acting on Google
                              as the organiser in a task), room_creation (the room of an activity that has
                              none), access_list (whom restrictions let in), group_fence + group_choice (the activity
-                             of one group), meeting_rules_form + room_settings (the rules in both forms), class_recordings (what counts
+                             of one group), group_set + group_activities (the activities of all the groups), schedule_check (what
+                             is wrong with dates, for both forms), meeting_rules_form + room_settings (the rules in both forms), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
@@ -153,6 +154,9 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
   their group. What a save may do with the group and the room is `group_choice::denied()`, asked again under the lock.
 - Core draws a page of its own for a refusal (`/cms/<id>/restricted`) and reads the description from the database there:
   `hook_callbacks` puts the reason in its place, since teachers paste the address of the room in it.
+- The activities of a set share `googlemeet.groupset` in one course: `group_set` alone says which they are, and nothing assumes one
+  activity per group. `group_activities` makes them from an allow-list (`COPIED`, `OWN`, `LEFT`): a new column of `googlemeet` goes in one.
+- Meeting rules are stored for an activity without a room only by `meeting_rules::wait()`; whoever creates the room is told them first.
 - `groupid = -1` or a deleted group is closed, never everybody. Attendance matching is not narrowed by the group.
 - Observers only mark a list; who changes what decides the list marks it, and nobody asks Google in a page or a save.
 - Every change of a Calendar event carries `calendar_sync::SILENT`, or Google e-mails the guests outside its calendar.

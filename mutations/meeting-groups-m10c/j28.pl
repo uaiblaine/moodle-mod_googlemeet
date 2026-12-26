@@ -1,0 +1,1 @@
+s/\$new\-\>introeditor \= \[\'text\' \=\> \$text\, \'format\' \=\> \$new\-\>introformat\, \'itemid\' \=\> \$draft\]\;/\$new->introeditor = ['text' => \$text, 'format' => \$new->introformat, 'itemid' => 0];/;

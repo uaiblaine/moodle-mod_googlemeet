@@ -19,6 +19,8 @@ namespace mod_googlemeet;
 use core_courseformat\formatactions;
 use mod_googlemeet\local\group_choice;
 use mod_googlemeet\local\group_fence;
+use mod_googlemeet\local\group_set;
+use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\room_creation;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -183,14 +185,56 @@ final class group_backup_test extends \advanced_testcase {
             $this->cm = get_coursemodule_from_instance('googlemeet', $record->id, $this->course->id, false, MUST_EXIST);
             return $record;
         };
+        $this->store(['groupset' => $key = group_set::new_key()]);
         $back = $through(null);
-        $this->assertSame(['ZXZlbnQ', $this->googlemeet->url], [$back->eventid, $back->url]);
+        $this->assertSame(['ZXZlbnQ', $this->googlemeet->url, $key], [$back->eventid, $back->url, $back->groupset]);
         $this->assertEquals([$this->groups['morning']->id, $this->people['editing']->id], [$back->groupid, $back->creatoruserid]);
 
         $back = $through($this->googlemeet->url);
         $this->assertSame(['', '', ''], [(string)$back->eventid, $back->url, $back->creatoremail]);
         $this->assertEquals($this->groups['morning']->id, $back->groupid);
         $this->assertSame(room_creation::NEED_NONE, room_creation::need($back));
+    }
+
+    /**
+     * The key of a set goes to another course and comes back from the recycle bin; a copy in the same course has none.
+     */
+    public function test_the_set_of_an_activity(): void {
+        global $DB;
+        $key = group_set::new_key();
+        $this->store(['groupset' => $key]);
+        $target = (int)$this->getDataGenerator()->create_course()->id;
+        $this->assertSame($key, $this->copy_into(true, true, $target)->groupset);
+        $this->assertNull($this->copy_into(false, false, (int)$this->course->id)->groupset);
+        // The same course of another site is another course.
+        $away = $this->copy_into(false, false, (int)$this->course->id, static fn() => set_config('siteidentifier', 'another'));
+        $this->assertSame($key, $away->groupset);
+        foreach (['', 'short', str_repeat('a', 31) . "'", $key . "\n"] as $wrong) {
+            $this->assertNull(group_set::restored_key($wrong, true, false));
+        }
+        $this->assertSame($key, group_set::restored_key($key, true, true));
+
+        // Two activities with one key in two courses are not one set.
+        $this->assertSame([(int)$this->cm->id], array_keys(array_filter(
+            group_set::members($this->stored()),
+            fn(\stdClass $member): bool => (int)$member->id === (int)$this->googlemeet->id
+        )));
+        $this->assertNotContains((string)$target, array_column(group_set::members($this->stored()), 'course'));
+    }
+
+    /**
+     * Meeting rules that waited for a room go on waiting in a copy, and those of an activity with a room do not go with it.
+     */
+    public function test_rules_that_wait_for_a_room(): void {
+        foreach (['meetingrules', 'meetingaccess'] as $setting) {
+            set_config($setting, 1, 'googlemeet');
+        }
+        $target = (int)$this->getDataGenerator()->create_course()->id;
+        meeting_rules::wait((int)$this->googlemeet->id, ['recording' => 'on', 'access' => 'on']);
+        $this->assertSame([], meeting_rules::rows((int)$this->copy_into(true, true, $target)->id));
+        $this->store(['eventid' => null] + group_choice::NO_ROOM);
+        $rows = meeting_rules::rows((int)$this->copy_into(true, true, $target)->id);
+        $this->assertSame([['on', 'on'], ['waiting', 'waiting']], [array_column($rows, 'choice'), array_column($rows, 'status')]);
     }
 
     /**

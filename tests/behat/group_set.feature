@@ -1,0 +1,64 @@
+@mod @mod_googlemeet
+Feature: Google Meet activities for all the groups of a course
+  In order to give each group its own class without filling in the settings again
+  As a teacher who coordinates the groups
+  I need to add the activities that are missing and see all of them side by side
+
+  Background:
+    Given an offline Google issuer is configured for googlemeet
+    And the following "users" exist:
+      | username | firstname | lastname | email                |
+      | editor1  | Editing   | Teacher  | editor1@example.com  |
+      | teacher1 | Evening   | Teacher  | teacher1@example.com |
+    And the following "courses" exist:
+      | fullname | shortname |
+      | Course 1 | C1        |
+    And the following "course enrolments" exist:
+      | user     | course | role           |
+      | editor1  | C1     | editingteacher |
+      | teacher1 | C1     | teacher        |
+    And the following "groups" exist:
+      | name     | course | idnumber |
+      | Morning  | C1     | G1       |
+      | Evening  | C1     | G2       |
+      | Saturday | C1     | G3       |
+    And the following "group members" exist:
+      | user     | group |
+      | teacher1 | G2    |
+    And the following "activities" exist:
+      | activity   | name            | intro           | course | idnumber | url                                  | creatoremail        | eventid | eventdate    | starthour | endhour |
+      | googlemeet | Algebra Morning | Bring your book | C1     | gm1      | https://meet.google.com/abc-defg-hij | editor1@example.com | ZXZlbnQ | ##tomorrow## | 10        | 11      |
+
+  @javascript
+  Scenario: The activities of the other groups are added from the first one
+    Given I am on the "Algebra Morning" "googlemeet activity editing" page logged in as "editor1"
+    And I set the field "Who this activity is for" to "Morning"
+    And I press "Save and display"
+    And I follow "See the activities of all groups"
+    And I should see "Algebra Morning" in the "Morning" "table_row"
+    And I should see "Ready" in the "Morning" "table_row"
+    And I should see "Evening" in the "region-main" "region"
+    When I click on "Add activities for these groups" "link"
+    # Nothing is chosen for the person.
+    And I press "Add activities"
+    And I should see "Choose at least one group"
+    And I should not see "Room name"
+    # Core's "select all" shows what is about to be added.
+    And I follow "Select all/none"
+    And I should see "Room name" in the "Saturday" "fieldset"
+    And I set the field "Add an activity for this group" in the "Saturday" "fieldset" to "0"
+    And I should not see "Room name" in the "Saturday" "fieldset"
+    Then the field "Room name" in the "Evening" "fieldset" matches value "Algebra Evening"
+    And I set the field with xpath "(//select[starts-with(@name, 'starthour_')])[1]" to "19"
+    And I set the field with xpath "(//select[starts-with(@name, 'endhour_')])[1]" to "20"
+    And I press "Add activities"
+    And I should see "Activities added, still without a room: Evening"
+    And I should see "No room yet" in the "Evening" "table_row"
+    And I should see "19:00" in the "Evening" "table_row"
+    And I should see "Saturday" in the "region-main" "region"
+    And "Saturday" "table_row" should not exist
+    # The teacher of the group has the activity and not the page.
+    And I am on the "Algebra Evening" "googlemeet activity" page logged in as "teacher1"
+    And I should see "Bring your book"
+    And I should see "For the group Evening"
+    And I should not see "See the activities of all groups"

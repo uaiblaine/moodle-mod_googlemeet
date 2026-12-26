@@ -75,6 +75,7 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'organisersince',
             'groupid',
             'guestallgroups',
+            'groupset',
         ]);
 
         $events = new backup_nested_element('events');

@@ -34,6 +34,7 @@ use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\room_creation;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
+use mod_googlemeet\local\schedule_check;
 use mod_googlemeet\local\schedule_zone;
 
 require_once($CFG->dirroot . '/course/moodleform_mod.php');
@@ -617,35 +618,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         // The dates as schedule reads them, in the timezone the form shows them in.
         $settings = (object)(['timezone' => $this->timezone] + $data);
 
-        $starttime = $data['starthour'] * HOURSECS + $data['startminute'] * MINSECS;
-        $endtime = $data['endhour'] * HOURSECS + $data['endminute'] * MINSECS;
-
-        if ($endtime < $starttime) {
-            $errors['eventtime'] = get_string('invalideventendtime', 'googlemeet');
-        }
-
-        if (
-            !empty($data['addmultiply']) &&
-            $data['eventdate'] !== 0 &&
-            $data['eventenddate'] !== 0 &&
-            $data['eventenddate'] < $data['eventdate']
-        ) {
-            $errors['eventenddategroup'] = get_string('invalideventenddate', 'googlemeet');
-        }
-
-        $addmulti = isset($data['addmultiply']) ? (int)$data['addmultiply'] : 0;
-        $days = isset($data['days']);
-
-        if ($addmulti && !$days) {
-            $errors['days'] = get_string('checkweekdays', 'googlemeet');
-        } else if ($addmulti && !$this->has_events_with_period($settings)) {
-            // No events would be generated with the chosen days, period and date range.
-            $errors['days'] = get_string('noeventswithperiod', 'googlemeet');
-        }
-
-        if ($addmulti && round(($data['eventenddate'] - $data['eventdate']) / DAYSECS) > YEARSECS / DAYSECS) {
-            $errors['eventenddate'] = get_string('timeahead', 'googlemeet');
-        }
+        $errors = schedule_check::errors($settings, schedule::holidays_from_form($settings), (int)$COURSE->startdate) + $errors;
 
         // Session windows: empty (the site value) or whole minutes within the cap of the admin setting.
         foreach (['sessionwindowbefore', 'sessionwindowafter'] as $field) {
@@ -668,7 +641,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $errors = array_merge($errors, $this->completion_rules_validation($data));
 
         // Validate holiday periods.
-        if ($addmulti && !empty($data['holiday_repeats'])) {
+        if (!empty($data['addmultiply']) && !empty($data['holiday_repeats'])) {
             for ($i = 0; $i < $data['holiday_repeats']; $i++) {
                 if (
                     isset($data['holidaystartdate'][$i]) && isset($data['holidayenddate'][$i])
@@ -677,15 +650,6 @@ class mod_googlemeet_mod_form extends moodleform_mod {
                     $errors["holidayenddate[$i]"] = get_string('invalidholidayenddate', 'googlemeet');
                 }
             }
-        }
-
-        $startdate = schedule::start_on(schedule_zone::day((int)$data['eventdate'], $this->timezone), $settings);
-        if ($startdate < $COURSE->startdate) {
-            $errors['eventtime'] = get_string(
-                'earlierto',
-                'googlemeet',
-                \mod_googlemeet\local\recording_format::short_date((int)$COURSE->startdate, 'strftimedmyhm')
-            );
         }
 
         $client = new client();
@@ -798,22 +762,6 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         // Served from the session userinfo cache, normally no HTTP request.
         $linked = $isgooglelogged ? (string)$client->get_email() : '';
         return \mod_googlemeet\local\creator::is_editors_own_email($newemail, $linked);
-    }
-
-    /**
-     * Whether the submitted recurrence would produce at least one session outside the submitted holiday periods.
-     *
-     * @param stdClass $settings Form data with the timezone of the form.
-     * @return bool True if at least one event would be created.
-     */
-    private function has_events_with_period(stdClass $settings): bool {
-        $holidays = schedule::holidays_from_form($settings);
-        foreach (schedule::session_days($settings, $this->timezone) as $day) {
-            if (!schedule::is_holiday(schedule::start_on($day, $settings), $holidays)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // Custom completion rules.

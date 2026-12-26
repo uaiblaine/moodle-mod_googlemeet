@@ -3103,19 +3103,35 @@ mark.googlemeet-transcript-match-current,
 .googlemeet-people-name {
     margin-right: 0.375rem;
 }
+/* Fields of a group nobody ticked. */
+.path-mod-googlemeet fieldset:has(input.googlemeet-group-tick:not(:checked)) .fitem:not(:has(.googlemeet-group-tick)) {
+    display: none;
+}
+.googlemeet-groups-room {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+}
 
 @media only screen and (max-width: 767px) {
     /* A person is a block of lines, each with the name of its column: nothing is cut at the edge. The id outranks
        Boost's grid of lines for tables without its .table class, a selector of four classes. */
     #googlemeet-attendance .googlemeet-people,
-    #googlemeet-attendance .googlemeet-people tbody {
+    #googlemeet-attendance .googlemeet-people tbody,
+    #googlemeet-groups .googlemeet-people,
+    #googlemeet-groups .googlemeet-people tbody {
         display: block;
         border: 0;
     }
-    #googlemeet-attendance .googlemeet-people thead {
+    #googlemeet-attendance .googlemeet-people thead,
+    #googlemeet-groups .googlemeet-people thead {
         display: none;
     }
-    #googlemeet-attendance .googlemeet-people tr {
+    #googlemeet-attendance .googlemeet-people tr,
+    #googlemeet-groups .googlemeet-people tr {
         display: flex;
         flex-direction: column;
         gap: 0.25rem;
@@ -3125,7 +3141,8 @@ mark.googlemeet-transcript-match-current,
         border-radius: var(--googlemeet-radius-lg);
         background: var(--googlemeet-surface);
     }
-    #googlemeet-attendance .googlemeet-people td {
+    #googlemeet-attendance .googlemeet-people td,
+    #googlemeet-groups .googlemeet-people td {
         display: flex;
         flex-wrap: wrap;
         gap: 0.25rem 0.5rem;
@@ -3138,7 +3155,8 @@ mark.googlemeet-transcript-match-current,
     #googlemeet-attendance .googlemeet-people td:empty {
         display: none;
     }
-    #googlemeet-attendance .googlemeet-people td[data-label]::before {
+    #googlemeet-attendance .googlemeet-people td[data-label]::before,
+    #googlemeet-groups .googlemeet-people td[data-label]::before {
         content: attr(data-label);
         flex: 0 0 7rem;
         color: var(--googlemeet-ink-muted);

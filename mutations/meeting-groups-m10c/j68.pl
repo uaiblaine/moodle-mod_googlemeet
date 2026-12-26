@@ -1,0 +1,1 @@
+s/isset\(\$organisers\[\(int\)\$member\-\>creatoruserid\]\)\n                    \? get_string\(\'groupset_organiser\'\, \'googlemeet\'\, \$organisers\[\(int\)\$member\-\>creatoruserid\]\)/(int)\$member->creatoruserid > 0\n                    ? get_string('groupset_organiser', 'googlemeet', fullname(\$DB->get_record('user', ['id' => \$member->creatoruserid])))/;

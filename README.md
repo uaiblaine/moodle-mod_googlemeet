@@ -130,7 +130,7 @@ recordings.
   edition or a licence without it) is shown there, on the activity page and in the sync status. "Do not
   change", another room, another organiser and the deletion of the activity put back what the room had
   before, unless somebody changed it in Google meanwhile; a room that cannot be put back is named in the sync
-  status. A copy of an activity has no rules, and a room takes them from one activity only. Saving the form again
+  status. A copy of an activity has no rules, unless they were still waiting for its room, and a room takes them from one activity only. Saving the form again
   retries a rule that is not in force.
 - Optional "Who can join without asking" (`meetingaccess`, off by default): the organiser, or a site
   administrator, closes the room to people who do not take part in the activity; they have to ask to join.
@@ -167,6 +167,22 @@ restrictions.
 - **Names.** One teacher often has the recordings of several groups in one Drive. A file found by its name goes to the activity with
   the longest name or filter in it, and a name two groups share finds nothing by itself. The meeting records of the room, on by
   default, do not depend on names. Give each activity a name of its own, for example "Class · Morning".
+
+**All the groups at once.** Make the activity of the first group in the usual form and open its page "Groups". It is for whoever
+sees all groups, and shows the activity, the next class, the room and the last recording of each group. "Add activities for
+these groups" offers a section for each group without an activity, filled in with the name and the class times of the first one
+to be changed. It takes `moodle/course:manageactivities` and `moodle/site:accessallgroups` in the course.
+
+- **What is copied:** the description, the files, the notices, the access restrictions (one that names the first group names the
+  new one), the completion rules, the holiday periods and the meeting rules. Never the room, its organiser, the recordings, the
+  attendance or the cancelled classes.
+- **The rooms come later.** Whoever creates each one is its organiser: the teacher of the group in the activity, or the person who
+  coordinates, with one click for each group on the page "Groups". The copied meeting rules are shown beside the button and
+  start with the room.
+- **A group that appears later** is listed there without an activity, and is added in the same way. An activity for everybody can be
+  the first one too: it stays open to everybody.
+- **When something fails,** the activities already added stay, and sending the table again adds only the missing ones.
+- A copy of an activity in the same course does not belong to the others; a copy of the whole course has a set of its own.
 
 Known limits:
 
@@ -411,7 +427,7 @@ deletes its rows in every table, its files and its recording preferences.
 
 | Table | What it keeps | Kept until |
 |---|---|---|
-| `googlemeet` | The activity: schedule and its timezone, room URL, sync options and the name the search uses, the organiser's Google e-mail (`creatoremail`) and Moodle user (`creatoruserid`), and since when, the group it is for (`groupid`) and whether the teachers who see all groups are invited | The activity is deleted |
+| `googlemeet` | The activity: schedule and its timezone, room URL, sync options and the name the search uses, the organiser's Google e-mail (`creatoremail`) and Moodle user (`creatoruserid`), and since when, the group it is for (`groupid`), the random key it shares with the activities of the other groups (`groupset`) and whether the teachers who see all groups are invited | The activity is deleted |
 | `googlemeet_events` | One row per session date, with its sync attempts and whether the missing-recording alert was sent | The schedule changes or the activity is deleted |
 | `googlemeet_holidays` | Exclusion periods of a recurring schedule | The teacher removes them or the activity is deleted |
 | `googlemeet_cancelled` | Cancelled session dates and their reason | The teacher restores the date or the activity is deleted |
