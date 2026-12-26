@@ -195,7 +195,7 @@ class fetch_attendance extends \core\task\scheduled_task {
             throw new \moodle_exception('sync_status_failed', 'googlemeet');
         }
         sync_manager::require_creator_account($email, (string)($googlemeet->creatoremail ?? ''));
-        return $client->get_attendance_source();
+        return $client->get_attendance_source($client->get_account_id());
     }
     /**
      * Google client of the current (impersonated) user.

@@ -350,7 +350,7 @@
         <FIELD NAME="displayname" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Display name shown in Meet."/>
         <FIELD NAME="googleuserid" TYPE="char" LENGTH="100" NOTNULL="false" SEQUENCE="false" COMMENT="Meet signed-in user id (users/...), empty for anonymous and phone participants."/>
         <FIELD NAME="participanttype" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="signedin" SEQUENCE="false" COMMENT="signedin, anonymous or phone."/>
-        <FIELD NAME="matchedby" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="email, googleuser, name, manual or empty when unmatched."/>
+        <FIELD NAME="matchedby" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="How the participant was told: organiser, account, googleuser, email, name or manual; unlinked, erased or empty when nobody."/>
         <FIELD NAME="timejoined" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="timeleft" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
         <FIELD NAME="durationseconds" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Sum of the participant sessions."/>

@@ -27,6 +27,9 @@ class client_test_fake_oauth_client {
     /** @var int Number of get_userinfo() calls (each one is an HTTP round-trip in real life). */
     public static int $userinfocalls = 0;
 
+    /** @var string|null Google's id of the account, null when Google does not say. */
+    public static ?string $sub = '104';
+
     /** @var bool Whether the fake user is logged in. */
     public static bool $loggedin = true;
 
@@ -47,5 +50,14 @@ class client_test_fake_oauth_client {
     public function get_userinfo(): array {
         self::$userinfocalls++;
         return ['username' => 'teacher@example.com', 'firstname' => 'Ana', 'lastname' => 'Docente', 'picture' => 'JPEGDATA'];
+    }
+
+    /**
+     * Fake core\oauth2\client::get_raw_userinfo(): the answer the last get_userinfo() was made from.
+     *
+     * @return \stdClass|false
+     */
+    public function get_raw_userinfo() {
+        return self::$sub === null ? false : (object)['sub' => self::$sub, 'email' => 'teacher@example.com'];
     }
 }

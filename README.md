@@ -189,6 +189,9 @@ file name only, and attendance is not read.
   with a per-session report and CSV/XLSX export.
   Beside it, when each person listed first clicked to join in Moodle, read from the site's log: it helps to see who tried
   and is not in the meeting. The plugin stores nothing for it, so it lasts as long as the log.
+  Google Meet names whoever joined by a name and by the id of their Google account, never by an e-mail, and the page says how
+  each person was told: the organiser by their Google account, whoever signed in to Moodle with that Google account or linked
+  it through the login plugin `auth_loginsteps` (optional, Moodle 5.3), what a teacher linked by hand, and the name.
 
 ### One activity per group
 

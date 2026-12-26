@@ -38,13 +38,27 @@ class meet_api_source implements source {
     /** @var meet_rest */
     protected $rest;
 
+    /** @var string Google id of the account that reads, '' when not told. */
+    protected string $account = '';
+
     /**
      * Constructor.
      *
      * @param meet_rest $rest REST client authenticated as the room organiser.
+     * @param string $account Google id of that account ({@see \mod_googlemeet\client::get_account_id()}).
      */
-    public function __construct(meet_rest $rest) {
+    public function __construct(meet_rest $rest, string $account = '') {
         $this->rest = $rest;
+        $this->account = $account;
+    }
+
+    /**
+     * The Google account that reads, as {@see self::list_participants()} names whoever joined with it.
+     *
+     * @return string Google id, '' when it was not told.
+     */
+    public function account(): string {
+        return $this->account;
     }
 
     /**

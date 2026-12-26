@@ -16,6 +16,8 @@
 
 namespace mod_googlemeet\local\attendance;
 
+use mod_googlemeet\local\creator;
+use mod_googlemeet\local\google_accounts;
 use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\schedule;
@@ -43,6 +45,10 @@ class service {
 
     /** @var string matchedby of a participant a teacher unlinked: stays unmatched on re-fetch. */
     public const MATCH_UNLINKED = 'unlinked';
+    /** @var string Match method: the account that reads the meeting, its organiser's. */
+    public const MATCH_ORGANISER = 'organiser';
+    /** @var string Match method: a Google account the person proved to be theirs ({@see google_accounts}). */
+    public const MATCH_ACCOUNT = 'account';
     /** @var string matchedby of the empty row an erased participant leaves ({@see privacy::delete()}); never listed or counted. */
     public const MATCH_ERASED = 'erased';
     /** @var string Google returned no conference for the session (yet). */
@@ -238,7 +244,7 @@ class service {
         } catch (\Throwable $e) {
             return self::conclude($googlemeet, $sync, self::STATUS_ERROR, $e->getMessage(), $now);
         }
-        $read = ['conferences' => count($shares), 'participants' => $participants];
+        $read = ['conferences' => count($shares), 'participants' => $participants, 'account' => $source->account()];
         return self::conclude($googlemeet, $sync, self::STATUS_DONE, null, $now, $read);
     }
 
@@ -255,7 +261,8 @@ class service {
      * @param string $status Status of the attempt.
      * @param string|null $message Error message.
      * @param int $now Current time.
-     * @param array|null $read What was read: 'conferences' (count) and 'participants' ({@see self::aggregate()}).
+     * @param array|null $read What was read: 'conferences' (count), 'participants' ({@see self::aggregate()}) and
+     *                         'account' ({@see source::account()}).
      * @param bool $final Do not retry.
      * @return string The status stored now.
      * @throws \moodle_exception attendance_busy: nothing was stored.
@@ -293,7 +300,7 @@ class service {
             $counts = [];
             if ($read !== null) {
                 try {
-                    $participants = self::match($googlemeet, $read['participants']);
+                    $participants = self::match($googlemeet, $read['participants'], null, $read['account']);
                     self::store($googlemeet, (int)$sync->eventid, $participants, $now);
                     $counts = ['conferences' => $read['conferences']];
                 } catch (\Throwable $e) {
@@ -590,21 +597,48 @@ class service {
     }
 
     /**
+     * Users a participant can be: the candidates, and the organiser although they are not enrolled.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @return \stdClass[] id => user, as {@see self::get_candidates()}.
+     */
+    public static function get_matchable(\stdClass $googlemeet): array {
+        $organiser = creator::resolve($googlemeet);
+        if (!$organiser) {
+            return self::get_candidates($googlemeet);
+        }
+        $fields = array_flip(['id', 'email', ...\core_user\fields::get_name_fields()]);
+        return self::get_candidates($googlemeet) + [(int)$organiser->id => (object)array_intersect_key((array)$organiser, $fields)];
+    }
+
+    /**
      * Assign a Moodle user to each participant: what a teacher decided about the Google account, then
-     * the e-mail, then a remembered e-mail match of the Google id, then the name.
+     * the organiser by the account that read the meeting, then whoever proved the account is theirs, then the
+     * e-mail, then a remembered e-mail match of the Google id, then the name.
      *
      * A teacher's latest decision about an account ({@see self::remembered_google_ids()}) is the end of
      * it, "not this student" and a link to somebody who left included: no other rule is asked. A name only
      * matches when exactly one candidate fits. {@see meet_api_source} returns no e-mail addresses; e-mail is
-     * matched first for sources that provide it.
+     * matched first for sources that provide it. The account that reads is the organiser's, which the task
+     * checks before it asks: whoever joined with it is them, whatever they are called there and enrolled or not.
+     * An account proved by somebody who does not take part here (a parent, somebody who left, another account of the
+     * same person in Moodle) is left to the teacher.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param array[] $participants Aggregated participants.
-     * @param \stdClass[]|null $candidates Users (defaults to get_candidates()).
+     * @param \stdClass[]|null $candidates Users (defaults to get_matchable()).
+     * @param string $account Google id of the account that read the meeting ({@see source::account()}).
      * @return array[] Participants with userid and matchedby.
      */
-    public static function match(\stdClass $googlemeet, array $participants, ?array $candidates = null): array {
-        $candidates = $candidates ?? self::get_candidates($googlemeet);
+    public static function match(
+        \stdClass $googlemeet,
+        array $participants,
+        ?array $candidates = null,
+        string $account = ''
+    ): array {
+        $candidates = $candidates ?? self::get_matchable($googlemeet);
+        $organiser = $account === '' ? null : creator::resolve($googlemeet);
+        $owners = google_accounts::owners(array_column($participants, 'googleuserid'));
         $byemail = [];
         foreach ($candidates as $user) {
             if (!empty($user->email)) {
@@ -623,6 +657,19 @@ class service {
             if ($remembered && $remembered['decided']) {
                 $p['userid'] = $remembered['userid'];
                 $p['matchedby'] = $remembered['userid'] ? 'googleuser' : '';
+                continue;
+            }
+            if ($organiser && (string)($p['googleuserid'] ?? '') === $account) {
+                $p['userid'] = (int)$organiser->id;
+                $p['matchedby'] = self::MATCH_ORGANISER;
+                continue;
+            }
+            $owner = $owners[(string)($p['googleuserid'] ?? '')] ?? 0;
+            if ($owner) {
+                // Somebody else's account is not tried by its name: a namesake in the class would take the presence.
+                $here = isset($candidates[$owner]);
+                $p['userid'] = $here ? $owner : 0;
+                $p['matchedby'] = $here ? self::MATCH_ACCOUNT : '';
                 continue;
             }
             $email = \core_text::strtolower(trim((string)($p['email'] ?? '')));
@@ -1058,7 +1105,7 @@ class service {
             '*',
             MUST_EXIST
         );
-        if ($row->matchedby === self::MATCH_ERASED || ($userid && !isset(self::get_candidates($googlemeet)[$userid]))) {
+        if ($row->matchedby === self::MATCH_ERASED || ($userid && !isset(self::get_matchable($googlemeet)[$userid]))) {
             throw new \moodle_exception('invaliduser');
         }
         if ($viewerid !== null && !report::can_link($googlemeet, (int)$row->eventid, $attendanceid, $userid, $viewerid)) {
@@ -1153,7 +1200,7 @@ class service {
         // An "unlinked" decision stores user 0, which is never a candidate: it ties nobody.
         if (
             !$decision || (int)$decision->userid === $userid
-                || !isset(self::get_candidates($googlemeet)[(int)$decision->userid])
+                || !isset(self::get_matchable($googlemeet)[(int)$decision->userid])
         ) {
             return null;
         }

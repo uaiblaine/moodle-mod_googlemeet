@@ -177,6 +177,8 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - Session days and times are read in `googlemeet.timezone`, never the viewer's or the editor's timezone.
 - A session that is over is history: an edit, a reset or a restore keeps its row, and one inserted already past enters
   closed for autosync and attendance, or every edit would re-open a term of alerts.
+- Meet tells an id and a name, never an e-mail. Whose an id is, is asked of `classes/local/google_accounts.php`, which takes only
+  what the person proved or the school recorded: what somebody can type about themselves would take a colleague's presence.
 - An erasure leaves a mark (`provider::TEXT_ERASED`, `service::MATCH_ERASED`): whoever writes a transcript, notes or an
   attendance row asks `erased_texts` or the matcher first, or the next read of Google brings the person back. A new row
   of a file takes the mark any row of it has (`recordings::row_from_file()`), one deleted for good included.

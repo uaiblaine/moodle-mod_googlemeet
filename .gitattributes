@@ -15,6 +15,7 @@
 /.gitattributes       export-ignore
 /.github              export-ignore
 /.gitignore           export-ignore
+/.mdl-ci.yml          export-ignore
 /.mdlshield           export-ignore
 /.moodle-plugin-ci.yml export-ignore
 /.mustachelintbaseline export-ignore

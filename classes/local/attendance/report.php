@@ -73,16 +73,20 @@ class report {
     }
 
     /**
-     * Users a viewer may link a Meet participant to: the candidates of the activity inside the viewer's fence.
+     * Users a viewer may link a Meet participant to: who can be one, inside the viewer's fence, and the organiser.
+     *
+     * The staff of a class are shown to every viewer ({@see self::staff_rows()}), so an organiser whom somebody unlinked
+     * by mistake can be linked again by whoever could unlink them.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $viewerid User doing the linking.
-     * @return \stdClass[] id => user, as {@see service::get_candidates()}.
+     * @return \stdClass[] id => user, as {@see service::get_matchable()}.
      */
     public static function link_candidates(\stdClass $googlemeet, int $viewerid): array {
-        $candidates = service::get_candidates($googlemeet);
+        $matchable = service::get_matchable($googlemeet);
         $fence = self::fenced_userids($googlemeet, $viewerid);
-        return $fence === null ? $candidates : array_intersect_key($candidates, $fence);
+        return $fence === null ? $matchable
+            : array_intersect_key($matchable, $fence + [self::organiser_id($googlemeet) => true]);
     }
 
     /**
@@ -94,7 +98,8 @@ class report {
      */
     public static function link_visitors(\stdClass $googlemeet, int $viewerid): array {
         $candidates = self::link_candidates($googlemeet, $viewerid);
-        return array_diff_key($candidates, self::let_in($googlemeet, $candidates), self::staff($googlemeet));
+        $organiser = [self::organiser_id($googlemeet) => true];
+        return array_diff_key($candidates, self::let_in($googlemeet, $candidates), self::staff($googlemeet), $organiser);
     }
 
     /**
@@ -688,6 +693,8 @@ class report {
             'email' => get_string('attendance_matchedby_email', 'googlemeet'),
             'googleuser' => get_string('attendance_matchedby_googleuser', 'googlemeet'),
             'name' => get_string('attendance_matchedby_name', 'googlemeet'),
+            service::MATCH_ORGANISER => get_string('attendance_matchedby_organiser', 'googlemeet'),
+            service::MATCH_ACCOUNT => get_string('attendance_matchedby_account', 'googlemeet'),
             service::MATCH_MANUAL => get_string('attendance_matchedby_manual', 'googlemeet'),
             service::MATCH_UNLINKED => get_string('attendance_matchedby_unlinked', 'googlemeet'),
             default => clean_param($matchedby, PARAM_ALPHANUMEXT),

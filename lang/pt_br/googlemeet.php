@@ -216,7 +216,7 @@ $string['attendance_activity'] = 'Ler a presença real do Google Meet';
 $string['attendance_activity_disabled'] = 'A presença não está habilitada para esta atividade. <a href="{$a}">Habilite-a nas configurações da atividade</a>.';
 $string['attendance_activity_help'] = 'Depois de cada aula, lê do Google Meet quem entrou, quando e por quanto tempo, e associa essas pessoas às inscritas no curso.
 
-* A associação usa o e-mail, quando o Google o informa, uma conta Google já vinculada nesta atividade e o nome.
+* As pessoas são associadas pela conta Google, quando ela é conhecida: a do organizador, uma já vinculada nesta atividade ou uma que alguém comprovou no login do site. Senão, pelo nome.
 * Quem não é associado aparece à parte, e você pode vinculá-lo manualmente.
 * Os professores aparecem em uma lista própria.
 
@@ -258,7 +258,7 @@ $string['attendance_counts'] = '{$a->matched} associados de {$a->total}';
 $string['attendance_download'] = 'Baixar presença';
 $string['attendance_header'] = 'Presença';
 $string['attendance_heading'] = 'Presença real (Google Meet)';
-$string['attendance_heading_desc'] = 'Quem entrou em cada aula ao vivo, quando e por quanto tempo, lido da API REST do Google Meet depois que a aula termina. O Google só retorna as reuniões organizadas pela conta vinculada na atividade e costuma informar nomes e ids do Google, não endereços de e-mail: as pessoas são associadas principalmente pelo nome, e um professor vincula as demais manualmente.';
+$string['attendance_heading_desc'] = 'Quem entrou em cada aula ao vivo, quando e por quanto tempo, lido da API REST do Google Meet depois que a aula termina. O Google só retorna as reuniões organizadas pela conta vinculada na atividade e costuma informar nomes e ids do Google, não endereços de e-mail: as pessoas são associadas pela conta Google, quando ela é conhecida, e senão pelo nome, e um professor vincula as demais manualmente.';
 $string['attendance_intro'] = 'Quem entrou em cada aula ao vivo, lido do Google Meet depois que a aula termina. As durações somam todo o tempo em que cada pessoa esteve na sala.';
 $string['attendance_kind_absent'] = 'Não compareceu';
 $string['attendance_kind_present'] = 'Compareceu';
@@ -274,10 +274,12 @@ $string['attendance_linked'] = 'Participante vinculado. A mesma conta Google ser
 $string['attendance_login_needed'] = 'Faça login com a conta Google que organiza as reuniões para ler a presença delas.';
 $string['attendance_matched'] = 'Participantes já associados';
 $string['attendance_matched_intro'] = 'Uma associação por nome pode estar errada quando duas pessoas têm nomes parecidos. Mova o participante para o aluno que realmente entrou ou desfaça o pareamento para deixá-lo sem associação.';
+$string['attendance_matchedby_account'] = 'por conta Google';
 $string['attendance_matchedby_email'] = 'por e-mail';
-$string['attendance_matchedby_googleuser'] = 'por conta Google';
+$string['attendance_matchedby_googleuser'] = 'vinculado em outra aula';
 $string['attendance_matchedby_manual'] = 'vinculado manualmente';
 $string['attendance_matchedby_name'] = 'por nome';
+$string['attendance_matchedby_organiser'] = 'pela conta Google do organizador';
 $string['attendance_matchedby_unlinked'] = 'desvinculado por um professor';
 $string['attendance_move'] = 'Mover para outro aluno';
 $string['attendance_move_choose'] = 'Escolha o aluno que este participante realmente é.';

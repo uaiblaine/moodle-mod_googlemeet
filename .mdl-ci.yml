@@ -1,0 +1,10 @@
+# Local-only extra plugins for moodle-dev's `mdl ci` (bin/lib/local-extras.sh there).
+# GitHub's CI never reads this file, and it is export-ignored. The plugin asks for this one at run time
+# and does not depend on it.
+extra-plugins:
+  # Whose a Google account is: classes/local/google_accounts.php asks its google_identity, and the test of that contract
+  # (tests/local/google_accounts_test.php) skips where it is absent.
+  - repo: moodle-auth_loginsteps
+    path: auth/loginsteps
+    branches: [MOODLE_503_STABLE]
+    ref: 1fc7bf15217e02f541e0ecc41835553cf7d4b67a

@@ -35,6 +35,8 @@ class attendance_source_double implements source {
     public $scopeerror = false;
     /** @var array Calls received. */
     public $calls = [];
+    /** @var string Google id of the account that reads. */
+    public $account = '';
     /** @var callable|null Runs once while participants are listed: what a teacher does during a fetch. */
     public $during = null;
 
@@ -69,5 +71,14 @@ class attendance_source_double implements source {
             $during();
         }
         return $this->participants[$conference] ?? [];
+    }
+
+    /**
+     * The configured account.
+     *
+     * @return string
+     */
+    public function account(): string {
+        return $this->account;
     }
 }
