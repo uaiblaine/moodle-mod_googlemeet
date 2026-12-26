@@ -11,9 +11,9 @@ Plugin context: a Moodle **activity module** ("Google Meet™ for Moodle") that 
 Meet rooms through the Google Calendar API, lists the sessions, finds their recordings (with Meet
 transcripts and "Notes by Gemini") through the Meet meeting records and a Drive search by name, and
 optionally analyses a recording with the Google Gemini API (summary, key points, chapters, practice
-questions published to the question bank). It owns 16 tables (`db/install.xml`), six of them keyed
+questions published to the question bank). It owns 17 tables (`db/install.xml`), seven of them keyed
 to a user (notification log, recording subscriptions, viewing progress, practice attempts,
-attendance, meeting guests). It talks to Google
+attendance, meeting guests, Google accounts). It talks to Google
 through a core OAuth 2 issuer (`\core\oauth2\rest`) and to Gemini with an admin API key. Supports
 Moodle **5.2 and 5.3** (`$plugin->requires = 2026042000`, `$plugin->supported = [502, 503]`).
 CI is the moodle-an-hochschulen reusable workflow, one job per supported branch in
@@ -107,10 +107,11 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
-                             (header, logout/sync/subscribe actions)
+                             (header, logout/sync/subscribe actions), google_accounts (whose a Google account is) +
+                             google_account_links (its one writer), _client/_proof (asking Google), _access, _observer (accounts.php)
 classes/output/              hero (hero, room CTA, continue watching, progress summary),
                              recordings_list, recording_hub (static builders); mobile; *_page renderables
-classes/task/                17 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing, rules, guests)
+classes/task/                19 scheduled/adhoc tasks (autosync, notifications, AI, attendance, sharing, rules, guests)
 classes/privacy/provider.php metadata + request + userlist providers for all user tables
 templates/, amd/src/         recording hub, recordings table, practice, AI review UI (DOM API, no jQuery)
 backup/moodle2/              backup/restore (AI content travels without user data)
@@ -177,8 +178,12 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - Session days and times are read in `googlemeet.timezone`, never the viewer's or the editor's timezone.
 - A session that is over is history: an edit, a reset or a restore keeps its row, and one inserted already past enters
   closed for autosync and attendance, or every edit would re-open a term of alerts.
-- Meet tells an id and a name, never an e-mail. Whose an id is, is asked of `classes/local/google_accounts.php`, which takes only
-  what the person proved or the school recorded: what somebody can type about themselves would take a colleague's presence.
+- Meet tells an id and a name, never an e-mail. Who a Google account is comes only from `classes/local/google_accounts.php`, which takes
+  what a person proved by signing in with it, never a typed value: somebody would type a colleague's and take their presence.
+- Google's answer on accounts.php waits in the session and is stored only by the person's own confirmation (core's login teaches an
+  account by itself, `google_account_observer`). Its token never enters the session: core names a session token by the service
+  alone, so the Drive token of a teacher would answer for the person.
+- A new account changes only rows nobody was matched to, through `service::match()`, and never asks for a new read.
 - `googlemeet_attendance.spans` is written and read only by `classes/local/attendance/passes.php`, in seconds from the row's
   `timejoined`: whatever moves one moves both. NULL is "not known", never "was not there". `isstaff` is who ran the class when it was
   read; never replace it with today's roles. The age of the passes is counted from `timecreated`, which no reset or restore moves.

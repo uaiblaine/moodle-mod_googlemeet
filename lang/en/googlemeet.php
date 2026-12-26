@@ -216,7 +216,7 @@ $string['attendance_activity'] = 'Read real attendance from Google Meet';
 $string['attendance_activity_disabled'] = 'Attendance is not enabled for this activity. <a href="{$a}">Enable it in the activity settings</a>.';
 $string['attendance_activity_help'] = 'After each session, reads from Google Meet who joined, when and for how long, and matches them to the people enrolled in the course.
 
-* People are matched by their Google account when it is known: the organiser\'s, one already linked in this activity, or one somebody proved in the login of the site. Otherwise by the name.
+* People are matched by their Google account when it is known: the organiser\'s, one already linked in this activity, one the person connected, or one somebody proved in the login of the site. Otherwise by the name.
 * Whoever is not matched is listed apart, and you can link them by hand.
 * Teachers appear in a list of their own.
 
@@ -334,6 +334,7 @@ $string['attendanceenabled_desc'] = 'Adds to the settings of each activity the o
 
 * It needs the permission meetings.space.readonly, the same one the Google Meet meeting record of "Where to look for recordings" uses. Google classes it as sensitive and may ask to verify your OAuth client.
 * Teachers who linked their account before that permission was requested are asked to link it again.
+* From then on the plugin keeps the Google account (its id and address) of whoever logs in to Moodle with Google, so that the attendance recognises them. Each person sees and removes theirs in their profile.
 
 It stores the names of the people in the meeting and each of their entries and exits, people from outside the course included: tell the participants before turning it on.';
 $string['attendancepassdays'] = 'Days each entry and exit is kept';
@@ -503,6 +504,9 @@ $string['event_attendance_participant_linked'] = 'Meet participant linked to a u
 $string['event_attendance_participant_unlinked'] = 'Meet participant unlinked from a user';
 $string['event_countdown_started'] = 'Started';
 $string['event_countdown_starts_in_prefix'] = 'Starts in';
+$string['event_google_account_connected'] = 'Google account connected';
+$string['event_google_account_refused'] = 'Connection of another person\'s Google account refused';
+$string['event_google_account_removed'] = 'Google account removed';
 $string['event_live_announcement'] = 'The live class has started.';
 $string['event_no_upcoming'] = 'No live classes scheduled';
 $string['event_questions_changed'] = 'Practice questions changed';
@@ -542,6 +546,50 @@ $string['fetch_attendance_task'] = 'Read real attendance from Google Meet';
 $string['from'] = 'from';
 $string['geminiapikey'] = 'Gemini API key';
 $string['geminiapikey_desc'] = 'The key that identifies this site to Google Gemini. Without it the AI features stay off. Create one in [Google AI Studio](https://aistudio.google.com/app/apikey); the usage limits and any cost are those of its project.';
+$string['googleaccount_back'] = 'Back to {$a}';
+$string['googleaccount_busy'] = 'This Google account is being changed right now. Try again in a few seconds.';
+$string['googleaccount_cancelled'] = 'Nothing was connected. Connect the account you use in Google Meet, one that only you use.';
+$string['googleaccount_confirm_no'] = 'No, do not connect it';
+$string['googleaccount_confirm_text'] = 'In Google you chose {$a}. Connect it only if nobody else uses this account: every class somebody joins with it counts as yours.';
+$string['googleaccount_confirm_title'] = 'Is this account only yours?';
+$string['googleaccount_confirm_yes'] = 'Yes, connect it';
+$string['googleaccount_connect'] = 'Connect a Google account';
+$string['googleaccount_connect_another'] = 'Connect another Google account';
+$string['googleaccount_connect_note'] = 'Google asks which account to use. Moodle keeps its e-mail address and its number at Google, and gets no access to your messages, files or calendar.';
+$string['googleaccount_connected'] = 'Google account connected. The attendance recognises you by it in every activity, and looks for you in the classes already read.';
+$string['googleaccount_contested'] = 'Somebody else here has this account too, so the attendance does not use it. Ask the administrator of the site.';
+$string['googleaccount_contested_other'] = 'Somebody else has this account too, so the attendance does not use it.';
+$string['googleaccount_expired'] = 'The time to confirm ran out, or the confirmation was already used. Connect the account again.';
+$string['googleaccount_gone'] = 'This account is no longer there.';
+$string['googleaccount_how_connect'] = 'Connected here on {$a}';
+$string['googleaccount_how_login'] = 'Used to log in to this site with Google, on {$a}';
+$string['googleaccount_how_site'] = 'Linked in the login of the site';
+$string['googleaccount_how_site_other'] = 'Linked in the login of the site, and unlinked only there';
+$string['googleaccount_intro'] = 'The attendance of the live classes knows people by their Google account, never by an e-mail address. Connect the account you use in Google Meet, once, and it recognises you in every activity of this site.';
+$string['googleaccount_intro_other'] = 'The attendance of the live classes recognises {$a} by these Google accounts. Remove one that belongs to somebody else. Only the person can connect an account.';
+$string['googleaccount_intro_other_none'] = 'The attendance of the live classes recognises {$a} by no Google account. Only the person can connect one.';
+$string['googleaccount_line_another'] = 'The attendance recognises you by {$a->known}. To be recognised with {$a->invited}, connect that account too.';
+$string['googleaccount_line_known'] = 'The attendance recognises you by {$a}.';
+$string['googleaccount_line_login'] = 'The attendance recognises you by the Google account linked in your login.';
+$string['googleaccount_line_unknown'] = 'The attendance does not know your Google account yet.';
+$string['googleaccount_line_unused'] = 'The attendance is not using your Google account. The page of your accounts says why.';
+$string['googleaccount_loggedinas'] = 'You are logged in as somebody else. The Google accounts of a person are seen and changed only in their own login.';
+$string['googleaccount_manage'] = 'Manage your Google accounts';
+$string['googleaccount_noaddress'] = 'A Google account';
+$string['googleaccount_none'] = 'You have not connected a Google account.';
+$string['googleaccount_notconfirmed'] = 'Google did not confirm the account, so nothing was connected. You can try again.';
+$string['googleaccount_notice'] = 'The Google account {$a} was connected to you, and the attendance of the live classes recognises you by it. If it was not you, remove it on the page below.';
+$string['googleaccount_notyours'] = 'Only the person can connect a Google account.';
+$string['googleaccount_remove_effect'] = 'Classes already read keep who was recognised, also after an account is removed.';
+$string['googleaccount_remove_question'] = 'The attendance will no longer recognise anybody by {$a}. Classes already read keep who was recognised.';
+$string['googleaccount_remove_question_here'] = 'The account {$a} goes from this list, but it is still linked in the login of the site. The attendance goes on recognising the person by it until it is unlinked there.';
+$string['googleaccount_remove_title'] = 'Remove the Google account?';
+$string['googleaccount_removed'] = 'Google account removed. Classes already read keep who was recognised.';
+$string['googleaccount_removed_here'] = 'Removed from this list. The account is still linked in the login of the site, so the attendance goes on recognising the person by it until it is unlinked there.';
+$string['googleaccount_taken'] = 'This Google account is already connected to another person here. If it is only yours, ask the administrator of the site.';
+$string['googleaccount_title'] = 'Google accounts in the attendance';
+$string['googleaccount_unavailable'] = 'The attendance of this site does not use Google accounts now, so none can be connected.';
+$string['googleaccount_unlinked'] = 'It is no longer linked to the login of the site, so the attendance does not use it.';
 $string['googleeventcreationfailed'] = 'Google did not create the Meet room. The activity was saved without it: open the activity and click "Create the room" to try again.';
 $string['googlemeet:addinstance'] = 'Add a new Google Meet™ for Moodle';
 $string['googlemeet:editrecording'] = 'Edit recordings';
@@ -880,7 +928,7 @@ $string['meetingaccess_state_refused'] = 'Google Meet did not close the room: th
 $string['meetingaccess_state_waiting'] = 'People are being invited. The room is closed when they are in.';
 $string['meetingaccess_stillclosed'] = 'The room is still closed to other people, until it can be opened. {$a}';
 $string['meetingaccess_you_invited'] = 'Join with the Google account {$a}: it is the one invited to this meeting.';
-$string['meetingaccess_you_link'] = 'Link another Google account';
+$string['meetingaccess_you_link'] = 'Be invited with another Google account';
 $string['meetingaccess_you_notinvited'] = 'Moodle did not invite you to this meeting, so you may have to ask to join.';
 $string['meetingguestlimit'] = 'Guests per meeting';
 $string['meetingguestlimit_desc'] = 'How many guests a Google Calendar event takes, the ones a person invited in Google included. Above it, teachers come first, then who is already invited, then the others in alphabetical order. The form says how many were left out: they have to ask to join.
@@ -983,6 +1031,7 @@ $string['meetingrules_waiting_one'] = '{$a->rule}: {$a->choice}';
 $string['meetscope_relink_done'] = 'The Google account has been unlinked. Log in again to grant the Google Meet permissions.';
 $string['meetscope_relink_notice'] = 'Recordings are looked up by file name only, so a recording started outside the scheduled time may be missed. To find them through the Google Meet meeting records, link your Google account again: <a href="{$a}">unlink the Google account</a> and then log in again.';
 $string['messageprovider:autosyncfailed'] = 'Google Meet: no recording found after automatic sync';
+$string['messageprovider:googleaccount'] = 'Google account connected to you';
 $string['messageprovider:notification'] = 'Google Meet class reminder';
 $string['messageprovider:recordingavailable'] = 'Google Meet recording available';
 $string['messageprovider:stalerecurrence'] = 'Abandoned series of classes';
@@ -1119,6 +1168,16 @@ $string['privacy:metadata:google_gemini:video'] = 'The full recording video file
 $string['privacy:metadata:googlemeet'] = 'Information about the Google Meet activity instances.';
 $string['privacy:metadata:googlemeet:creatoremail'] = 'The email address of the Google account used to create the Meet room. It is stored as an activity property; the Moodle user who owns that account is recorded separately (creatoruserid).';
 $string['privacy:metadata:googlemeet:creatoruserid'] = 'The Moodle user who owns the organiser Google account; background tasks act as this user.';
+$string['privacy:metadata:googlemeet_account'] = 'The Google accounts people proved to be theirs, by which the attendance of Google Meet recognises them.';
+$string['privacy:metadata:googlemeet_account:email'] = 'The e-mail address of the account, as Google answered it. Emptied when the account is removed.';
+$string['privacy:metadata:googlemeet_account:googleid'] = 'The id of the account at Google. When an account the person also logged in with is removed, a one-way code of it stays, so that the next login does not store it again.';
+$string['privacy:metadata:googlemeet_account:issuerid'] = 'The Google service of the site the account was proved through.';
+$string['privacy:metadata:googlemeet_account:linkedloginid'] = 'The linked login the account was learnt from.';
+$string['privacy:metadata:googlemeet_account:source'] = 'Whether the person connected the account or logged in to Moodle with it.';
+$string['privacy:metadata:googlemeet_account:timecreated'] = 'When the account was stored.';
+$string['privacy:metadata:googlemeet_account:timemodified'] = 'When it was last changed.';
+$string['privacy:metadata:googlemeet_account:timeremoved'] = 'When it was removed.';
+$string['privacy:metadata:googlemeet_account:userid'] = 'The person whose account it is.';
 $string['privacy:metadata:googlemeet_ai_analysis'] = 'AI-generated analysis of recordings. The transcript may incidentally contain the names or words of the people in the session. The content belongs to a recording; the only Moodle user stored is the teacher who published it to students (reviewedby).';
 $string['privacy:metadata:googlemeet_ai_analysis:chapters'] = 'AI-generated timestamped chapters extracted from the recording transcript.';
 $string['privacy:metadata:googlemeet_ai_analysis:error'] = 'The error text of a failed analysis, which may quote the transcript or the AI service\'s response.';
@@ -1608,6 +1667,7 @@ $string['task_calendar_delete_event'] = 'Delete the Google Calendar event of a d
 $string['task_calendar_update_event'] = 'Update the Google Calendar event of an edited Google Meet activity';
 $string['task_forget_attendance_passes'] = 'Delete old entries and exits from the attendance';
 $string['task_purge_trash'] = 'Purge expired recordings from the trash';
+$string['task_recognise_account'] = 'Look for a person in the classes already read';
 $string['task_sync_guest_list'] = 'Update the guests of a meeting';
 $string['task_sync_guest_lists'] = 'Keep the guests of the meetings up to date';
 $string['task_sync_recordings'] = 'Sync Google Meet recordings requested by a teacher';

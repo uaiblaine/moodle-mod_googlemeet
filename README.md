@@ -78,6 +78,11 @@ An administrator does this once per site. The site needs an `https` address.
    - **Internal**: only accounts of your Google Workspace organisation. Choose it if all your teachers have one:
      no list of users, no verification by Google. It is greyed out without an organisation.
    - **External**: any Google account, but only the test users you list until you publish the app (part 6).
+
+   The same choice decides who can connect the Google account they use in Google Meet, for the
+   [attendance](#how-the-attendance-tells-people-apart). With **Internal**, only accounts of your organisation: a student
+   cannot connect a personal one. With **External**, before you publish, Google may accept only the test users. A school
+   account of somebody under 18 needs the administrator of the Google Workspace to allow the app first.
 4. **Contact Information**: your e-mail. Then tick the policy, click **Continue** and **Create**.
 5. Only with **External**: open **Audience** and, under **Test users**, click **Add users**. Type your own Google
    account and each teacher's, pressing Enter after each one. Save, and check that they are in the list.
@@ -190,8 +195,32 @@ file name only, and attendance is not read.
   Beside it, when each person listed first clicked to join in Moodle, read from the site's log: it helps to see who tried
   and is not in the meeting. The plugin stores nothing for it, so it lasts as long as the log.
   Google Meet names whoever joined by a name and by the id of their Google account, never by an e-mail, and the page says how
-  each person was told: the organiser by their Google account, whoever signed in to Moodle with that Google account or linked
-  it through the login plugin `auth_loginsteps` (optional, Moodle 5.3), what a teacher linked by hand, and the name.
+  each person was told (see [How the attendance tells people apart](#how-the-attendance-tells-people-apart)).
+
+### How the attendance tells people apart
+
+Google Meet knows a person by the id of their Google account, and Moodle by their Moodle account. In this order, a participant is:
+
+1. whoever a teacher linked by hand to that account in the activity. "Not this student" counts too, and holds for every class of it;
+2. the organiser, by the account that reads the meeting;
+3. whoever proved that the account is theirs: they connected it, or logged in to Moodle with it;
+4. the only person of the activity with that name. Without the ones above, this is all there is.
+
+**Connecting an account.** Under the join button of an activity with attendance, each person reads by which account they are
+recognised, or how to connect one. They choose it at Google and confirm that nobody else uses it. It is needed once for the whole
+site, one person may connect several, and it is not a way to log in. The same page, also in the person's profile, removes it. It needs
+the service of the plugin (`issuerid`) to be Google's, and attendance on (`attendanceenabled`). It asks Google only who the person is.
+
+**Logging in to Moodle with Google** through core's login teaches the account too, by any Google service of the site, while
+`attendanceenabled` is on and the plugin's service is Google's. The login plugin `auth_loginsteps` (optional, Moodle 5.3) keeps
+this record of whoever logs in or links an account there, and is asked for it.
+
+- An account that two people claim identifies neither. Whoever connects an account another person has is refused without being told
+  who that is; the site's log names who has it.
+- The person gets a notification when an account is connected to them, in case somebody else sat at their session.
+- Whoever may edit accounts (`moodle/user:update`) opens the page from a person's profile and can remove an account, never connect one.
+- A new account also finds the person in the classes already read where nobody was recognised. Removing one changes no class already read.
+- An e-mail address, in a profile or anywhere else, never marks anybody present.
 
 ### One activity per group
 
@@ -493,10 +522,11 @@ for the Gemini tier caveat).
 Data stored
 -----------
 
-The plugin owns 16 tables. A backup of the activity carries the content tables and, when user data
+The plugin owns 17 tables. A backup of the activity carries the content tables and, when user data
 is included, the per-user ones; the operational logs (`googlemeet_notify_done`,
 `googlemeet_sync_log`, `googlemeet_attendance_sync`) stay out of backups. Deleting the activity
-deletes its rows in every table, its files and its recording preferences.
+deletes its rows in every table, its files and its recording preferences. `googlemeet_account` belongs to
+people and not to activities: no backup, course reset or deleted activity touches it.
 
 | Table | What it keeps | Kept until |
 |---|---|---|
@@ -516,6 +546,7 @@ deletes its rows in every table, its files and its recording preferences.
 | `googlemeet_sync_log` | Operational log of Drive and Calendar syncs and of question generations, e-mail addresses masked, no user ids | 60 days (purged when a new run is logged) |
 | `googlemeet_attendance` | Meet participants of a session: the matched Moodle user, display name, Google id, e-mail, first join and last leave, each entry and exit (`spans`), and whether the user ran the class when it was read (`isstaff`) | A refetch of the session, a course reset, or a privacy deletion; `spans` is emptied after `attendancepassdays` days (180) |
 | `googlemeet_attendance_sync` | Per-session state of the attendance fetch (counts, last error) | The session or the activity is deleted |
+| `googlemeet_account` | The Google accounts of each person: the id at Google, the address, whether they connected it or logged in with it, the service and login it came from, and when | The person, or whoever may edit accounts, removes it; the person is deleted; or a privacy deletion. Of a removed account they also logged in with, a keyed hash of the id stays, so that the next login does not store it again |
 
 User preferences: `mod_googlemeet_lastjump_<recordingid>` (last jump point),
 `mod_googlemeet_kp_<recordingid>` (key-points checklist), `mod_googlemeet_recordings_view` (cards
@@ -535,6 +566,8 @@ handles:
 - **Guests of the meetings** (`googlemeet_guests`), exported per user and erased here and in the organiser's
   Google Calendar: the address goes out of the event at the next sync, which is tried again every day while the
   organiser's account cannot be used.
+- **Google accounts of a person** (`googlemeet_account`), exported and deleted in the context of the user, the marks of
+  removed accounts included.
 - **User preferences**: the last jump point and the key-points checklist of each recording.
 - **Activity data that names a user**: the organiser's e-mail and Moodle user
   (`googlemeet.creatoremail`, `creatoruserid`) and the teacher who published an AI analysis
@@ -584,7 +617,13 @@ Troubleshooting
 - **The attendance report is empty**: the organiser must unlink and link the Google account again
   if it was linked before the Meet scope was requested, the account type must expose
   conference records (consumer Gmail accounts may not), and Google keeps them for about 30 days.
-  Matching participants to Moodle users by name is heuristic; teachers can link them by hand.
+  Matching participants to Moodle users by name is heuristic; people can connect their Google account, and teachers can link
+  them by hand.
+- **A person cannot connect their Google account**: with the audience **Internal**, Google refuses accounts of outside the
+  organisation, and before the app is published it may refuse whoever is not a test user. "Already connected to another person"
+  means what it says: the event "Connection of another person's Google account refused" in the site's log names the other person,
+  and whoever may edit accounts removes it from their profile. An account shown there as "Linked in the login of the site" is
+  known by `auth_loginsteps`, and is unlinked in that plugin.
 - **Viewing progress looks approximate**: the embedded Drive player does not expose the playback
   position, so progress counts the time the page is visible, and "Continue at mm:ss" is the last
   point the user jumped to. Chapter jumps use Drive's undocumented `?t=` preview parameter.

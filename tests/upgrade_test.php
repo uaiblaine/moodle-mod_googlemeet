@@ -29,7 +29,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
     /** @var string The last step, whose number every upgrade ends with. */
-    private const LATEST_STEP = '2026042019';
+    private const LATEST_STEP = '2026042021';
 
     /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
@@ -372,6 +372,39 @@ final class upgrade_test extends \advanced_testcase {
             $this->assertEquals([0, 4], [$next[$eventid], $attempts[$eventid]], "Left alone {$i}");
         }
         $this->assertSame(55, $DB->count_records('googlemeet_attendance_sync', ['status' => 'done', 'attempts' => 0]));
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042021 creates the table of the Google accounts as install.xml has it, and runs again over it.
+     */
+    public function test_google_accounts_step(): void {
+        global $CFG, $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $installed = $DB->get_columns('googlemeet_account', false);
+        $indexes = static fn(): array => array_map(static fn(array $index): array =>
+            [$index['unique'], $index['columns']], array_values($DB->get_indexes('googlemeet_account')));
+        $before = $indexes();
+        $this->assertCount(3, $before);
+        $dbman = $DB->get_manager();
+        $table = new \xmldb_table('googlemeet_account');
+        $dbman->drop_table($table);
+        try {
+            foreach ([1, 2] as $run) {
+                set_config('version', 2026042019, 'mod_googlemeet');
+                $this->assertTrue(xmldb_googlemeet_upgrade(2026042019));
+            }
+            $this->assertEquals($installed, $DB->get_columns('googlemeet_account', false));
+            $this->assertEqualsCanonicalizing($before, $indexes());
+        } finally {
+            // The next tests need the table as it was, whatever the step did.
+            if ($dbman->table_exists($table)) {
+                $dbman->drop_table($table);
+            }
+            $dbman->install_one_table_from_xmldb_file($CFG->dirroot . '/mod/googlemeet/db/install.xml', 'googlemeet_account');
+        }
         $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
     }
 

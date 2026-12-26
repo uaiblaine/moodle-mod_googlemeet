@@ -56,4 +56,12 @@ $messageproviders = [
             'airnotifier' => MESSAGE_PERMITTED,
         ],
     ],
+    // Sent to a person when a Google account is connected to them on accounts.php, in case it was not them.
+    'googleaccount' => [
+        'defaults' => [
+            'popup' => MESSAGE_PERMITTED + MESSAGE_DEFAULT_ENABLED,
+            'email' => MESSAGE_PERMITTED + MESSAGE_DEFAULT_ENABLED,
+            'airnotifier' => MESSAGE_PERMITTED,
+        ],
+    ],
 ];

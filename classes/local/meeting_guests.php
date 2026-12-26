@@ -203,7 +203,7 @@ final class meeting_guests {
      */
     public static function line(stdClass $googlemeet): array {
         global $DB, $USER;
-        $nothing = ['text' => '', 'linkurl' => ''];
+        $nothing = ['text' => '', 'linkurl' => '', 'address' => ''];
         if (!isloggedin() || isguestuser() || \core\session\manager::is_loggedinas() || creator::is_creator($googlemeet, $USER)) {
             return $nothing;
         }
@@ -215,14 +215,14 @@ final class meeting_guests {
             foreach (meeting_people::addresses((int)$USER->id, (string)$USER->email) as $address) {
                 if (in_array(self::hash($address), $hashes, true)) {
                     return ['text' => get_string('meetingaccess_you_invited', 'googlemeet', $address),
-                        'linkurl' => self::link_url($address)];
+                        'linkurl' => self::link_url($address), 'address' => $address];
                 }
             }
         }
         if (!$closed) {
             return $nothing;
         }
-        return ['text' => get_string('meetingaccess_you_notinvited', 'googlemeet'), 'linkurl' => ''];
+        return ['text' => get_string('meetingaccess_you_notinvited', 'googlemeet')] + $nothing;
     }
 
     /**
