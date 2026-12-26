@@ -231,6 +231,14 @@ $string['attendance_all_sessions'] = 'Todas as aulas';
 $string['attendance_busy'] = 'Outra pessoa está alterando a presença desta atividade. Tente novamente em alguns segundos.';
 $string['attendance_col_attended'] = 'Aulas com presença';
 $string['attendance_col_avglate'] = 'Atraso médio em minutos';
+$string['attendance_col_clicked'] = 'Clicou para entrar';
+$string['attendance_col_clicked_help'] = 'Quando a pessoa clicou pela primeira vez para entrar na aula pelo Moodle, segundo o registro do site.
+
+* **Com horário em "Entrou"**: a pessoa entrou na reunião.
+* **Sem horário em "Entrou"**: a pessoa tentou. Se a presença já foi lida, o Google Meet não tem registro dela na reunião: ela pode ter parado na prévia, ou entrado com uma conta ou um nome ainda não associado.
+* **Vazio, com horário em "Entrou"**: a pessoa provavelmente entrou sem passar pelo Moodle, pelo Google Agenda ou pelo link da sala.
+
+Um clique não é presença.';
 $string['attendance_col_joined'] = 'Entrou';
 $string['attendance_col_left'] = 'Saiu';
 $string['attendance_col_matchedby'] = 'Associação';

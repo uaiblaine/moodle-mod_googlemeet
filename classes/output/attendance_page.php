@@ -17,6 +17,7 @@
 namespace mod_googlemeet\output;
 
 use core\output\notification;
+use mod_googlemeet\local\attendance\clicks;
 use mod_googlemeet\local\attendance\report;
 use mod_googlemeet\local\attendance\service;
 use moodle_url;
@@ -232,6 +233,7 @@ class attendance_page implements \renderable, \templatable {
         if ($staff) {
             $staff[count($staff) - 1]['last'] = true;
         }
+        $hasclicks = clicks::any(array_merge($this->staffrows, $this->rows));
         $sessionurl = new moodle_url($baseurl, ['session' => $sessionid]);
         // Pairing needs a participant: one to pair, or a matched one to move or unpair.
         $participants = array_filter(array_column(array_merge($this->staffrows, $this->rows), 'attendanceid'));
@@ -255,6 +257,8 @@ class attendance_page implements \renderable, \templatable {
             'hasrefetch' => $refetchhtml !== '',
             'refetchhtml' => $refetchhtml,
             'hasrows' => !empty($rows),
+            'hasclicks' => $hasclicks,
+            'clickhelphtml' => $hasclicks ? $output->help_icon('attendance_col_clicked', 'googlemeet') : '',
             'downloadselector' => $this->downloadselector,
             'formaction' => $baseurl->out(false),
             'cmid' => (int)$this->cm->id,
@@ -293,6 +297,7 @@ class attendance_page implements \renderable, \templatable {
             'kindlabel' => report::kind_label((string)$row['kind']),
             'hasmatchedby' => $matchedby !== '',
             'matchedby' => $matchedby,
+            'clicked' => !empty($row['clicked']) ? userdate($row['clicked'], $timeformat) : '',
             'joined' => $row['timejoined'] ? userdate($row['timejoined'], $timeformat) : '',
             'left' => $row['timeleft'] ? userdate($row['timeleft'], $timeformat) : '',
             'minutes' => $present ? (string)(int)round($row['durationseconds'] / 60) : '',
@@ -458,6 +463,7 @@ class attendance_page implements \renderable, \templatable {
             'hasmatchedby' => $matchedby !== '',
             'matchedby' => $matchedby,
             'meetname' => $meetname,
+            'clicked' => !empty($row['clicked']) ? userdate($row['clicked'], $timeformat) : '',
             'joined' => $row['timejoined'] ? userdate($row['timejoined'], $timeformat) : '',
             'left' => $row['timeleft'] ? userdate($row['timeleft'], $timeformat) : '',
             'minutes' => $kind === report::ROW_ABSENT ? '' : (string)(int)round($row['durationseconds'] / 60),

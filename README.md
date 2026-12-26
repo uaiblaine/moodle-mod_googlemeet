@@ -187,6 +187,8 @@ file name only, and attendance is not read.
   dates), when the organiser leaves the course, when the event is gone and a week after the last class.
 - Optional attendance read from the Google Meet REST API (`attendanceenabled`, off by default),
   with a per-session report and CSV/XLSX export.
+  Beside it, when each person listed first clicked to join in Moodle, read from the site's log: it helps to see who tried
+  and is not in the meeting. The plugin stores nothing for it, so it lasts as long as the log.
 
 ### One activity per group
 

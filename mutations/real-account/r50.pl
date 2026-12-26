@@ -1,1 +1,1 @@
-s/\$start === null \? null : trim\(substr\(\$text, \$start\)\)/trim(substr(\$text, \$start ?? 0))/;
+s/if \(\$start === null\) \{/\$start ??= 0;\n        if (false) {/;

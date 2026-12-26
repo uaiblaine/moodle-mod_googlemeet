@@ -1402,7 +1402,7 @@ class client {
      */
     private function transcript_in_notes($service, string $docid): ?array {
         $text = self::after_transcript_heading($this->export_doc_text($service, $docid));
-        return $text === null ? null : ['fileid' => $docid, 'content' => $text];
+        return (string)$text === '' ? null : ['fileid' => $docid, 'content' => $text];
     }
 
     /**
@@ -1424,7 +1424,8 @@ class client {
     }
 
     /**
-     * The transcript part of a notes document exported as plain text; the whole text without a heading of one.
+     * The transcript part of a notes document exported as plain text; the whole text without a heading of one, and
+     * nothing when nobody spoke.
      *
      * @param string $text Plain-text export.
      * @return string
@@ -1441,7 +1442,7 @@ class client {
      * heading right before the first clock time is taken, and the last one when no clock time follows any.
      *
      * @param string $text Plain-text export.
-     * @return string|null Null without a heading.
+     * @return string|null Null without a heading, '' when nobody spoke.
      */
     private static function after_transcript_heading(string $text): ?string {
         $title = '/^\h*(?:📖\h*)?(?:\S.*\h[-–—]\h+)?(?:' . recording_notes::TRANSCRIPT . ')[\p{L}\p{M}]*\h*$/iu';
@@ -1462,7 +1463,13 @@ class client {
                 break;
             }
         }
-        return $start === null ? null : trim(substr($text, $start));
+        if ($start === null) {
+            return null;
+        }
+        $part = trim(substr($text, $start));
+        // Google closes the transcript saying how long it ran. When that is all there is, nobody spoke.
+        $first = preg_split('/\R/u', $part, 2)[0];
+        return preg_match('/^(?!\W*' . recording_notes::CLOCK . ').*' . recording_notes::CLOCK . '/u', $first) === 1 ? '' : $part;
     }
 
     /**

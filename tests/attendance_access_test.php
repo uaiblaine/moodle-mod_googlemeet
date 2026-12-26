@@ -310,6 +310,49 @@ final class attendance_access_test extends \advanced_testcase {
     }
 
     /**
+     * The click on "Join" in Moodle is shown for the people the viewer is shown, and says nothing of the others.
+     */
+    public function test_clicks_follow_the_fence(): void {
+        global $DB;
+        $this->preventResetByRollback();
+        $this->build(SEPARATEGROUPS);
+        set_config('enabled_stores', 'logstore_standard', 'tool_log');
+        set_config('buffersize', 0, 'logstore_standard');
+        get_log_manager(true);
+        $click = function (\stdClass $user, int $minutes): void {
+            global $DB;
+            $this->setUser($user);
+            \mod_googlemeet\local\room_entry::log($this->googlemeet, $this->cm, \context_module::instance($this->cm->id));
+            $start = (int)$DB->get_field('googlemeet_events', 'eventdate', ['id' => $this->eventid]);
+            $id = $DB->get_field_sql('SELECT MAX(id) FROM {logstore_standard_log}');
+            $DB->set_field('logstore_standard_log', 'timecreated', $start + $minutes * MINSECS, ['id' => $id]);
+        };
+        $column = get_string('attendance_col_clicked', 'googlemeet');
+        $page = function (\stdClass $viewer): string {
+            $this->setUser($viewer);
+            return (string)$this->run_page(['session' => $this->eventid], false);
+        };
+
+        // Nobody clicked: no column. Somebody of another group did: the fenced teacher sees no column either.
+        $this->assertStringNotContainsString($column, $page($this->editor));
+        $click($this->students['b'], 7);
+        $this->assertStringNotContainsString($column, $page($this->teacher));
+        $start = (int)$DB->get_field('googlemeet_events', 'eventdate', ['id' => $this->eventid]);
+        $format = get_string('strftimetime', 'langconfig');
+        $time = static fn(int $minutes): string => '>' . userdate($start + $minutes * MINSECS, $format) . '<';
+        $this->assertStringContainsString($column, $page($this->editor));
+        $this->assertStringContainsString($time(7), $page($this->editor));
+
+        // One of the teacher's own group: that click only.
+        $click($this->students['a'], 13);
+        $html = $page($this->teacher);
+        $this->assertStringContainsString($column, $html);
+        $this->assertStringContainsString($time(13), $html);
+        $this->assertStringNotContainsString($time(7), $html);
+        get_log_manager(true);
+    }
+
+    /**
      * A fenced teacher who may manage attendance sees the unmatched participants and may link them, but
      * only to students of their own groups, and cannot unlink a participant of another group.
      */
