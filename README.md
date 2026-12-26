@@ -51,9 +51,8 @@ Install the plugin like any other plugin to folder `/mod/googlemeet`.
 See http://docs.moodle.org/en/Installing_plugins for details on installing
 Moodle plugins.
 
-After installation, configure a Google OAuth 2 service and select it in the plugin settings
-(*Site administration > Plugins > Activity modules > Google Meet*, setting `issuerid`). Until then
-teachers cannot link a Google account and no room can be created. The AI features stay off until
+After installation, follow [Google Cloud setup](#google-cloud-setup). Until the Google service is
+selected in the plugin settings, teachers cannot link a Google account and no room can be created. The AI features stay off until
 an administrator enables them and enters a Gemini API key.
 
 
@@ -62,20 +61,74 @@ Usage
 
 ### Google Cloud setup
 
-1. Create (or choose) a project in the [Google Cloud console](https://console.cloud.google.com/).
-2. Enable the APIs the plugin calls:
-   - **Google Calendar API** (create and update the meeting event and its Meet room),
-   - **Google Drive API** (list recordings, transcripts and "Notes by Gemini" documents, set
-     sharing),
-   - **Google Meet REST API** (find the recordings of each meeting of the room, and read attendance).
-     The default settings use it: leave it out only if you unselect "Google Meet meeting record" in
-     `recordingsources` and keep `attendanceenabled` off.
-3. Configure the OAuth consent screen and create an **OAuth client ID** of type *Web application*.
-   Add `https://<your-moodle>/admin/oauth2callback.php` as an authorised redirect URI.
-4. In Moodle, go to *Site administration > Server > OAuth 2 services*, create a **Google** service
-   with that client ID and secret, and select it in the plugin's `issuerid` setting.
-5. Teachers link their Google account from the activity page. The account that created the
-   activity (the organiser) is the one whose Drive is synced and whose Calendar holds the event.
+An administrator does this once per site. The site needs an `https` address.
+
+**1. Create the project and turn on the APIs**
+
+1. [Create a project](https://console.cloud.google.com/projectcreate) in Google Cloud. It needs no billing.
+2. Open [this page](https://console.cloud.google.com/flows/enableapi?apiid=calendar-json.googleapis.com,drive.googleapis.com,meet.googleapis.com).
+   Choose your new project at the top, here and on every page below. Then click **Next** and **Enable**.
+   It turns on the Google Calendar API, the Google Drive API and the Google Meet API.
+
+**2. Describe the app**
+
+1. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and click **Get started**.
+2. **App Information**: the name of your site, which teachers see when they link their account, and a support e-mail.
+3. **Audience**: who can link an account.
+   - **Internal**: only accounts of your Google Workspace organisation. Choose it if all your teachers have one:
+     no list of users, no verification by Google. It is greyed out without an organisation.
+   - **External**: any Google account, but only the test users you list until you publish the app (part 6).
+4. **Contact Information**: your e-mail. Then tick the policy, click **Continue** and **Create**.
+5. Only with **External**: open **Audience** and, under **Test users**, click **Add users**. Type your own Google
+   account and each teacher's, pressing Enter after each one. Save, and check that they are in the list.
+
+Leave **Data Access** as it is.
+
+**3. Create the client**
+
+1. Open **Clients**, click **Create client** and choose **Web application**.
+2. Under **Authorized redirect URIs**, click **Add URI** and enter the web address of your Moodle followed by
+   `/admin/oauth2callback.php`, for example `https://moodle.example.com/admin/oauth2callback.php`.
+3. Click **Create** and keep the window open: Google shows the **Client secret** only this time.
+
+**4. Connect Moodle**
+
+1. Go to *Site administration > Server > OAuth 2 services* and, beside **Create new service**, click **Google**.
+2. Paste the **Client ID** and the **Client secret**.
+3. In **This service will be used**, choose **Internal services only**. Otherwise Google also becomes a way to log
+   in to your site.
+4. Click **Save changes**. The cross under **System account connected** is normal: each teacher uses their own account.
+5. Go to *Site administration > Plugins > Activity modules > Google Meet™ for Moodle*, choose **Google** in
+   **OAuth service** (`issuerid`) and save.
+
+**5. Create the first room**
+
+1. In a course, add a Google Meet™ for Moodle activity and click **Log in to your Google account**.
+2. If Google warns that it has not verified the app, continue. Allow every permission. Your account then shows at the
+   top of the form.
+3. Fill in the name, the date and the times, and click **Save and display**. The page shows the class with a button to
+   join it, and the event is in your Google Calendar.
+
+Each teacher links their own account in the same way. The account that creates the activity is its organiser: the
+recordings are searched for in its Drive.
+
+**6. Publish the app (only with External)**
+
+Until you publish, only the test users can link their account, and each link ends after 7 days. To lift both, click
+**Publish app** in **Audience**; Google enables it once the **Branding** page is complete. After that, at most 100
+accounts can link until Google verifies the app, which it asks for because the plugin reads the teacher's Drive.
+
+If something goes wrong:
+
+| What you see | What to do |
+|---|---|
+| "Error 400: redirect_uri_mismatch" | Correct the address in **Authorized redirect URIs** (part 3). |
+| "Error 403: access_denied" | Check that the account is in **Test users** (part 2). |
+| The Google service does not save in Moodle | Fill in both **Client ID** and **Client secret** (part 4). |
+
+#### Permissions the plugin asks for
+
+This is for reference; there is nothing to set up here.
 
 Scopes requested, in addition to the basic `openid profile email` of the Moodle Google issuer:
 
@@ -88,21 +141,10 @@ Scopes requested, in addition to the basic `openid profile email` of the Moodle 
 
 Google classes `drive` as restricted, `calendar.events` and `meetings.space.readonly` as sensitive, and
 `meetings.space.settings` as non-sensitive.
-They may require Google's app verification if the consent screen is external; an *Internal* consent
-screen in a Google Workspace domain avoids that.
 
 A Google account linked before the Meet scope was requested does not have it. Its owner sees a notice
 asking to unlink and link the account again; until then the sync finds that account's recordings by
 file name only, and attendance is not read.
-
-**Recording sharing.** With `makerecordingspublic` on (default), a recording is shared on Drive as
-"anyone with the link can view" when students can see it, so that enrolled students, who are not the
-Drive owner, can play the embedded video. While it is shared, anyone who obtains the link can watch it
-without logging in to Moodle. Hidden recordings, the other videos of a meeting and recordings in the
-trash are not shared. When no visible recording needs the file any more, the plugin takes back the
-sharing it gave; sharing that a person gave in Drive is left alone. With the setting off nothing is
-shared, and only Google accounts with explicit access (normally just the organiser) can play the
-recordings.
 
 ### Live sessions
 
@@ -263,6 +305,15 @@ Known limits:
   of the recording when that is less. "Mark as viewed" shows a recording as viewed to the student but
   never counts towards completion; only measured viewing time does.
 - Optional "new recording available" notifications that learners subscribe to.
+
+**Recording sharing.** With `makerecordingspublic` on (default), a recording is shared on Drive as
+"anyone with the link can view" when students can see it, so that enrolled students, who are not the
+Drive owner, can play the embedded video. While it is shared, anyone who obtains the link can watch it
+without logging in to Moodle. Hidden recordings, the other videos of a meeting and recordings in the
+trash are not shared. When no visible recording needs the file any more, the plugin takes back the
+sharing it gave; sharing that a person gave in Drive is left alone. With the setting off nothing is
+shared, and only Google accounts with explicit access (normally just the organiser) can play the
+recordings.
 
 ### AI features (Google Gemini, optional)
 
@@ -509,9 +560,8 @@ attendance are personal data; set the site's data retention policy accordingly.
 Troubleshooting
 ---------------
 
-- **Teachers cannot link a Google account or create a room**: no OAuth 2 issuer is selected in
-  `issuerid`, or the Google service in *Site administration > Server > OAuth 2 services* lacks the
-  redirect URI or the enabled Calendar and Drive APIs.
+- **Teachers cannot link a Google account or create a room**: a step of [Google Cloud setup](#google-cloud-setup) is
+  missing. Its error table names the usual ones.
 - **Nothing happens after a sync request, a save or an AI request**: cron does not run, or runs
   too rarely. The admin status page of the plugin shows the last sync runs and stuck analyses.
 - **A recording never appears**: check that the organiser has no notice asking to link Google again,
