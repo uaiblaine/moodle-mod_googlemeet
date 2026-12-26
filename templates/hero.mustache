@@ -77,6 +77,7 @@
       "failedlabel": "Review my wrong answers (3)"
     },
     "hasroomcta": true,
+    "roomnotready": false,
     "roomactive": true,
     "roomdisabled": false,
     "roomclasses": "btn googlemeet-room-cta btn-primary googlemeet-room-cta-soon",
@@ -209,6 +210,9 @@
         {{/roomaccess}}
       </div>
     {{/hasroomcta}}
+    {{#roomnotready}}
+      <p class="googlemeet-hero-room-entry">{{# str }} room_notready, mod_googlemeet {{/ str }}</p>
+    {{/roomnotready}}
   </div>
 
   <aside class="googlemeet-hero-continue" aria-labelledby="googlemeet-continue-title">

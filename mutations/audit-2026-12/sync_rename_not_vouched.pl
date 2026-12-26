@@ -1,1 +1,1 @@
-s/if \(\$namevouched\) \{/if (true) {/;
+s/if \(!creator::may_change_source\(\$organiser\)\)/if (false)/;

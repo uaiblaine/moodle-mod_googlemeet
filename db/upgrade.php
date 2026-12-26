@@ -203,5 +203,16 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042009, 'googlemeet');
     }
 
+    if ($oldversion < 2026042011) {
+        // The files of a former organiser are not gone because the account of the new one does not see them.
+        $table = new xmldb_table('googlemeet');
+        $field = new xmldb_field('organisersince', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'searchname');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026042011, 'googlemeet');
+    }
+
     return true;
 }

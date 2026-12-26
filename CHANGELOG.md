@@ -34,6 +34,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The room of an activity can be created later: on its page, by whoever clicks "Create the room", who becomes its
+  organiser. The form has "Create the room later"; an activity whose room Google did not create, which could not
+  even be saved again, and a copy that still has the room of its source have the button too. Students read that
+  the room is not ready. Trying again after an answer of Google was lost finds the event that was made. New event
+  "Meet room created".
 - The schedule of an activity keeps one timezone, that of the person who created it, whoever edits it.
   The form names it when it differs from the reader's.
 - A teacher releases or withdraws the Gemini notes of a recording from its page (web service
@@ -127,6 +132,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- When an activity changes organiser, its older recordings stay listed. They went to the trash at the next sync,
+  because the new Google account does not see the files of the other. New column `googlemeet.organisersince`.
 - Changes to a Google Calendar event are sent without notifying its guests (`sendUpdates=none`).
 - The attendance page starts with the class it is about, and its tables read on a phone; dates have one form in
   the hero, the schedule and the list; the class in progress is marked as live in the schedule.

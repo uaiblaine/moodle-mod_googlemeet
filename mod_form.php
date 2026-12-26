@@ -394,6 +394,13 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             );
         }
 
+        // Whoever creates the room from the activity page is its organiser: a colleague may, or the same person later.
+        $mayberoomless = empty($this->current->instance) && $client->enabled;
+        if ($mayberoomless) {
+            $mform->addElement('advcheckbox', 'roomlater', get_string('roomlater', 'googlemeet'));
+            $mform->addHelpButton('roomlater', 'roomlater', 'googlemeet');
+        }
+
         if ($isgooglelogged && empty($this->current->instance)) {
             $mform->addElement('static', 'url_desc', '', $OUTPUT->notification(get_string('roomurl_desc', 'googlemeet'), 'info'));
             $mform->addElement('text', 'url', get_string('roomurl', 'googlemeet'), ['size' => '50', 'readonly' => true]);
@@ -418,7 +425,24 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             $mform->addHelpButton('creatoremail', 'creatoremail', 'googlemeet');
         }
 
+        if (!empty($this->current->instance)) {
+            // What the form was opened with, to tell a change from an old page ({@see creator::unchanged()}).
+            foreach (creator::SOURCE_FIELDS as $field) {
+                $mform->addElement('hidden', "{$field}shown");
+                $mform->setType("{$field}shown", PARAM_RAW);
+            }
+        }
+
         $this->add_meeting_rules($isgooglelogged);
+
+        if ($mayberoomless) {
+            $rules = array_map(static fn(string $rule): string => meeting_rules::FIELD . $rule, meeting_rules::enabled());
+            foreach (['url_desc', 'url', 'creatoremail', 'recordingfilter', ...$rules] as $field) {
+                if ($mform->elementExists($field)) {
+                    $mform->hideIf($field, 'roomlater', 'checked');
+                }
+            }
+        }
 
         $mform->addElement('header', 'headernotification', get_string('notification', 'googlemeet'));
         $mform->setExpanded('headernotification', false);
@@ -578,6 +602,9 @@ class mod_googlemeet_mod_form extends moodleform_mod {
 
         if ($this->current->instance) {
             $defaultvalues = array_merge($defaultvalues, $this->written->settings);
+            foreach (creator::SOURCE_FIELDS as $field) {
+                $defaultvalues["{$field}shown"] = $defaultvalues[$field] ?? '';
+            }
             $defaultvalues['days'] = json_decode($defaultvalues['days'] ?? '', true);
 
             $i = 0;
@@ -708,7 +735,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         $clientislogged = optional_param('client_islogged', false, PARAM_BOOL);
         $isgooglelogged = $client->enabled && $client->check_login();
 
-        if (empty($this->current->instance)) {
+        // Left for later, neither the room nor its organiser is named: there is nothing to check.
+        $isnew = empty($this->current->instance);
+        $roomlater = $isnew && $client->enabled && !empty($data['roomlater']);
+        if ($isnew && !$roomlater) {
             // Validates the url field only if not logged into Google account.
             if (!$isgooglelogged && !$clientislogged) {
                 $errors = $this->validate_url($data['url'], $errors);
@@ -728,15 +758,27 @@ class mod_googlemeet_mod_form extends moodleform_mod {
             if (!$isgooglelogged && $clientislogged) {
                 $errors['client_islogged'] = '';
             }
-        } else {
-            // Validates url field if updating instance.
-            $errors = $this->validate_url($data['url'], $errors);
-            if (!validate_email($data['creatoremail'])) {
+        } else if (!$isnew) {
+            // An activity may go on waiting for its room or for its organiser, but never loses one here.
+            $stored = $DB->get_record('googlemeet', ['id' => $this->current->instance], '*', MUST_EXIST);
+            // One created since the form was opened is not taken back, nor is the person asked about it.
+            $data = array_diff_key($data, array_flip(creator::unchanged($data)));
+            $url = (string)($data['url'] ?? $stored->url);
+            $email = (string)($data['creatoremail'] ?? $stored->creatoremail);
+            $isblank = static fn($value): bool => trim((string)$value) === '';
+            $sameroom = room_entry::clear_url($url) === room_entry::clear_url($stored->url);
+            if (!$isblank($url) || !$isblank($stored->url) || !$isblank($email)) {
+                $errors = $this->validate_url($url, $errors);
+            }
+            if ($isblank($email)) {
+                if (!$isblank($stored->creatoremail) || !$sameroom) {
+                    $errors['creatoremail'] = get_string('creatoremail_error', 'googlemeet');
+                }
+            } else if (!validate_email($email)) {
                 $errors['creatoremail'] = get_string('creatoremail_error', 'googlemeet');
-            } else if (!$this->can_change_creatoremail($data['creatoremail'], $client, $isgooglelogged)) {
+            } else if (!$this->can_change_creatoremail($email, $client, $isgooglelogged)) {
                 $errors['creatoremail'] = get_string('creatoremail_changedenied', 'googlemeet');
             }
-            $stored = $DB->get_record('googlemeet', ['id' => $this->current->instance], '*', MUST_EXIST);
             foreach (creator::denied_source_changes($stored, $data) as $field) {
                 $errors[$field] = get_string('drivesource_changedenied', 'googlemeet');
             }

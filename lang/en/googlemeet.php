@@ -506,6 +506,7 @@ $string['event_time_hours'] = '{$a}h';
 $string['event_time_minutes'] = '{$a} min';
 $string['eventdate'] = 'Session date';
 $string['eventdetails'] = 'Event details';
+$string['eventroomcreated'] = 'Meet room created';
 $string['eventroomentered'] = 'Live room entered';
 $string['extraminutes'] = 'Shortest class recording (minutes)';
 $string['extraminutes_desc'] = 'The shortest recording, in minutes, that counts as a class, from 0 to 60.
@@ -521,7 +522,7 @@ $string['fetch_attendance_task'] = 'Read real attendance from Google Meet';
 $string['from'] = 'from';
 $string['geminiapikey'] = 'Gemini API key';
 $string['geminiapikey_desc'] = 'The key that identifies this site to Google Gemini. Without it the AI features stay off. Create one in [Google AI Studio](https://aistudio.google.com/app/apikey); the usage limits and any cost are those of its project.';
-$string['googleeventcreationfailed'] = 'The Google Meet room or Calendar event could not be created. The activity was saved; try saving it again later or sync it from the activity page.';
+$string['googleeventcreationfailed'] = 'Google did not create the Meet room. The activity was saved without it: open the activity and click "Create the room" to try again.';
 $string['googlemeet:addinstance'] = 'Add a new Google Meet™ for Moodle';
 $string['googlemeet:editrecording'] = 'Edit recordings';
 $string['googlemeet:generateai'] = 'Generate AI analysis for recordings';
@@ -1284,16 +1285,48 @@ $string['reset_userdata_help'] = 'Deletes what the people of the course did in e
 Recordings, AI summaries and practice questions stay.
 
 **Example**: a new class starts in the same course and will use last year\'s recordings.';
+$string['room_create'] = 'Create the room';
+$string['room_create_account'] = 'The room and its Google Calendar event are created in the account {$a}, which becomes the organiser.';
+$string['room_create_again'] = 'Try again';
+$string['room_create_busy'] = 'Somebody was creating the room at the same moment. If it is not here yet, try again.';
+$string['room_create_colleague'] = 'To have a colleague organise the class, ask them to open this activity and create the room.';
+$string['room_create_copy'] = 'Students will join through the new room. The recordings already listed stay, and the link used until now goes on working for the other activity.';
+$string['room_create_denied'] = 'Google does not let this account create the room. Ask the administrator of your Google Workspace whether the account can use Google Calendar and Google Meet.';
+$string['room_create_disabled'] = 'This site does not create Google Meet rooms. Enter the link of a room in the activity settings.';
+$string['room_create_failed'] = 'Google did not create the room. Try again in a moment.';
+$string['room_create_filter'] = 'The recording filter of the activity will be emptied. If you need it, write it again in the settings as the organiser.';
+$string['room_create_login'] = 'Google asks you to log in again and to allow access to Google Calendar.';
+$string['room_create_login_first'] = 'Log in to your Google account to create the room. That account becomes the organiser.';
+$string['room_create_noclass'] = 'Every session of this activity is over or cancelled. Add a session date in the settings before creating the room.';
+$string['room_create_notyours'] = 'Only the organiser of the activity or a site administrator can create it.';
+$string['room_create_own'] = 'Create a room for this activity';
+$string['room_create_setup'] = 'The Google service of this site is not ready to create rooms. Tell the site administrator that the Google Calendar API has to be enabled.';
+$string['room_created'] = 'The room is ready, and you are its organiser.';
+$string['room_created_syncoff'] = 'Auto-sync is off in this activity, so its recordings only arrive when you use "Sync with Google Drive". To have them arrive by themselves, fill in "Auto-sync hours after session end" in the settings.';
 $string['room_enter_live'] = 'LIVE · Join the class';
 $string['room_enter_soon'] = 'Join the live class';
 $string['room_enter_teacher'] = 'Prepare the live class · Join';
 $string['room_next_class'] = 'Next class: {$a}';
+$string['room_none'] = 'This activity has no Google Meet room yet. Students cannot join the class.';
+$string['room_notice'] = 'Google Meet room';
+$string['room_notready'] = 'The room of this class is not ready yet.';
+$string['room_settings'] = 'Edit the activity settings';
+$string['room_shared'] = 'Another activity uses the same Google Meet room, and this activity has no event of its own in Google Calendar. If each one should have its own room, create a room for this activity.';
 $string['room_teacher_note'] = 'Available to teaching staff to prepare the live class.';
 $string['roomcreator'] = 'Organiser:';
+$string['roomlater'] = 'Create the room later';
+$string['roomlater_help'] = 'Saves the activity without a Google Meet room. Until the room is created, students see the dates but cannot join.
+
+**When to use it**
+
+- To prepare the activity for a colleague: whoever creates the room on the activity page becomes its organiser, with their own Google account.
+- When Google does not answer and the activity has to be ready now.
+
+**Example**: you add the class of July in May and leave the room for later. The teacher of that month opens the activity, clicks "Create the room" and is the organiser.';
 $string['roomname'] = 'Room name';
 $string['roomunavailable'] = 'The live class room is not available. Ask your teacher to check the room link.';
 $string['roomurl'] = 'Room URL';
-$string['roomurl_caution'] = 'If the room URL changes, the next syncs look for the recordings of the new room, and the ones already listed stay. If the organiser changes, the next syncs search the Google Drive of the new one, and recordings that account cannot open go to the trash.';
+$string['roomurl_caution'] = 'If the room URL changes, the next syncs look for the recordings of the new room, and the ones already listed stay. If the organiser changes, the next syncs search the Google Drive of the new one; the recordings already listed stay, and one that is later deleted in the other Google Drive has to be removed here by hand.';
 $string['roomurl_desc'] = 'The room is created and its URL filled in when you save.';
 $string['schedule_next_badge'] = 'Next';
 $string['schedule_sync_note'] = 'Schedule set by the teaching team.';
@@ -1399,7 +1432,7 @@ $string['sync_updated_recordings'] = '{$a} recording(s) updated';
 $string['syncproblem_gone'] = 'The organiser\'s Moodle account does not exist, is suspended, or cannot be told apart from another one with the same email. An administrator, or a teacher who takes over with their own Google account, can change the organiser email in the activity settings.';
 $string['syncproblem_left'] = 'The organiser is no longer active in the course. Enrol them again, or change the organiser email in the activity settings.';
 $string['syncproblem_nocapability'] = 'The organiser is not allowed to sync recordings in this activity. Check their role in the course.';
-$string['syncproblem_noorganiser'] = 'The activity has no organiser. Enter the organiser email in the activity settings.';
+$string['syncproblem_noorganiser'] = 'The activity has no organiser. Create its room on the activity page, or enter the organiser email in the activity settings.';
 $string['syncproblem_notlinked'] = 'The organiser\'s Google account is not linked to Moodle, or the link has expired. The organiser needs to open the activity and log in to Google.';
 $string['syncproblem_otheraccount'] = 'The organiser linked a Google account that is not the one of this activity. They need to open the activity and log in to Google with the organiser email.';
 $string['syncproblem_outage'] = 'Google did not answer for many days.';

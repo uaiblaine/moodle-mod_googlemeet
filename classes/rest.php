@@ -106,6 +106,7 @@ class rest extends \core\oauth2\rest {
                 'method' => 'post',
                 'args' => [
                     'calendarid' => PARAM_RAW,
+                    'sendUpdates' => PARAM_ALPHA,
                 ],
                 'response' => 'json',
             ],
@@ -131,7 +132,7 @@ class rest extends \core\oauth2\rest {
                 ],
                 'response' => 'json',
             ],
-            // Read-only, for cli/probe_recording_sources.php: the attachments Meet adds to the event.
+            // Read-only: the room of the event, its guests and the attachments Meet adds.
             'getevent' => [
                 'endpoint' => 'https://www.googleapis.com/calendar/v3/calendars/{calendarid}/events/{eventid}',
                 'method' => 'get',

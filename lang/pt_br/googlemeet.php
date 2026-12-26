@@ -506,6 +506,7 @@ $string['event_time_hours'] = '{$a}h';
 $string['event_time_minutes'] = '{$a} min';
 $string['eventdate'] = 'Data da aula';
 $string['eventdetails'] = 'Detalhes da aula';
+$string['eventroomcreated'] = 'Sala do Meet criada';
 $string['eventroomentered'] = 'Sala ao vivo acessada';
 $string['extraminutes'] = 'Duração mínima de uma gravação da aula (minutos)';
 $string['extraminutes_desc'] = 'A menor duração, em minutos, para que uma gravação conte como aula, de 0 a 60.
@@ -521,7 +522,7 @@ $string['fetch_attendance_task'] = 'Ler a presença real do Google Meet';
 $string['from'] = 'das';
 $string['geminiapikey'] = 'Chave de API do Gemini';
 $string['geminiapikey_desc'] = 'A chave que identifica este site no Google Gemini. Sem ela, os recursos de IA ficam desligados. Crie uma no [Google AI Studio](https://aistudio.google.com/app/apikey); os limites de uso e eventuais custos são os do projeto dela.';
-$string['googleeventcreationfailed'] = 'Não foi possível criar a sala do Google Meet ou o evento do Agenda. A atividade foi salva; tente salvá-la novamente mais tarde ou sincronize-a pela página da atividade.';
+$string['googleeventcreationfailed'] = 'O Google não criou a sala do Meet. A atividade foi salva sem ela: abra a atividade e clique em "Criar a sala" para tentar novamente.';
 $string['googlemeet:addinstance'] = 'Adicionar uma nova atividade Google Meet™ para Moodle';
 $string['googlemeet:editrecording'] = 'Editar as gravações';
 $string['googlemeet:generateai'] = 'Gerar análise de IA para gravações';
@@ -1284,16 +1285,48 @@ $string['reset_userdata_help'] = 'Exclui o que as pessoas do curso fizeram em to
 As gravações, os resumos de IA e as questões de prática permanecem.
 
 **Exemplo**: uma nova turma começa no mesmo curso e vai usar as gravações do ano passado.';
+$string['room_create'] = 'Criar a sala';
+$string['room_create_account'] = 'A sala e o evento no Google Agenda são criados na conta {$a}, que passa a ser a organizadora.';
+$string['room_create_again'] = 'Tentar novamente';
+$string['room_create_busy'] = 'Outra pessoa estava criando a sala no mesmo momento. Se ela ainda não estiver aqui, tente novamente.';
+$string['room_create_colleague'] = 'Para que um colega organize a aula, peça que ele abra esta atividade e crie a sala.';
+$string['room_create_copy'] = 'Os alunos vão entrar pela nova sala. As gravações já listadas permanecem, e o link usado até agora continua funcionando para a outra atividade.';
+$string['room_create_denied'] = 'O Google não permite que esta conta crie a sala. Pergunte ao administrador do seu Google Workspace se a conta pode usar o Google Agenda e o Google Meet.';
+$string['room_create_disabled'] = 'Este site não cria salas do Google Meet. Informe o link de uma sala nas configurações da atividade.';
+$string['room_create_failed'] = 'O Google não criou a sala. Tente novamente em instantes.';
+$string['room_create_filter'] = 'O filtro de gravações da atividade será esvaziado. Se precisar dele, escreva-o de novo nas configurações, já como organizador.';
+$string['room_create_login'] = 'O Google pede que você faça login novamente e permita o acesso ao Google Agenda.';
+$string['room_create_login_first'] = 'Faça login na sua conta Google para criar a sala. Essa conta passa a ser a organizadora.';
+$string['room_create_noclass'] = 'Todas as aulas desta atividade já passaram ou foram canceladas. Adicione uma data de aula nas configurações antes de criar a sala.';
+$string['room_create_notyours'] = 'Só o organizador da atividade ou um administrador do site pode criá-la.';
+$string['room_create_own'] = 'Criar uma sala para esta atividade';
+$string['room_create_setup'] = 'O serviço do Google deste site não está pronto para criar salas. Avise o administrador do site que a API do Google Agenda precisa ser ativada.';
+$string['room_created'] = 'A sala está pronta, e você é o organizador.';
+$string['room_created_syncoff'] = 'A sincronização automática está desligada nesta atividade, e as gravações só chegam quando você usa "Sincronizar com o Google Drive". Para que cheguem sozinhas, preencha "Horas após o fim da aula para sincronizar" nas configurações.';
 $string['room_enter_live'] = 'AO VIVO · Entrar na aula';
 $string['room_enter_soon'] = 'Entrar na aula ao vivo';
 $string['room_enter_teacher'] = 'Preparar a aula ao vivo · Entrar';
 $string['room_next_class'] = 'Próxima aula: {$a}';
+$string['room_none'] = 'Esta atividade ainda não tem sala do Google Meet. Os alunos não conseguem entrar na aula.';
+$string['room_notice'] = 'Sala do Google Meet';
+$string['room_notready'] = 'A sala desta aula ainda não está pronta.';
+$string['room_settings'] = 'Editar as configurações da atividade';
+$string['room_shared'] = 'Outra atividade usa a mesma sala do Google Meet, e esta não tem evento próprio no Google Agenda. Se cada uma deve ter a sua sala, crie uma para esta atividade.';
 $string['room_teacher_note'] = 'Disponível para a equipe docente preparar a aula ao vivo.';
 $string['roomcreator'] = 'Organizador:';
+$string['roomlater'] = 'Criar a sala depois';
+$string['roomlater_help'] = 'Salva a atividade sem uma sala do Google Meet. Enquanto a sala não é criada, os alunos veem as datas, mas não conseguem entrar.
+
+**Quando usar**
+
+- Para preparar a atividade para um colega: quem cria a sala na página da atividade passa a ser o organizador, com a própria conta Google.
+- Quando o Google não responde e a atividade precisa ficar pronta agora.
+
+**Exemplo**: em maio, você adiciona a aula de julho e deixa a sala para depois. O professor daquele mês abre a atividade, clica em "Criar a sala" e é o organizador.';
 $string['roomname'] = 'Nome da sala';
 $string['roomunavailable'] = 'A sala da aula ao vivo não está disponível. Peça ao seu professor que verifique o link da sala.';
 $string['roomurl'] = 'URL da sala';
-$string['roomurl_caution'] = 'Se a URL da sala mudar, as próximas sincronizações procuram as gravações da nova sala, e as já listadas permanecem. Se o organizador mudar, as próximas sincronizações procuram no Google Drive do novo, e as gravações que essa conta não consegue abrir vão para a lixeira.';
+$string['roomurl_caution'] = 'Se a URL da sala mudar, as próximas sincronizações procuram as gravações da nova sala, e as já listadas permanecem. Se o organizador mudar, as próximas sincronizações procuram no Google Drive do novo; as gravações já listadas permanecem, e a que depois for apagada no outro Google Drive precisa ser removida aqui à mão.';
 $string['roomurl_desc'] = 'A sala é criada e a URL dela é preenchida quando você salva.';
 $string['schedule_next_badge'] = 'Próxima';
 $string['schedule_sync_note'] = 'Cronograma definido pela equipe docente.';
@@ -1399,7 +1432,7 @@ $string['sync_updated_recordings'] = '{$a} gravação(ões) atualizada(s)';
 $string['syncproblem_gone'] = 'A conta do organizador no Moodle não existe, está suspensa ou não se distingue de outra com o mesmo e-mail. Um administrador, ou um professor que assuma com a própria conta Google, pode mudar o e-mail do organizador nas configurações da atividade.';
 $string['syncproblem_left'] = 'O organizador não está mais ativo no curso. Inscreva-o novamente ou mude o e-mail do organizador nas configurações da atividade.';
 $string['syncproblem_nocapability'] = 'O organizador não tem permissão para sincronizar gravações nesta atividade. Verifique o papel dele no curso.';
-$string['syncproblem_noorganiser'] = 'A atividade não tem organizador. Informe o e-mail do organizador nas configurações da atividade.';
+$string['syncproblem_noorganiser'] = 'A atividade não tem organizador. Crie a sala na página da atividade ou informe o e-mail do organizador nas configurações da atividade.';
 $string['syncproblem_notlinked'] = 'A conta Google do organizador não está vinculada ao Moodle ou o vínculo expirou. O organizador precisa abrir a atividade e entrar na conta Google.';
 $string['syncproblem_otheraccount'] = 'O organizador vinculou uma conta Google que não é a desta atividade. Ele precisa abrir a atividade e entrar no Google com o e-mail do organizador.';
 $string['syncproblem_outage'] = 'O Google não respondeu durante vários dias.';

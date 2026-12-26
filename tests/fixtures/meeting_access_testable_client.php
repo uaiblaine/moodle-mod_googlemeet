@@ -36,4 +36,13 @@ class meeting_access_testable_client extends recording_locator_testable_client {
     public function get_rest_service(): rest {
         return $this->fakeservice;
     }
+
+    /**
+     * Forget the login of the double.
+     *
+     * @return void
+     */
+    public function forget_login(): void {
+        $this->loggedin = false;
+    }
 }

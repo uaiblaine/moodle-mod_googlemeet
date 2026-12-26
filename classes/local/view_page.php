@@ -93,6 +93,38 @@ class view_page {
     }
 
     /**
+     * Handle the button that creates the room of an activity ({@see room_creation}).
+     *
+     * @param object $googlemeet the googlemeet instance record
+     * @param object $cm the course module record
+     * @param client|null $client Google client of the current user, made here by default
+     * @return void
+     */
+    public static function handle_room_action($googlemeet, $cm, ?client $client = null) {
+        if (!optional_param('createroom', 0, PARAM_BOOL)) {
+            return;
+        }
+        require_sesskey();
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            throw new moodle_exception('invalidrequest', 'error');
+        }
+        $result = room_creation::REFUSED;
+        if (room_creation::may_create($googlemeet, context_module::instance($cm->id))) {
+            $client = $client ?? new client();
+            // The session stays open while Google answers: a login Google refuses is forgotten in it.
+            $result = room_creation::create((int)$googlemeet->id, $client);
+            if ($result === room_creation::LOGIN && $client->check_login()) {
+                $client->forget_login();
+            }
+        }
+        $url = new moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id, 'room' => $result]);
+        if ($result !== room_creation::CREATED) {
+            $url->set_anchor('googlemeet-room-notice');
+        }
+        redirect($url);
+    }
+
+    /**
      * Handle the user's recording notification subscription toggle.
      *
      * @param object $googlemeet the googlemeet instance record

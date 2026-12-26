@@ -48,6 +48,9 @@ final class creator {
     /** @var string Problem: the user linked a Google account that is not the organiser's. */
     public const PROBLEM_ACCOUNT = 'otheraccount';
 
+    /** @var string[] Fields of an activity that say where its recordings come from. */
+    public const SOURCE_FIELDS = ['url', 'creatoremail', 'recordingfilter'];
+
     /**
      * Why $user may not sync the activity, as far as Moodle alone can tell.
      *
@@ -106,6 +109,39 @@ final class creator {
     }
 
     /**
+     * Which of the fields that say where the recordings come from a posted form only carries along.
+     *
+     * The form also posts each one as it was when the person opened it, in "<field>shown". The room may have been
+     * created since: what that wrote is not taken back, and nobody is asked about a field they did not touch.
+     *
+     * @param array $posted What the form posts.
+     * @return string[] Fields to leave as they are stored.
+     */
+    public static function unchanged(array $posted): array {
+        return array_values(array_filter(self::SOURCE_FIELDS, static function (string $field) use ($posted): bool {
+            if (!isset($posted[$field], $posted["{$field}shown"])) {
+                return false;
+            }
+            [$now, $opened] = [(string)$posted[$field], (string)$posted["{$field}shown"]];
+            return match ($field) {
+                'url' => self::typed_url($now) === self::typed_url($opened),
+                'creatoremail' => self::same_email($now, $opened),
+                default => trim($now) === trim($opened),
+            };
+        }));
+    }
+
+    /**
+     * A room address as it is compared: what is not one is itself.
+     *
+     * @param string|null $url Address, typed or stored.
+     * @return string
+     */
+    private static function typed_url(?string $url): string {
+        return (string)(room_entry::clear_url($url) ?? trim((string)$url));
+    }
+
+    /**
      * The fields among $posted that decide what the organiser's Drive is searched for and that the current
      * user may not change.
      *
@@ -132,8 +168,7 @@ final class creator {
         ) {
             $denied[] = 'recordingfilter';
         }
-        $room = static fn($url): string => (string)(room_entry::clear_url($url) ?? trim((string)$url));
-        if (array_key_exists('url', $posted) && $room($posted['url']) !== $room($stored->url)) {
+        if (array_key_exists('url', $posted) && self::typed_url($posted['url']) !== self::typed_url($stored->url)) {
             $denied[] = 'url';
         }
         return $denied;

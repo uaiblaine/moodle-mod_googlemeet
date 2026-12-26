@@ -498,6 +498,18 @@ class calendar_sync {
     }
 
     /**
+     * Take the lock of the Google event of an activity, held while Google is asked. The caller releases it in a finally.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $timeout Seconds to wait for it.
+     * @return \core\lock\lock|null Null when it is taken.
+     */
+    public static function lock(int $googlemeetid, int $timeout): ?\core\lock\lock {
+        $factory = \core\lock\lock_config::get_lock_factory('mod_googlemeet');
+        return $factory->get_lock('calendar_' . $googlemeetid, $timeout) ?: null;
+    }
+
+    /**
      * Run the patch for one activity (called by the adhoc task).
      *
      * One patch at a time per activity: the record is read under the lock, so the last patch sent is the one of the
@@ -509,8 +521,7 @@ class calendar_sync {
      * @throws \moodle_exception When another patch of the activity is still running; cron runs the task again.
      */
     public static function apply_update(int $googlemeetid, int $editorid): string {
-        $lock = \core\lock\lock_config::get_lock_factory('mod_googlemeet')
-            ->get_lock('calendar_' . $googlemeetid, self::LOCK_TIMEOUT);
+        $lock = self::lock($googlemeetid, self::LOCK_TIMEOUT);
         if (!$lock) {
             throw new \moodle_exception('locktimeout');
         }
