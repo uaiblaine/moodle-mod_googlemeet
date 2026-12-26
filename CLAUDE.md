@@ -100,7 +100,8 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              and notes of the room, and closing it), meeting_people (who is invited),
                              meeting_guests (the guests of the event), organiser_client (acting on Google
                              as the organiser in a task), room_creation (the room of an activity that has
-                             none), access_list (whom restrictions let in), class_recordings (what counts
+                             none), access_list (whom restrictions let in), group_fence + group_choice (the activity
+                             of one group), meeting_rules_form + room_settings (the rules in both forms), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
                              stale_recurrence, materials, room_entry (+ clear_url), view_page
@@ -145,6 +146,14 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - A row of `googlemeet_guests` is made only for an address the read before the write did not have, and goes only after a read
   shows it gone: it is what tells the plugin's guests from a person's. No deletion path deletes one by itself.
 - `meeting_people` fails closed: a restriction core does not turn into a list gives a reason, never a wrong list.
+- An activity for a group (`googlemeet.groupid`): who may enter is `group_fence::allows()`, who takes part is `only_members()`,
+  never one for the other. Core asks the first through `googlemeet_cm_info_dynamic()`; whatever lists or writes to people asks
+  itself, never through `is_user_visible()`, which answers yes while access restrictions are off for the site.
+- Who may sync or organise is `creator::may_sync()`, never `syncgoogledrive` alone: a non-editing teacher holds the room of
+  their group. What a save may do with the group and the room is `group_choice::denied()`, asked again under the lock.
+- Core draws a page of its own for a refusal (`/cms/<id>/restricted`) and reads the description from the database there:
+  `hook_callbacks` puts the reason in its place, since teachers paste the address of the room in it.
+- `groupid = -1` or a deleted group is closed, never everybody. Attendance matching is not narrowed by the group.
 - Observers only mark a list; who changes what decides the list marks it, and nobody asks Google in a page or a save.
 - Every change of a Calendar event carries `calendar_sync::SILENT`, or Google e-mails the guests outside its calendar.
 - `source = manual` is written only by `classes/local/recording_link.php`, for the organiser's own Google account in

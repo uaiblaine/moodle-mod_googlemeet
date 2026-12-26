@@ -348,7 +348,7 @@ final class meeting_rules {
     public static function notice(stdClass $googlemeet, \context_module $context): string {
         global $OUTPUT, $USER;
 
-        if (!has_capability('moodle/course:manageactivities', $context)) {
+        if (!has_capability('moodle/course:manageactivities', $context) && !room_settings::may_open($googlemeet)) {
             return '';
         }
         $html = '';
@@ -585,7 +585,9 @@ final class meeting_rules {
      * @return bool
      */
     private static function must_hold(stdClass $googlemeet): bool {
-        return creator::problem($googlemeet, creator::resolve($googlemeet)) !== '' || !meeting_guests::may_close($googlemeet);
+        // The organiser of a group that is gone left with it, and that opens the room to nobody.
+        $left = !group_fence::is_closed($googlemeet) && creator::problem($googlemeet, creator::resolve($googlemeet)) !== '';
+        return $left || !meeting_guests::may_close($googlemeet);
     }
 
     /**

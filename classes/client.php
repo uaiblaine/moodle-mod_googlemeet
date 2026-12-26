@@ -1153,7 +1153,8 @@ class client {
      * other activities with similar names. A recording already linked to this activity is kept;
      * one linked only to other activities is dropped. A new recording is kept when its name
      * (case-insensitive) contains the custom filter, contains the meeting code, or holds the activity
-     * name as a whole ({@see self::name_marks_activity()}).
+     * name as a whole ({@see self::name_marks_activity()}), unless it is rather of an activity for other people
+     * ({@see self::belongs_to_another()}).
      *
      * @param array $recordings Array of recording objects from Drive API
      * @param string $meetingcode The meeting code (e.g., "abc-defg-hij")
@@ -1189,6 +1190,7 @@ class client {
         $existingrecordings = self::file_owners(array_values($recordingids), (int)$googlemeetid);
 
         $filtered = [];
+        $others = null;
         $vouchednames = $vouchednames ?? [$activityname];
 
         foreach ($recordings as $recording) {
@@ -1216,11 +1218,77 @@ class client {
 
             // A new one is kept for a term somebody vouches for, or for the activity's current name.
             if (empty($recording->unvouched) || self::name_matches($recordingname, '', '', [$activityname])) {
-                $filtered[] = $recording;
+                $terms = [...$vouchednames, $activityname];
+                $others ??= self::terms_of_other_groups((int)$googlemeetid);
+                $filter = trim((string)$customfilter);
+                if (!self::belongs_to_another($recordingname, (string)$meetingcode, $filter, $terms, $others)) {
+                    $filtered[] = $recording;
+                }
             }
         }
 
         return $filtered;
+    }
+
+    /**
+     * What the activities for other people are searched with, when their recordings are, or were, in the same Drive.
+     *
+     * The ones of the same organiser, and the ones of the same course: a file stays where it is when an activity changes
+     * organiser.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return array[] names (string[]) and filters (string[]).
+     */
+    private static function terms_of_other_groups(int $googlemeetid): array {
+        global $DB;
+        $others = $DB->get_records_sql(
+            "SELECT o.id, o.name, o.searchname, o.originalname, o.recordingfilter
+               FROM {googlemeet} g
+               JOIN {googlemeet} o ON o.groupid <> g.groupid
+                    AND (o.course = g.course OR LOWER(o.creatoremail) = LOWER(g.creatoremail))
+              WHERE g.id = :id AND g.creatoremail <> ''",
+            ['id' => $googlemeetid]
+        );
+        $terms = ['names' => [], 'filters' => []];
+        foreach ($others as $other) {
+            array_push($terms['names'], trim((string)$other->name), ...self::vouched_names($other));
+            $terms['filters'][] = trim((string)$other->recordingfilter);
+        }
+        return array_map(static fn(array $all): array => array_values(array_unique(array_filter($all, 'strlen'))), $terms);
+    }
+
+    /**
+     * Whether a file found by its name is rather the recording of an activity for other people.
+     *
+     * A name says little when one teacher has "Class" for everybody and "Class - Group 1": the longest name or filter in
+     * the name of the file wins, and one both have is nobody's. A room code in the name is of one room, so nothing beats
+     * it. What is left out here is still found by the records of the room.
+     *
+     * @param string $filename Drive file name.
+     * @param string $meetingcode Meeting code of the activity, '' for none.
+     * @param string $customfilter Custom filter of the activity, '' for none.
+     * @param string[] $names Names of the activity.
+     * @param array[] $others {@see self::terms_of_other_groups()}.
+     * @return bool
+     */
+    private static function belongs_to_another(
+        string $filename,
+        string $meetingcode,
+        string $customfilter,
+        array $names,
+        array $others
+    ): bool {
+        if (!array_filter($others) || self::name_matches($filename, $meetingcode, '', [])) {
+            return false;
+        }
+        $longest = static function (array $names, array $filters) use ($filename): int {
+            $marking = [
+                ...array_filter($names, static fn(string $name): bool => self::name_matches($filename, '', '', [$name])),
+                ...array_filter($filters, static fn(string $filter): bool => self::name_matches($filename, '', $filter, [])),
+            ];
+            return max([0, ...array_map(static fn(string $term): int => \core_text::strlen(trim($term)), $marking)]);
+        };
+        return $longest($others['names'], $others['filters']) >= max(1, $longest($names, [$customfilter]));
     }
 
     /**

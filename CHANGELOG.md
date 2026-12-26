@@ -34,6 +34,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An activity can be for one group of the course ("Who this activity is for"), stage M10c. Only its members and
+  whoever sees all groups enter: the page, the room, the recordings, the report, the attendance, the notices, the app and
+  the services are closed to everybody else, the teachers of the other groups included, whom an access restriction does not
+  stop. Two activities for different people never share a room, and a file found by its name goes to the activity with the
+  longest name in it. New columns `googlemeet.groupid` and `googlemeet.guestallgroups`.
+- A non-editing teacher holds the room of their own group: they create it with their Google account, sync its recordings and
+  set its meeting rules on the new page "Room settings". New capability `mod/googlemeet:holdroom`, on for teachers.
+- The organiser chooses whether the teachers who see all groups are invited to the meeting of a group.
 - The room of an activity can be created later: on its page, by whoever clicks "Create the room", who becomes its
   organiser. The form has "Create the room later"; an activity whose room Google did not create, which could not
   even be saved again, and a copy that still has the room of its source have the button too. Students read that

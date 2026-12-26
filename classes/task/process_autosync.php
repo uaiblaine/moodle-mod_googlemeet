@@ -29,6 +29,7 @@ defined('MOODLE_INTERNAL') || die();
 use mod_googlemeet\client;
 use mod_googlemeet\helper;
 use mod_googlemeet\local\creator;
+use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\log_text;
 use mod_googlemeet\local\organiser_exception;
 use mod_googlemeet\local\recording_locator;
@@ -585,6 +586,7 @@ class process_autosync extends \core\task\scheduled_task {
             creator::PROBLEM_NONE => get_string('syncproblem_noorganiser', 'googlemeet'),
             creator::PROBLEM_GONE => get_string('syncproblem_gone', 'googlemeet'),
             creator::PROBLEM_LEFT => get_string('syncproblem_left', 'googlemeet'),
+            creator::PROBLEM_GROUP => get_string('syncproblem_group', 'googlemeet'),
             creator::PROBLEM_CAPABILITY => get_string('syncproblem_nocapability', 'googlemeet'),
             creator::PROBLEM_ACCOUNT => get_string('syncproblem_otheraccount', 'googlemeet'),
             self::PROBLEM_NOTLINKED => get_string('syncproblem_notlinked', 'googlemeet'),
@@ -596,8 +598,8 @@ class process_autosync extends \core\task\scheduled_task {
      * Alert the activity's teachers that auto-sync gave up on a session without a recording.
      *
      * Recipients are the users enrolled (active) in the course who can sync recordings
-     * (mod/googlemeet:syncgoogledrive, i.e. editing teachers); site admins only when nobody
-     * qualifies. {@see self::announce()} sends it once per session.
+     * (mod/googlemeet:syncgoogledrive, i.e. editing teachers) and may enter the activity, and its organiser while
+     * they may organise it; site admins only when nobody qualifies. {@see self::announce()} sends it once per session.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass $event Event row (eventid or id, eventdate).
@@ -619,10 +621,16 @@ class process_autosync extends \core\task\scheduled_task {
         }
         $context = \context_module::instance($cm->id);
         $recipients = [];
+        $groupid = group_fence::group_of($googlemeet);
         foreach (get_enrolled_users($context, 'mod/googlemeet:syncgoogledrive', 0, 'u.*', null, 0, 0, true) as $user) {
-            if (empty($user->suspended) && empty($user->deleted)) {
+            if (empty($user->suspended) && empty($user->deleted) && group_fence::allows($groupid, $context, (int)$user->id)) {
                 $recipients[$user->id] = $user;
             }
+        }
+        $organiser = creator::resolve($googlemeet);
+        if ($organiser && creator::problem($googlemeet, $organiser) === '') {
+            // Who holds the room of their group may have no other right to sync.
+            $recipients[$organiser->id] ??= $organiser;
         }
         if (!$recipients) {
             $recipients = get_admins();
@@ -630,6 +638,7 @@ class process_autosync extends \core\task\scheduled_task {
 
         $course = $DB->get_record('course', ['id' => $cm->course], 'id, fullname', IGNORE_MISSING);
         $url = new \moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id]);
+        $isclosed = group_fence::is_closed($googlemeet);
         $sent = 0;
         foreach ($recipients as $user) {
             $previouslang = null;
@@ -650,7 +659,11 @@ class process_autosync extends \core\task\scheduled_task {
                         $user->timezone ?? 99
                     ),
                     'attempts' => $attempts,
-                    'problem' => $problem !== '' ? self::problem_text($problem) : '',
+                    'problem' => match (true) {
+                        $problem === '' => '',
+                        $problem === creator::PROBLEM_GROUP && $isclosed => get_string('group_closed', 'googlemeet'),
+                        default => self::problem_text($problem),
+                    },
                     'url' => $url->out(false),
                 ];
                 $subject = $problem !== '' ? get_string('autosyncproblem_subject', 'googlemeet', $a)

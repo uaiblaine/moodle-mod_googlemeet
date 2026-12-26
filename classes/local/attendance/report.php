@@ -17,6 +17,7 @@
 namespace mod_googlemeet\local\attendance;
 
 use mod_googlemeet\local\access_list;
+use mod_googlemeet\local\group_fence;
 
 /**
  * Rows of the teacher attendance view and its export.
@@ -85,7 +86,7 @@ class report {
     }
 
     /**
-     * Students a viewer may link whom the restrictions of the activity keep out: never absent, but one may have visited.
+     * Students a viewer may link who are not expected ({@see self::let_in()}): never absent, but one may have visited.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $viewerid User doing the linking.
@@ -126,8 +127,8 @@ class report {
     /**
      * Build the rows of one session a viewer may see: present students, unmatched participants, absent students.
      *
-     * Absent are the ones who could have come: nobody whom the restrictions of the activity keep out
-     * ({@see access_list::narrow()}). Whoever came is present, let in by them or not.
+     * Absent are the ones who could have come ({@see self::let_in()}), as the group and the restrictions are today.
+     * Whoever came is present, let in by them or not.
      *
      * Staff ({@see self::staff()}) are never among them, present or absent: their rows are
      * {@see self::staff_rows()}. A viewer fenced to their own groups ({@see self::fenced_userids()})
@@ -249,7 +250,7 @@ class report {
     }
 
     /**
-     * The staff who can be absent: their enrolment is active and the restrictions of the activity let them in.
+     * The staff who can be absent: their enrolment is active and they are expected ({@see self::let_in()}).
      *
      * @param \stdClass $googlemeet Activity record.
      * @return \stdClass[] As {@see self::staff()}.
@@ -259,14 +260,18 @@ class report {
     }
 
     /**
-     * The users whom the restrictions of the activity do not keep out ({@see access_list::narrow()}).
+     * The users who are expected: in the group of the activity ({@see group_fence::only_members()}), and not kept out by
+     * its restrictions ({@see access_list::narrow()}).
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass[] $users id => user.
      * @return \stdClass[]
      */
     protected static function let_in(\stdClass $googlemeet, array $users): array {
-        return access_list::narrow(get_fast_modinfo($googlemeet->course)->get_instance_of('googlemeet', $googlemeet->id), $users);
+        return access_list::narrow(
+            get_fast_modinfo($googlemeet->course)->get_instance_of('googlemeet', $googlemeet->id),
+            group_fence::only_members($googlemeet, $users)
+        );
     }
 
     /**

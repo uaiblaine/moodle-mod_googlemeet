@@ -110,7 +110,10 @@ recordings.
   teacher's linked Google account, or leaves the room for later. An activity without a room (left for later,
   or Google failed), and a copy that still has the room of its source, show a button on their page: whoever
   clicks it creates the room with their own Google account and becomes the organiser. It takes
-  `mod/googlemeet:syncgoogledrive`, and is for the organiser when the activity already names one.
+  `mod/googlemeet:syncgoogledrive` (in the activity of a group, `mod/googlemeet:holdroom` is enough for a member
+  of it), and is for the organiser when the activity already names one.
+- One activity per group, where each group has its own class: "Who this activity is for" names everybody in the
+  course or one of its groups. See [One activity per group](#one-activity-per-group).
 - One-off or recurring sessions (daily or weekly), exclusion periods (holidays) and cancelled
   dates with a reason. Each activity keeps the timezone of its schedule, so a teacher in another
   timezone can edit it without moving the sessions; every viewer sees the times in their own.
@@ -141,6 +144,44 @@ recordings.
   dates), when the organiser leaves the course, when the event is gone and a week after the last class.
 - Optional attendance read from the Google Meet REST API (`attendanceenabled`, off by default),
   with a per-session report and CSV/XLSX export.
+
+### One activity per group
+
+An activity for a group is closed to everybody else: the page, the room, the recordings, the practice, the report, the
+attendance, the notices, the app and the services. Only the members of the group enter, and whoever sees all groups
+(`moodle/site:accessallgroups`). An access restriction does not do this, because core lets every teacher of the course past
+restrictions.
+
+- **The teacher of the group.** A non-editing teacher who is in the group creates its room with their own Google account,
+  syncs its recordings and sets its meeting rules on the page "Room settings". They do not hide or delete recordings nor
+  correct attendance. Choose "Create the room later" for them: a room an editing teacher creates stays in the account of the
+  editing teacher, who then does all of this.
+- **Guests.** With "Who can join without asking" the group is invited, its teachers included. The organiser chooses whether
+  the teachers who see all groups are invited too.
+- **What happens in it stays with the group.** After the first class, recording or attendance the group no longer changes. Before
+  that it can, as long as the organiser of the room may enter the new group.
+- **A room is of one group.** Two activities for different people cannot have one room. A copy given another group, and a group
+  restored into another course, start without a room and without an organiser.
+- **A group that is gone.** When the group is deleted, or does not come with a restore, only who sees all groups enters, until
+  they choose again. A room that was closed stays closed, and its guests leave the event.
+- **Names.** One teacher often has the recordings of several groups in one Drive. A file found by its name goes to the activity with
+  the longest name or filter in it, and a name two groups share finds nothing by itself. The meeting records of the room, on by
+  default, do not depend on names. Give each activity a name of its own, for example "Class · Morning".
+
+Known limits:
+
+- A teacher of another group still reads the name of the activity on the course page, and in the course index a link that
+  leads to a refusal. The description is not shown to them.
+- Core's own course reports (logs, activity completion, participation) follow the rules of core, not the group.
+- An editing teacher who does not see all groups cannot open the activity of another group, but can still delete or copy it
+  from the course page, or join the group.
+- Deleting the activity of a group frees its name: another activity of the same organiser, whose shorter name is also in the
+  file name, may then take its files from the Drive.
+- Absences follow the group as it is today: somebody who joins in week 8 is absent from weeks 1 to 7.
+- A file shared "anyone with the link" (`makerecordingspublic`) opens for whoever has its link, and an old link of the room still
+  leads to its door.
+- A course completion that asks for every activity needs one criterion that everybody can meet: nobody can complete the
+  activities of the other groups.
 
 ### Recordings
 
@@ -288,6 +329,9 @@ Capabilities
 - `mod/googlemeet:syncgoogledrive` (editing teacher, manager): sync the recordings with Google
   Drive; the manual sync and linking a recording from Drive also need `mod/googlemeet:editrecording` and the
   organiser's Google account.
+- `mod/googlemeet:holdroom` (teacher, editing teacher, manager; `RISK_PERSONAL`): in the activity of a group the user is
+  in, create its room, sync its recordings and set its meeting rules. It gives nothing in other activities. The
+  organiser reads the addresses of the people invited in their own Google Calendar.
 - `mod/googlemeet:editrecording` (editing teacher, manager; `RISK_XSS`): rename, show and hide
   recordings, move them to and from the other videos of the meeting and the trash, manage materials, view transcripts and notes,
   edit and publish AI content.
@@ -367,7 +411,7 @@ deletes its rows in every table, its files and its recording preferences.
 
 | Table | What it keeps | Kept until |
 |---|---|---|
-| `googlemeet` | The activity: schedule and its timezone, room URL, sync options and the name the search uses, the organiser's Google e-mail (`creatoremail`) and Moodle user (`creatoruserid`), and since when | The activity is deleted |
+| `googlemeet` | The activity: schedule and its timezone, room URL, sync options and the name the search uses, the organiser's Google e-mail (`creatoremail`) and Moodle user (`creatoruserid`), and since when, the group it is for (`groupid`) and whether the teachers who see all groups are invited | The activity is deleted |
 | `googlemeet_events` | One row per session date, with its sync attempts and whether the missing-recording alert was sent | The schedule changes or the activity is deleted |
 | `googlemeet_holidays` | Exclusion periods of a recurring schedule | The teacher removes them or the activity is deleted |
 | `googlemeet_cancelled` | Cancelled session dates and their reason | The teacher restores the date or the activity is deleted |

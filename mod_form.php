@@ -26,9 +26,12 @@ defined('MOODLE_INTERNAL') || die();
 
 use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
-use mod_googlemeet\local\meeting_guests;
+use mod_googlemeet\local\group_choice;
+use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\meeting_rules;
+use mod_googlemeet\local\meeting_rules_form;
 use mod_googlemeet\local\recording_locator;
+use mod_googlemeet\local\room_creation;
 use mod_googlemeet\local\room_entry;
 use mod_googlemeet\local\schedule;
 use mod_googlemeet\local\schedule_zone;
@@ -53,7 +56,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
      * Defines forms elements
      */
     public function definition() {
-        global $CFG, $OUTPUT;
+        global $CFG, $DB, $OUTPUT;
 
         $config = get_config('googlemeet');
         $mform = $this->_form;
@@ -110,6 +113,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
 
         $mform->addRule('name', null, 'required', null, 'client');
         $mform->addRule('name', get_string('maximumchars', '', 255), 'maxlength', 255, 'client');
+
+        $stored = empty($this->current->instance) ? null
+            : $DB->get_record('googlemeet', ['id' => $this->current->instance], '*', MUST_EXIST);
+        $this->add_group($stored);
 
         $this->standard_intro_elements();
         $element = $mform->getElement('introeditor');
@@ -427,17 +434,17 @@ class mod_googlemeet_mod_form extends moodleform_mod {
 
         if (!empty($this->current->instance)) {
             // What the form was opened with, to tell a change from an old page ({@see creator::unchanged()}).
-            foreach (creator::SOURCE_FIELDS as $field) {
+            foreach ([...creator::SOURCE_FIELDS, ...group_choice::FIELDS] as $field) {
                 $mform->addElement('hidden', "{$field}shown");
                 $mform->setType("{$field}shown", PARAM_RAW);
             }
         }
 
-        $this->add_meeting_rules($isgooglelogged);
+        meeting_rules_form::add($mform, $stored, $isgooglelogged);
 
         if ($mayberoomless) {
             $rules = array_map(static fn(string $rule): string => meeting_rules::FIELD . $rule, meeting_rules::enabled());
-            foreach (['url_desc', 'url', 'creatoremail', 'recordingfilter', ...$rules] as $field) {
+            foreach (['url_desc', 'url', 'creatoremail', 'recordingfilter', 'guestallgroups', ...$rules] as $field) {
                 if ($mform->elementExists($field)) {
                     $mform->hideIf($field, 'roomlater', 'checked');
                 }
@@ -502,83 +509,33 @@ class mod_googlemeet_mod_form extends moodleform_mod {
     }
 
     /**
-     * The meeting rules: what the room does by itself, while the activity holds the event of its room.
+     * The group the activity is for, where the course has groups or the activity has one.
      *
-     * Other teachers see them as text: they act on the organiser's room and account.
-     *
-     * @param bool $isgooglelogged Whether a new activity will get a room of its own.
-     * @return void
-     */
-    private function add_meeting_rules(bool $isgooglelogged): void {
-        global $DB;
-
-        $mform = $this->_form;
-        $id = (int)($this->current->instance ?? 0);
-        $stored = $id ? $DB->get_record('googlemeet', ['id' => $id]) : null;
-        $enabled = meeting_rules::enabled();
-        if ($stored ? !meeting_rules::offered($stored) : !($isgooglelogged && $enabled)) {
-            return;
-        }
-        if ($stored && meeting_rules::ruled_elsewhere($stored)) {
-            $mform->addElement('header', 'headermeetingrules', get_string('meetingrules', 'googlemeet'));
-            $mform->addElement('static', 'meetingrules_elsewhere', '', get_string('meetingrules_elsewhere', 'googlemeet'));
-            return;
-        }
-        $rows = $stored ? meeting_rules::rows($id) : [];
-        $choices = $stored ? meeting_rules::choices($id) : [];
-        $mform->addElement('header', 'headermeetingrules', get_string('meetingrules', 'googlemeet'));
-        $mform->setExpanded('headermeetingrules', (bool)$rows);
-        if ($stored && !creator::may_change_source($stored)) {
-            $mform->addElement('static', 'meetingrules_readonly', '', get_string('meetingrules_readonly', 'googlemeet'));
-            foreach ($enabled as $rule) {
-                $chosen = meeting_rules::options($rule)[$choices[$rule]];
-                $mform->addElement('static', "meetingrules_{$rule}", meeting_rules::label($rule), $chosen);
-            }
-            return;
-        }
-        if (meeting_rules::site_enabled()) {
-            $options = meeting_rules::options('recording');
-            $mform->addElement('select', 'meetingrule_recording', meeting_rules::label('recording'), $options);
-            $mform->addHelpButton('meetingrule_recording', 'meetingrule_recording', 'googlemeet');
-            $this->add_meeting_rule_state('recording', $rows, $stored);
-            $mform->addElement('select', 'meetingrule_transcription', meeting_rules::label('transcription'), $options);
-            $mform->addHelpButton('meetingrule_transcription', 'meetingrule_transcription', 'googlemeet');
-            $this->add_meeting_rule_state('transcription', $rows, $stored);
-            $mform->addElement('select', 'meetingrule_notes', meeting_rules::label('notes'), $options);
-            $mform->addHelpButton('meetingrule_notes', 'meetingrule_notes', 'googlemeet');
-            $this->add_meeting_rule_state('notes', $rows, $stored);
-        }
-        if (meeting_guests::site_enabled()) {
-            $options = meeting_rules::options(meeting_rules::ACCESS);
-            $mform->addElement('select', 'meetingrule_access', meeting_rules::label(meeting_rules::ACCESS), $options);
-            $mform->addHelpButton('meetingrule_access', 'meetingrule_access', 'googlemeet');
-            $this->add_meeting_rule_state(meeting_rules::ACCESS, $rows, $stored);
-            $others = $stored ? meeting_rules::others_in_room($stored) : 0;
-            if ($others) {
-                $warning = get_string('meetingaccess_others', 'googlemeet', $others);
-                $mform->addElement('static', 'meetingaccess_others', '', $warning);
-            }
-        }
-        foreach ($enabled as $rule) {
-            $mform->setDefault(meeting_rules::FIELD . $rule, $choices[$rule] ?? meeting_rules::KEEP);
-        }
-    }
-
-    /**
-     * Say under a rule what is known of it.
-     *
-     * @param string $rule Rule.
-     * @param stdClass[] $rows Rows of the activity, by rule.
      * @param stdClass|null $stored Activity record, null for a new one.
      * @return void
      */
-    private function add_meeting_rule_state(string $rule, array $rows, ?stdClass $stored): void {
-        if (!$stored || !isset($rows[$rule])) {
+    private function add_group(?stdClass $stored): void {
+        global $COURSE;
+
+        $mform = $this->_form;
+        $options = group_choice::options($this->context, (int)$COURSE->id, $stored);
+        if (count($options) < 2) {
             return;
         }
-        $text = $rule === meeting_rules::ACCESS
-            ? meeting_guests::state($stored, $rows[$rule]) : meeting_rules::state($rows[$rule]);
-        $this->_form->addElement('static', "meetingrules_state_{$rule}", '', $text);
+        $mform->addElement('select', 'groupid', get_string('group', 'googlemeet'), $options);
+        $mform->addHelpButton('groupid', 'group', 'googlemeet');
+        $mform->setDefault('groupid', group_fence::EVERYBODY);
+        if (!$stored) {
+            return;
+        }
+        if (group_fence::is_closed($stored)) {
+            $mform->addElement('static', 'group_note', '', get_string('group_gone_note', 'googlemeet'));
+        } else if (group_choice::has_history($stored)) {
+            $mform->hardFreeze('groupid');
+            $mform->addElement('static', 'group_note', '', get_string('group_frozen', 'googlemeet'));
+        } else if (room_creation::need($stored) === room_creation::NEED_COPY) {
+            $mform->addElement('static', 'group_note', '', get_string('group_copy_note', 'googlemeet'));
+        }
     }
 
     /**
@@ -602,7 +559,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
 
         if ($this->current->instance) {
             $defaultvalues = array_merge($defaultvalues, $this->written->settings);
-            foreach (creator::SOURCE_FIELDS as $field) {
+            foreach ([...creator::SOURCE_FIELDS, ...group_choice::FIELDS] as $field) {
                 $defaultvalues["{$field}shown"] = $defaultvalues[$field] ?? '';
             }
             $defaultvalues['days'] = json_decode($defaultvalues['days'] ?? '', true);
@@ -786,6 +743,7 @@ class mod_googlemeet_mod_form extends moodleform_mod {
         foreach (meeting_rules::denied($stored ?? null, $data) as $field) {
             $errors[$field] = get_string('meetingrules_changedenied', 'googlemeet');
         }
+        $errors += group_choice::denied($stored ?? null, $roomlater ? ['url' => ''] + $data : $data, (int)$COURSE->id);
 
         return $errors;
     }

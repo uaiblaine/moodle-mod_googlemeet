@@ -57,10 +57,8 @@ class request_sync extends external_api {
         $cm = get_coursemodule_from_id('googlemeet', $params['coursemoduleid'], 0, false, MUST_EXIST);
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
-        require_capability('mod/googlemeet:editrecording', $context);
-        // The sync itself runs \mod_googlemeet\local\recordings::sync_recordings(), which requires syncgoogledrive.
-        require_capability('mod/googlemeet:syncgoogledrive', $context);
         $googlemeet = $DB->get_record('googlemeet', ['id' => $cm->instance], '*', MUST_EXIST);
+        sync_manager::require_can_request($googlemeet, $context);
 
         $queued = sync_manager::request($googlemeet, (int)$USER->id);
         return ['queued' => $queued] + sync_manager::get_status($googlemeet);

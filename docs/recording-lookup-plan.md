@@ -635,7 +635,8 @@ What the code and core impose on every model:
 5. **Names must not mark each other.** "Class - Group 1" is taken for "Class" by the search by name; the set is named "Class · Group 1"
    and every pair is checked with `client::name_marks_activity()`.
 
-The rule of A: `\mod_googlemeet\local\group_fence::allows(int $groupid, int $courseid, int $userid): bool`. Group 0 is open. A group needs
+The rule of A: `\mod_googlemeet\local\group_fence::allows(int $groupid, \context_module $context, int $userid): bool` (built with
+the context of the activity, where `accessallgroups` is asked). Group 0 is open. A group needs
 `moodle/site:accessallgroups` or a row in `{groups_members}` (read directly: core's helpers hide some groups), and an active enrolment or
 `moodle/course:view`. A missing or unmapped group is closed. `googlemeet_cm_info_dynamic()` calls it, so pages, services, files, the app and the
 calendar are held by core; the guest list, the report, the attendance candidates, the reminders, the notices, the alert and the question task call it
@@ -647,7 +648,7 @@ there is a session, recording or attendance row; a restore maps it or closes it.
 | **1** | Report and attendance follow the restrictions of the activity. Built, see §4 | 500 |
 | **2** | Create the room later; an activity can wait for its room; a copy gets its own (D27, D28). Built, see §4 | 1,400 |
 | **2b** | A new room for an activity whose organiser left (D29) | 800 |
-| **3** | "Room settings" for an organiser who cannot open the activity form (D27). The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one | 1,900 |
+| **3** | "Room settings" for an organiser who cannot open the activity form (D27). The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one. Built, see §4 | 1,900 |
 | **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set | 1,900 |
 | **5** | Apply a change to the other groups; missing groups; warning about course criteria; the set in a restore | 1,300 |
 | **6** | The single entry of the class | 1,500 |
@@ -904,6 +905,36 @@ M10c part 2 (2026-12-25, version 2026042011): the room of an activity can be cre
   longer trashed on a 404, at the price that one really deleted in the other Drive stays listed.
 - **To try with a real account before trusting it**: a second insert with the same id (409), a series whose first class is past, and a
   room Google answers as pending.
+
+M10c part 3 (2026-12-25, version 2026042012): the activity of one group (`group_fence`, `group_choice`, `room_settings`). Eight
+readers attacked the draft before any code; what they changed:
+
+- Two questions, never one. `group_fence::allows()` says who may enter, whoever sees all groups included. `only_members()` says who takes
+  part: the group and the organiser. With one question every editing teacher would be absent from the classes of every group.
+- In `googlemeet_cm_info_dynamic()` the restriction is set before the visibility: core's `set_available()` computes the access again
+  and gives it back to the roles that ignore restrictions, the very ones to keep out.
+- Matching a participant to a person is not narrowed by the group: a visitor is still known. Only absences are.
+- The sync asked for `editrecording` besides `syncgoogledrive` in four places. `creator::may_sync()` and
+  `sync_manager::can_request()` are the only answers now; hiding, deleting and linking by hand keep their capabilities.
+- What freezes the group: a recording row (trash and purged ones too), an attendance row (erased ones too), or a class that began while the
+  activity had a room of its own. Read again under the lock of the save.
+- The organiser must be able to organise the new group: else the meeting would stay with somebody shut out, and the teacher of
+  the new group could not create another.
+- A room never serves activities for different people. A copy given another group, and a group restored where the original has
+  the room, start without room, organiser and filter. A copy that came with recordings keeps its group.
+- With the group gone the organiser left with it, which by the rules of M10a would open the room: here it stays closed, and only
+  the guests go out.
+- Names (planned for part 4) could not wait: "Class" took the file of "Class - Group 1", which shows a recording of a group to
+  the whole course. The longest name of the activities of one organiser wins, and a tie is nobody's.
+- A restore uses the same group id only on the same site, and closes the activity when it cannot tell the group.
+
+The written code was read by four more, whose ten findings are fixed with a test each, and looked at in the browser, which found
+one that nobody had read: core's page for a refusal (`/cms/<id>/restricted`) shows the description from the database. A hook
+puts there why the person does not enter.
+
+Left as it is: a teacher of another group reads the name on the course page (core decides that before the plugin is asked);
+core's course reports; an editing teacher without `accessallgroups` deleting or copying from the course page; the organiser linking by
+hand a video of another group, which is their own act on their own file.
 
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already

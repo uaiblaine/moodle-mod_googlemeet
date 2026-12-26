@@ -596,7 +596,10 @@ final class meeting_guests {
         $plan->unusable = (int)$people->unusable;
         $plan->reason = $people->reason !== '' ? $people->reason : null;
         $plan->keep = $plan->closed && !in_array($plan->reason, [null, meeting_people::REASON_EMPTY], true);
-        if (creator::problem($googlemeet, creator::resolve($googlemeet)) !== '') {
+        if (group_fence::is_closed($googlemeet)) {
+            // The people left with their group, the organiser among them. Nobody has to get in: the room stays closed.
+            $plan->reason = $chosen ? null : self::REASON_OFF;
+        } else if (creator::problem($googlemeet, creator::resolve($googlemeet)) !== '') {
             // Somebody who left the course sees nobody new; who leaves it still goes out of their calendar.
             $plan->reason = self::REASON_ORGANISER;
         } else if (self::ended((int)$googlemeet->id)) {

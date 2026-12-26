@@ -29,7 +29,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
     /** @var string The last step, whose number every upgrade ends with. */
-    private const LATEST_STEP = '2026042011';
+    private const LATEST_STEP = '2026042012';
 
     /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
@@ -266,6 +266,31 @@ final class upgrade_test extends \advanced_testcase {
         }
         $this->assertEquals($installed, $DB->get_columns('googlemeet', false));
         $this->assertEquals(0, $DB->get_field('googlemeet', 'organisersince', ['id' => $gm->id]));
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042012 adds the group of an activity. The activities there are stay for everybody.
+     */
+    public function test_group_step(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $installed = $DB->get_columns('googlemeet', false);
+        $course = $this->getDataGenerator()->create_course();
+        $gm = $this->getDataGenerator()->create_module('googlemeet', ['course' => $course->id]);
+        foreach (['groupid', 'guestallgroups'] as $field) {
+            $DB->get_manager()->drop_field(new \xmldb_table('googlemeet'), new \xmldb_field($field));
+        }
+
+        foreach ([1, 2] as $run) {
+            set_config('version', 2026042011, 'mod_googlemeet');
+            $this->assertTrue(xmldb_googlemeet_upgrade(2026042011));
+        }
+        $this->assertEquals($installed, $DB->get_columns('googlemeet', false));
+        $record = $DB->get_record('googlemeet', ['id' => $gm->id], 'groupid, guestallgroups', MUST_EXIST);
+        $this->assertEquals([0, 0], [$record->groupid, $record->guestallgroups]);
         $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
     }
 

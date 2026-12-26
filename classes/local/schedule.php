@@ -69,6 +69,15 @@ class schedule {
             $before = $DB->get_record('googlemeet', ['id' => $id], '*', MUST_EXIST);
             // The timezone belongs to the activity, not to whoever saves it.
             $googlemeet->timezone = $before->timezone;
+            // Asked before the lock too: a class may have begun since, or somebody else have saved.
+            if (group_choice::denied($before, (array)$googlemeet, (int)$before->course)) {
+                throw new \moodle_exception('group_changedenied', 'googlemeet');
+            }
+            if (group_choice::starts_over($before, (array)$googlemeet)) {
+                foreach (group_choice::NO_ROOM as $field => $value) {
+                    $googlemeet->$field = $value;
+                }
+            }
             // Asked before the lock too: the activity may have got an organiser since.
             foreach (creator::denied_source_changes($before, (array)$googlemeet) as $field) {
                 unset($googlemeet->$field);
@@ -527,7 +536,9 @@ class schedule {
         if ($single && count($events) === 1) {
             $event = reset($events);
             $another = $bystart[(int)$event->eventdate] ?? $single;
-            $nextclass = $ends($single) <= $now && $ends($event) > $now && self::holds_records((int)$single->id);
+            // The class of a group was held in its room, even before anything of it arrives: the group stays with it.
+            $washeld = self::holds_records((int)$single->id) || self::was_held_by_a_group($googlemeetid);
+            $nextclass = $ends($single) <= $now && $ends($event) > $now && $washeld;
             if ((int)$another->id === (int)$single->id && !$nextclass) {
                 self::move_session($googlemeetid, $single, $event, $now);
                 $kept[$single->id] = true;
@@ -714,6 +725,18 @@ class schedule {
                 $DB->delete_records_select('googlemeet_attendance', "eventid $insql", $params);
             }
         }
+    }
+
+    /**
+     * Whether a past class of an activity was one of a group, in a room of its own.
+     *
+     * @param int $googlemeetid Activity id.
+     * @return bool
+     */
+    private static function was_held_by_a_group(int $googlemeetid): bool {
+        global $DB;
+        $stored = $DB->get_record('googlemeet', ['id' => $googlemeetid]);
+        return $stored && group_fence::group_of($stored) !== group_fence::EVERYBODY && room_creation::need($stored) === '';
     }
 
     /**

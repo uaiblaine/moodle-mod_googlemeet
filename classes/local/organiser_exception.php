@@ -41,6 +41,7 @@ class organiser_exception extends \moodle_exception {
             creator::PROBLEM_ACCOUNT => 'isnotcreatoremail',
             creator::PROBLEM_NONE => 'syncproblem_noorganiser',
             creator::PROBLEM_LEFT => 'syncproblem_left',
+            creator::PROBLEM_GROUP => 'syncproblem_group',
             creator::PROBLEM_CAPABILITY => 'syncproblem_nocapability',
             default => 'syncproblem_gone',
         }, 'googlemeet');

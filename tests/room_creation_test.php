@@ -36,6 +36,7 @@ require_once(__DIR__ . '/fixtures/recording_locator_fake_meet_source.php');
 require_once(__DIR__ . '/fixtures/room_calendar_fake.php');
 require_once(__DIR__ . '/fixtures/offline_issuer.php');
 require_once(__DIR__ . '/fixtures/impatient_file_lock_factory.php');
+require_once(__DIR__ . '/fixtures/settings_form.php');
 
 /**
  * The room of an activity that has none of its own: who creates it, what is stored and what Google may do meanwhile.
@@ -52,6 +53,7 @@ require_once(__DIR__ . '/fixtures/impatient_file_lock_factory.php');
 #[CoversFunction('googlemeet_update_instance')]
 final class room_creation_test extends \advanced_testcase {
     use offline_issuer;
+    use settings_form;
 
     /** @var \stdClass Course. */
     private $course;
@@ -730,48 +732,8 @@ final class room_creation_test extends \advanced_testcase {
                 'creatoremail' => $me($stored[1]), 'creatoruserid' => $stored[1] === '' ? 0 : $this->teacher->id]);
         }
         $posted = array_map(static fn($value) => is_string($value) ? $me($value) : $value, $posted);
-        [$errors] = $this->submit($posted, $stored === null);
+        [$errors] = $this->submit($this->googlemeet->cmid, $posted, $stored === null);
         $this->assertEqualsCanonicalizing($refused, $errors);
-    }
-
-    /**
-     * The settings form as the current user gets it now.
-     *
-     * @param bool $isnew Whether it adds an activity instead of editing the one of the test.
-     * @return array The form, and the data it is opened with.
-     */
-    private function settings_form(bool $isnew = false): array {
-        global $CFG, $COURSE, $PAGE;
-        require_once($CFG->dirroot . '/mod/googlemeet/mod_form.php');
-        require_once($CFG->dirroot . '/course/modlib.php');
-        $COURSE = $this->course;
-        // Each form is of a page of its own.
-        $PAGE = new \moodle_page();
-        $PAGE->set_course($this->course);
-        $cm = null;
-        if ($isnew) {
-            [, , , , $data] = prepare_new_moduleinfo_data($this->course, 'googlemeet', 1);
-        } else {
-            $cm = get_fast_modinfo($this->course->id)->get_cm($this->googlemeet->cmid);
-            [, , , $data] = get_moduleinfo_data($cm, $this->course);
-        }
-        $data->return = 0;
-        return [new \mod_googlemeet_mod_form($data, 1, $cm, $this->course), $data];
-    }
-
-    /**
-     * Send the settings form: it is made again, as in a request, and checks what is posted.
-     *
-     * @param array $posted Fields the test is about, over the ones any form posts.
-     * @param bool $isnew Whether it adds an activity.
-     * @return array Fields with an error, and everything that was posted.
-     */
-    private function submit(array $posted, bool $isnew = false): array {
-        $posted += ['name' => 'Class', 'starthour' => 9, 'startminute' => 0, 'endhour' => 10, 'endminute' => 0,
-            'eventdate' => $this->course->startdate + DAYSECS, 'availabilityconditionsjson' => '', 'completionunlocked' => 1,
-            'modulename' => 'googlemeet', 'cmidnumber' => '', 'instance' => $isnew ? 0 : $this->googlemeet->id,
-            'coursemodule' => $isnew ? 0 : $this->googlemeet->cmid];
-        return [array_keys($this->settings_form($isnew)[0]->validation($posted, [])), $posted];
     }
 
     /**
@@ -781,7 +743,7 @@ final class room_creation_test extends \advanced_testcase {
         global $DB;
         $this->configure_offline_issuer();
         $DB->set_field('googlemeet', 'recordingfilter', 'Salary', ['id' => $this->googlemeet->id]);
-        [$form, $data] = $this->settings_form();
+        [$form, $data] = $this->settings_form($this->googlemeet->cmid);
         $form->set_data($data);
         $fields = ['url', 'creatoremail', 'recordingfilter'];
         $fields = [...$fields, ...array_map(static fn(string $field): string => $field . 'shown', $fields)];
@@ -793,7 +755,7 @@ final class room_creation_test extends \advanced_testcase {
         $before = $this->stored();
         $this->assertSame('', (string)$before->recordingfilter);
         $save = function (array $changes) use ($opened): array {
-            [$errors, $posted] = $this->submit($changes + $opened);
+            [$errors, $posted] = $this->submit($this->googlemeet->cmid, $changes + $opened);
             if (!$errors) {
                 googlemeet_update_instance((object)($posted + (array)$this->googlemeet));
             }

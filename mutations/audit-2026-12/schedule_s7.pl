@@ -1,1 +1,1 @@
-s/ && self::holds_records\(\(int\)\$single->id\);/ && false;/;
+s/\$washeld = self::holds_records\(\(int\)\$single->id\) \|\| /\$washeld = /;

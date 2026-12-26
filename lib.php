@@ -25,10 +25,13 @@
 use mod_googlemeet\client;
 use mod_googlemeet\local\creator;
 use mod_googlemeet\local\file_serving;
+use mod_googlemeet\local\group_choice;
+use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\materials;
 use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\recording_sharing;
 use mod_googlemeet\local\room_entry;
+use mod_googlemeet\local\room_settings;
 use mod_googlemeet\local\schedule;
 
 /**
@@ -160,9 +163,13 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
     // is only there when something built the course settings navigation earlier in the request.
     require_once($CFG->libdir . '/questionlib.php');
 
-    // The rule of the form, asked again for a caller that skips it, before anything is created in Google.
+    // The rules of the form, asked again for a caller that skips it, before anything is created in Google.
     if (meeting_rules::denied(null, (array)$googlemeet)) {
         throw new \moodle_exception('meetingrules_changedenied', 'googlemeet');
+    }
+    $posted = empty($googlemeet->roomlater) ? (array)$googlemeet : ['url' => ''] + (array)$googlemeet;
+    if (group_choice::denied(null, $posted, (int)$googlemeet->course)) {
+        throw new \moodle_exception('group_changedenied', 'googlemeet');
     }
 
     // The creator is derived below from who linked or owns the organiser e-mail, never taken from the data.
@@ -340,6 +347,9 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
     if ($calendarbefore && meeting_rules::denied($calendarbefore, (array)$googlemeet)) {
         throw new \moodle_exception('meetingrules_changedenied', 'googlemeet');
     }
+    if ($calendarbefore && group_choice::denied($calendarbefore, (array)$googlemeet, (int)$calendarbefore->course)) {
+        throw new \moodle_exception('group_changedenied', 'googlemeet');
+    }
     // The name is a search term too. One saved by somebody else finds files, but does not vouch for them: the save
     // drops it, under its lock.
     $googlemeet->searchname = $googlemeet->name ?? $calendarbefore->name;
@@ -415,8 +425,8 @@ function googlemeet_delete_instance($id) {
 }
 
 /**
- * Course module info cached in modinfo: the name, the custom completion rules and, with
- * showdescription, the formatted intro.
+ * Course module info cached in modinfo: the name, the group the activity is for, the custom completion rules and,
+ * with showdescription, the formatted intro.
  *
  * @param stdClass $coursemodule The coursemodule object (record).
  * @return cached_cm_info|null Null when the instance record is missing.
@@ -428,7 +438,7 @@ function googlemeet_get_coursemodule_info($coursemodule) {
         !$googlemeet = $DB->get_record(
             'googlemeet',
             ['id' => $coursemodule->instance],
-            'id, name, url, intro, introformat, completionrecordings, completionwatchpercent, completionpractice'
+            'id, name, url, intro, introformat, completionrecordings, completionwatchpercent, completionpractice, groupid'
         )
     ) {
         return null;
@@ -436,6 +446,8 @@ function googlemeet_get_coursemodule_info($coursemodule) {
 
     $info = new cached_cm_info();
     $info->name = $googlemeet->name;
+    // Always there: without it googlemeet_cm_info_dynamic() has to ask.
+    $info->customdata['groupid'] = (int)$googlemeet->groupid;
 
     // Custom completion rules, only when completion is automatic.
     if ($coursemodule->completion == COMPLETION_TRACKING_AUTOMATIC) {
@@ -452,6 +464,16 @@ function googlemeet_get_coursemodule_info($coursemodule) {
     }
 
     return $info;
+}
+
+/**
+ * Close the activity of a group to whoever the group leaves out: its pages, services, files and calendar events.
+ *
+ * @param cm_info $cm Course module, being built for one user.
+ * @return void
+ */
+function googlemeet_cm_info_dynamic(cm_info $cm): void {
+    group_fence::apply($cm);
 }
 
 /**
@@ -626,6 +648,18 @@ function googlemeet_extend_settings_navigation(settings_navigation $settingsnav,
             null,
             'mod_googlemeet_attendance',
             new pix_icon('i/users', '')
+        );
+    }
+    // The organiser who may edit the activity has them there.
+    $roomurl = room_settings::url($settingsnav->get_page()->activityrecord, $context);
+    if ($roomurl) {
+        $googlemeetnode->add(
+            get_string('roomsettings', 'googlemeet'),
+            $roomurl,
+            navigation_node::TYPE_SETTING,
+            null,
+            'mod_googlemeet_room',
+            new pix_icon('i/settings', '')
         );
     }
 }

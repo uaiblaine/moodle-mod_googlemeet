@@ -214,5 +214,21 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042011, 'googlemeet');
     }
 
+    if ($oldversion < 2026042012) {
+        // An activity may be for one group; the ones there are stay for everybody.
+        $table = new xmldb_table('googlemeet');
+        $fields = [
+            new xmldb_field('groupid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'organisersince'),
+            new xmldb_field('guestallgroups', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'groupid'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        upgrade_mod_savepoint(true, 2026042012, 'googlemeet');
+    }
+
     return true;
 }

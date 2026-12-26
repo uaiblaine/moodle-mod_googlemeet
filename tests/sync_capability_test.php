@@ -157,8 +157,8 @@ final class sync_capability_test extends \advanced_testcase {
      */
     public function test_button_follows_can_request(): void {
         global $OUTPUT;
-        $this->assertFalse(sync_manager::can_request($this->context, (int)$this->teacher->id));
-        $this->assertTrue(sync_manager::can_request($this->context, (int)$this->syncer->id));
+        $this->assertFalse(sync_manager::can_request($this->googlemeet, $this->context, (int)$this->teacher->id));
+        $this->assertTrue(sync_manager::can_request($this->googlemeet, $this->context, (int)$this->syncer->id));
 
         $context = [
             'cmid' => $this->cm->id, 'syncactive' => false, 'syncstatusmessage' => '', 'lastsync' => '',
