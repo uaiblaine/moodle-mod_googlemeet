@@ -609,7 +609,7 @@ Three models were drawn and attacked by independent readers, against core 5.3 an
 | Separation | core's own door, plus one rule | a room on seven tables, 166 places that name the recordings | per row, but 107 places to resolve, plus Moodle's calendar and privacy |
 | A forgotten check | a list may show too much; the page stays closed | shows one class to another | mostly finds nothing; an erasure reports success and leaves data |
 | Course page | one line per group (a student sees theirs) | one line | one line |
-| Course completion | trap: "all activities" with two groups' rooms blocks everybody | one criterion | one criterion |
+| Course completion | trap: asking everybody for the activity of one group blocks all the others (part 5: one is enough, not two) | one criterion | one criterion |
 | Changed lines, tests included | about 8,000 | about 20,000 | about 15,000 |
 | D12 complete after | about 4,500 | about 12,000 | all of it |
 
@@ -622,6 +622,8 @@ without the cost of C, and it adds to A instead of replacing it:
   With `allowstealth` off, or in a course format that refuses it, they stay on the page as in A.
 - Its completion is met when the activity of the person's group is, so a course has one criterion for every group. Core's
   progress leaves out what is not on the course page (`get_user_activities_with_completion()`), so nothing is counted twice.
+  True when the student looks: core reads the visibility of the viewer, so a teacher or a task that computes the progress of a
+  student counts the activities of every group (found in part 5, core's own).
 
 What the code and core impose on every model:
 
@@ -650,7 +652,8 @@ there is a session, recording or attendance row; a restore maps it or closes it.
 | **2b** | A new room for an activity whose organiser left (D29) | 800 |
 | **3** | "Room settings" for an organiser who cannot open the activity form (D27). The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one. Built, see §4 | 1,900 |
 | **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set (D30-D32). Built, see §4 | 1,900 |
-| **5** | Apply a change to the other groups; missing groups; warning about course criteria; the set in a restore | 1,300 |
+| **5a** | What misleads: the set and the meeting rules in a restore, closed activities, missing groups, course criteria (D34). Built, see §4 | 600 |
+| **5b** | Apply a change to the other groups (D33, D35) | 1,700 |
 | **6** | The single entry of the class | 1,500 |
 
 Parts 1 and 2 serve any of the models. To look at in the browser before part 4: what the course page and the course index show a
@@ -963,6 +966,27 @@ would lose everything that was typed, and a new group in week 5 would need anoth
 Not done, on purpose: a task for many rooms, rooms by service, other class hours twice for one group in the table, and
 applying a change to the other groups (part 5).
 
+M10c part 5 (design of 2026-12-26). Three designs were attacked by two readers: a page that compares the activities kind by kind, the
+moment of the change (what was just saved is offered to the others), and the smallest set of named changes, which was chosen. A
+difference between two activities may be a colleague's choice, and nothing stored says what they had in common: so one change is
+given at a time, to groups that are ticked, after showing what happens in each. Applied (D33): exclusion periods (also taken
+out), cancelled classes, "Repeat until", description, files, reminders, the lists of the page and the search for recordings. Never:
+name, group, times, room, organiser, meeting rules, attendance, completion, restrictions. Core does show/hide, move, delete and
+the completion rules in bulk.
+
+M10c part 5a (2026-12-26, version 2026042014): `group_criteria`, `group_set::restored_key()`, the panel. Choices beyond the text:
+
+- One activity of a group is enough to block the course: core folds every criterion, also of an activity the person cannot enter. The
+  test runs thirteen combinations of conditions through core and compares who completes with what the warning says.
+- "ANY selected activities" is advised only when nothing but one activity per group is selected: beside a quiz, finishing the quiz
+  would be enough. With "any", a group whose activity is not selected is the one named, which is what happens when a group is added
+  in week 5. People in no group are not named: the panel is about groups. An activity whose group is gone stops everybody, and has its
+  own sentence.
+- A set is told by a new key at each restore (hash of the old one and the id of the restore), except back from the recycle bin. A copy
+  of one activity alone has none, nor have the copies of a section, which core makes one by one.
+- Meeting rules wait only where the restore takes the room away. A copy that keeps the address of the room still has none.
+- The number of groups without an activity is for who may add them, and only in a set of two or more.
+
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already
 has keeps its visibility (security read F1); a placement recomputed by the sync keeps the row's
@@ -1116,6 +1140,11 @@ Texts for §3.7 and §3.8:
 - **D31 Meeting rules of the first activity (part 4).** Copied, waiting for the room, and shown to whoever creates it. DECIDED.
 - **D32 Where the table may start (part 4).** From any activity, one for everybody included, with a notice that it stays open to
   everybody. DECIDED.
+- **D33 Which changes are applied to the other groups (part 5).** What changes during a term, and also the reminders, the lists of the
+  page and the search for recordings, each shown only when it differs. DECIDED.
+- **D34 Meeting rules in a copy of the course (part 5).** Those of an activity that loses its room wait for the new one, and are shown to
+  whoever creates it, as in D31. DECIDED: until then they were lost.
+- **D35 Two deliveries (part 5).** First what misleads today, then the page that applies a change. DECIDED.
 - **D29 An organiser who left.** Replacing their room touches rules, guests and attendance at once, and is a part of its own (2b). DECIDED.
 
 ### Owner decisions of 2026-10-22 (D9-D14)

@@ -17,7 +17,7 @@
 /**
  * Event observers of the plugin.
  *
- * All of them belong to the guest lists of the meetings and run after the transaction of the change.
+ * Those of the guest lists of the meetings run after the transaction of the change.
  *
  * @package     mod_googlemeet
  * @copyright   2026 Anderson Blaine
@@ -111,5 +111,9 @@ $observers = [
         'eventname' => '\core\event\user_updated',
         'callback' => '\mod_googlemeet\local\meeting_guests_observer::user_changed',
         'internal' => false,
+    ],
+    [
+        'eventname' => '\core\event\course_completion_updated',
+        'callback' => '\mod_googlemeet\local\group_criteria::saved',
     ],
 ];

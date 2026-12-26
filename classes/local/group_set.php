@@ -153,15 +153,21 @@ final class group_set {
     /**
      * The key an activity of a backup is restored with.
      *
-     * A copy made in the course of the original is one more activity, not one more of the set. In another course the
-     * activities that come together are a set there; one back from the recycle bin takes its place again.
+     * The activities that come together are a set of their own, wherever they go: the same course brought twice into another
+     * one makes two. A copy of one activity alone belongs to none, and one back from the recycle bin takes its place again.
      *
      * @param string|null $key Key in the backup.
      * @param bool $isback Whether it comes back from the recycle bin.
-     * @param bool $issamecourse Whether it is restored into the course it was in.
+     * @param bool $isalone Whether the backup is of this activity only.
+     * @param string $restoreid Id of the restore, which no other one has.
      * @return string|null
      */
-    public static function restored_key(?string $key, bool $isback, bool $issamecourse): ?string {
-        return self::is_key($key) && ($isback || !$issamecourse) ? $key : null;
+    public static function restored_key(?string $key, bool $isback, bool $isalone, string $restoreid): ?string {
+        return match (true) {
+            !self::is_key($key) => null,
+            $isback => $key,
+            $isalone => null,
+            default => md5($key . $restoreid),
+        };
     }
 }

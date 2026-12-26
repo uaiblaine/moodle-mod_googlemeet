@@ -65,9 +65,31 @@ final class group_backup_test extends \advanced_testcase {
      * @param bool $groups Whether groups are included.
      * @param int $courseid Target course.
      * @param callable|null $between Called between the backup and the restore.
-     * @return \stdClass Record of the restored activity.
+     * @return \stdClass Record of the restored activity, the only one.
      */
     private function copy_into(bool $wholecourse, bool $groups, int $courseid, ?callable $between = null): \stdClass {
+        $new = $this->copy_all_into($wholecourse, $groups, $courseid, $between);
+        $this->assertCount(1, $new);
+        return reset($new);
+    }
+
+    /**
+     * Back up the course or the activity, and restore it.
+     *
+     * @param bool $wholecourse The course, or the activity only.
+     * @param bool $groups Whether groups are included.
+     * @param int $courseid Target course.
+     * @param callable|null $between Called between the backup and the restore.
+     * @param int $target Whether what the course has is deleted first.
+     * @return \stdClass[] Records of the restored activities.
+     */
+    private function copy_all_into(
+        bool $wholecourse,
+        bool $groups,
+        int $courseid,
+        ?callable $between = null,
+        int $target = \backup::TARGET_CURRENT_ADDING
+    ): array {
         global $DB;
         $admin = (int)get_admin()->id;
         $backup = new \backup_controller(
@@ -93,15 +115,17 @@ final class group_backup_test extends \advanced_testcase {
             \backup::INTERACTIVE_NO,
             \backup::MODE_IMPORT,
             $admin,
-            \backup::TARGET_CURRENT_ADDING
+            $target
         );
         $restore->get_plan()->get_setting('groups')->set_value($groups);
         $this->assertTrue($restore->execute_precheck());
+        if ($target === \backup::TARGET_CURRENT_DELETING) {
+            \restore_dbops::delete_course_content($courseid);
+        }
         $restore->execute_plan();
         $restore->destroy();
         $new = array_diff($DB->get_fieldset_select('googlemeet', 'id', '1 = 1'), $before);
-        $this->assertCount(1, $new);
-        return $DB->get_record('googlemeet', ['id' => reset($new)], '*', MUST_EXIST);
+        return $DB->get_records_list('googlemeet', 'id', $new, 'id');
     }
 
     /**
@@ -197,24 +221,55 @@ final class group_backup_test extends \advanced_testcase {
     }
 
     /**
-     * The key of a set goes to another course and comes back from the recycle bin; a copy in the same course has none.
+     * The activities that come together are a set of their own, and each time another one.
+     */
+    public function test_a_set_that_is_copied(): void {
+        $key = group_set::new_key();
+        $this->store(['groupset' => $key]);
+        $this->add_activity(['groupid' => $this->groups['evening']->id, 'name' => 'Class · Evening', 'groupset' => $key]);
+        $this->add_activity(['name' => 'In no set']);
+        $together = function (array $copies) use ($key): string {
+            $this->assertCount(3, $copies);
+            $keys = array_column($copies, 'groupset', 'name');
+            $this->assertNull($keys['In no set']);
+            $this->assertTrue(group_set::is_key($keys['Class · Morning']));
+            $this->assertSame($keys['Class · Morning'], $keys['Class · Evening']);
+            $this->assertNotSame($key, $keys['Class · Morning']);
+            return $keys['Class · Morning'];
+        };
+        // The same course twice into another one: each group has one activity in each set.
+        $target = (int)$this->getDataGenerator()->create_course()->id;
+        $once = $this->copy_all_into(true, true, $target);
+        $twice = $this->copy_all_into(true, true, $target);
+        $this->assertNotSame($together($once), $together($twice));
+        $this->assertCount(2, group_set::members(reset($once)));
+        // In the place of what their own course had they are still one, and beside it a second one.
+        $courseid = (int)$this->course->id;
+        $inplace = $this->copy_all_into(true, true, $courseid, null, \backup::TARGET_CURRENT_DELETING);
+        $beside = $this->copy_all_into(true, true, $courseid);
+        $this->assertNotSame($together($inplace), $together($beside));
+        $this->assertCount(2, group_set::members(reset($inplace)));
+    }
+
+    /**
+     * A copy of one activity alone is in no set, wherever it goes, and text that is no key makes none.
      */
     public function test_the_set_of_an_activity(): void {
         global $DB;
         $key = group_set::new_key();
         $this->store(['groupset' => $key]);
         $target = (int)$this->getDataGenerator()->create_course()->id;
-        $this->assertSame($key, $this->copy_into(true, true, $target)->groupset);
+        $this->assertNull($this->copy_into(false, true, $target)->groupset);
         $this->assertNull($this->copy_into(false, false, (int)$this->course->id)->groupset);
-        // The same course of another site is another course.
-        $away = $this->copy_into(false, false, (int)$this->course->id, static fn() => set_config('siteidentifier', 'another'));
-        $this->assertSame($key, $away->groupset);
         foreach (['', 'short', str_repeat('a', 31) . "'", $key . "\n"] as $wrong) {
-            $this->assertNull(group_set::restored_key($wrong, true, false));
+            $this->assertNull(group_set::restored_key($wrong, true, false, 'x'));
+            $this->assertNull(group_set::restored_key($wrong, false, false, 'x'));
         }
-        $this->assertSame($key, group_set::restored_key($key, true, true));
+        $this->assertSame($key, group_set::restored_key($key, true, true, 'x'));
 
         // Two activities with one key in two courses are not one set.
+        $elsewhere = $this->copy_into(false, true, $target);
+        $DB->set_field('googlemeet', 'groupset', $key, ['id' => $elsewhere->id]);
         $this->assertSame([(int)$this->cm->id], array_keys(array_filter(
             group_set::members($this->stored()),
             fn(\stdClass $member): bool => (int)$member->id === (int)$this->googlemeet->id
@@ -223,18 +278,30 @@ final class group_backup_test extends \advanced_testcase {
     }
 
     /**
-     * Meeting rules that waited for a room go on waiting in a copy, and those of an activity with a room do not go with it.
+     * The meeting rules of an activity whose room stays with the original wait for the new room, as those that waited already.
      */
     public function test_rules_that_wait_for_a_room(): void {
+        global $DB;
         foreach (['meetingrules', 'meetingaccess'] as $setting) {
             set_config($setting, 1, 'googlemeet');
         }
         $target = (int)$this->getDataGenerator()->create_course()->id;
+        $waiting = [['on', 'on'], ['waiting', 'waiting']];
+        $rules = function (\stdClass $copy): array {
+            $rows = meeting_rules::rows((int)$copy->id);
+            return [array_column($rows, 'choice'), array_column($rows, 'status')];
+        };
         meeting_rules::wait((int)$this->googlemeet->id, ['recording' => 'on', 'access' => 'on']);
-        $this->assertSame([], meeting_rules::rows((int)$this->copy_into(true, true, $target)->id));
+        $DB->set_field(meeting_rules::TABLE, 'status', meeting_rules::APPLIED, ['googlemeetid' => $this->googlemeet->id]);
+        $this->assertSame($waiting, $rules($this->copy_into(true, true, $target)));
+        $room = array_intersect_key((array)$this->googlemeet, group_choice::NO_ROOM + ['eventid' => null]);
         $this->store(['eventid' => null] + group_choice::NO_ROOM);
-        $rows = meeting_rules::rows((int)$this->copy_into(true, true, $target)->id);
-        $this->assertSame([['on', 'on'], ['waiting', 'waiting']], [array_column($rows, 'choice'), array_column($rows, 'status')]);
+        $this->assertSame($waiting, $rules($this->copy_into(true, true, $target)));
+
+        // One that keeps the address of the room decides nothing about it.
+        $this->store($room);
+        $copy = $this->copy_into(false, true, (int)$this->course->id);
+        $this->assertSame([$room['url'], [[], []]], [$copy->url, $rules($copy)]);
     }
 
     /**

@@ -156,9 +156,11 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
   `hook_callbacks` puts the reason in its place, since teachers paste the address of the room in it.
 - The activities of a set share `googlemeet.groupset` in one course: `group_set` alone says which they are, and nothing assumes one
   activity per group. `group_activities` makes them from an allow-list (`COPIED`, `OWN`, `LEFT`): a new column of `googlemeet` goes in one.
+- A restore gives a set a new key (`group_set::restored_key()`), or a second copy would join the first; the recycle bin keeps it.
+- Core asks a course criterion of everybody, also for an activity they cannot enter: `group_criteria` says it, and changes nothing.
 - Meeting rules are stored for an activity without a room only by `meeting_rules::wait()`; whoever creates the room is told them first.
 - `groupid = -1` or a deleted group is closed, never everybody. Attendance matching is not narrowed by the group.
-- Observers only mark a list; who changes what decides the list marks it, and nobody asks Google in a page or a save.
+- Observers only mark a list (`group_criteria` also tells who is at the page); who changes what decides the list marks it, and nobody asks Google in a page or a save.
 - Every change of a Calendar event carries `calendar_sync::SILENT`, or Google e-mails the guests outside its calendar.
 - `source = manual` is written only by `classes/local/recording_link.php`, for the organiser's own Google account in
   their own login: like Meet's record it vouches for the file (texts read, file shared), so a restore never keeps it.

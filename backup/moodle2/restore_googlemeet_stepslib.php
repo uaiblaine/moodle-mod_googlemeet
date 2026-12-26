@@ -45,7 +45,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
     /** @var string[] Meeting rules of the backup, by the name of their form field. */
     protected $meetingrules = [];
 
-    /** @var bool Whether the activity had no room when it was backed up. */
+    /** @var bool Whether the activity has no room: it had none when it was backed up, or the restore leaves it without. */
     protected $isroomless = false;
 
     /**
@@ -196,7 +196,8 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $data->groupset = \mod_googlemeet\local\group_set::restored_key(
             isset($data->groupset) ? (string)$data->groupset : null,
             $this->bincourseid > 0,
-            $this->task->is_samesite() && (int)$this->task->get_old_courseid() === (int)$this->get_courseid()
+            $this->task->get_info()->type === backup::TYPE_1ACTIVITY,
+            $this->get_restoreid()
         );
         if (\mod_googlemeet\local\group_choice::has_others($data->url, 0, $data->groupid)) {
             // The room is of other people: the ones of the original, or, for an activity back from the recycle bin, whom it
@@ -206,6 +207,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
                 $data->$column = $value;
             }
             $data->searchname = null;
+            $this->isroomless = true;
         }
         // A copy without user data (new course edition, duplicate) shares the Meet room of the
         // original; reading attendance must be switched on again deliberately by its teacher.
