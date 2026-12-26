@@ -45,6 +45,9 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
     /** @var string[] Meeting rules of the backup, by the name of their form field. */
     protected $meetingrules = [];
 
+    /** @var bool Whether the activity had no room when it was backed up. */
+    protected $isroomless = false;
+
     /**
      * Defines the structure to be restored.
      *
@@ -149,6 +152,7 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $data->eventid = null;
         $data->lastsync = null;
         // A backup can carry any text as the room: keep only what the activity form would store.
+        $this->isroomless = trim((string)($data->url ?? '')) === '' && $link === null;
         $data->url = \mod_googlemeet\local\room_entry::clear_url($data->url ?? '') ?? '';
         // Cron acts as the creator with their Google token, and a backup can carry any user id or
         // e-mail (user mapping matches on values an .mbz can be edited to hold). So the restoring user
@@ -189,6 +193,11 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $data->organisersince = min(max(0, (int)($data->organisersince ?? 0)), time());
         $data->groupid = $this->map_group((int)($data->groupid ?? 0));
         $data->guestallgroups = empty($data->guestallgroups) ? 0 : 1;
+        $data->groupset = \mod_googlemeet\local\group_set::restored_key(
+            isset($data->groupset) ? (string)$data->groupset : null,
+            $this->bincourseid > 0,
+            $this->task->is_samesite() && (int)$this->task->get_old_courseid() === (int)$this->get_courseid()
+        );
         if (\mod_googlemeet\local\group_choice::has_others($data->url, 0, $data->groupid)) {
             // The room is of other people: the ones of the original, or, for an activity back from the recycle bin, whom it
             // was given to meanwhile. This one waits for a room of its own, with whoever creates it.
@@ -208,6 +217,20 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $newitemid = $DB->insert_record('googlemeet', $data);
         // Immediately after inserting "activity" record, call this.
         $this->apply_activity_instance($newitemid);
+    }
+
+    /**
+     * The meeting rules of the backup, by rule.
+     *
+     * @return string[] Rule => choice.
+     */
+    private function waiting_rules(): array {
+        $prefix = strlen(\mod_googlemeet\local\meeting_rules::FIELD);
+        $rules = [];
+        foreach ($this->meetingrules as $field => $choice) {
+            $rules[substr($field, $prefix)] = $choice;
+        }
+        return array_intersect_key($rules, \mod_googlemeet\local\meeting_rules::RULES);
     }
 
     /**
@@ -678,6 +701,13 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         // Stored only for an activity that got its Google event back: a copy does not decide what the room does.
         if (!\mod_googlemeet\local\meeting_rules::denied(null, $this->meetingrules)) {
             \mod_googlemeet\local\meeting_rules::save((int)$this->get_new_parentid('googlemeet'), $this->meetingrules, true);
+            if ($this->isroomless) {
+                // They waited for a room, and go on waiting: whoever creates it is told them first.
+                \mod_googlemeet\local\meeting_rules::wait(
+                    (int)$this->get_new_parentid('googlemeet'),
+                    $this->waiting_rules()
+                );
+            }
         }
         // The files may have been unshared when the original was deleted.
         \mod_googlemeet\local\recording_sharing::queue_for_activity((int)$this->get_new_parentid('googlemeet'));

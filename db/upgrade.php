@@ -230,5 +230,16 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042012, 'googlemeet');
     }
 
+    if ($oldversion < 2026042013) {
+        // The activities made together for the groups of a course; the ones there are belong to no set.
+        $table = new xmldb_table('googlemeet');
+        $field = new xmldb_field('groupset', XMLDB_TYPE_CHAR, '32', null, null, null, null, 'guestallgroups');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026042013, 'googlemeet');
+    }
+
     return true;
 }

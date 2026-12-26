@@ -48,21 +48,32 @@ class view_page {
     }
 
     /**
-     * The group the activity is for, or that it is gone.
+     * The group the activity is for, or that it is gone, with the way to the activities made with it.
      *
      * @param object $googlemeet the googlemeet instance record
      * @param context_module $context its context
-     * @return string HTML, '' when the activity is for everybody or its group is not the viewer's to know
+     * @return string HTML, '' when there is no group the viewer may know and no other activity to show them
      */
     public static function group_line($googlemeet, context_module $context): string {
         global $OUTPUT;
 
-        if (group_fence::is_closed($googlemeet)) {
-            return $OUTPUT->notification(get_string('group_closed', 'googlemeet'), \core\output\notification::NOTIFY_WARNING);
-        }
+        $html = '';
         $name = group_fence::name($googlemeet, $context);
-        return $name === '' ? ''
-            : $OUTPUT->render_from_template('mod_googlemeet/group_line', ['text' => get_string('group_line', 'googlemeet', $name)]);
+        $haspanel = group_set::may_open($context) && ($name !== '' || group_set::is_key($googlemeet->groupset));
+        if ($name !== '' || $haspanel) {
+            $html = $OUTPUT->render_from_template('mod_googlemeet/group_line', [
+                'text' => $name === '' ? '' : get_string('group_line', 'googlemeet', $name),
+                'url' => $haspanel
+                    ? (new moodle_url('/mod/googlemeet/groups.php', ['id' => $context->instanceid]))->out(false) : '',
+            ]);
+        }
+        if (group_fence::is_closed($googlemeet)) {
+            $html = $OUTPUT->notification(
+                get_string('group_closed', 'googlemeet'),
+                \core\output\notification::NOTIFY_WARNING
+            ) . $html;
+        }
+        return $html;
     }
 
     /**
@@ -128,20 +139,40 @@ class view_page {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             throw new moodle_exception('invalidrequest', 'error');
         }
-        $result = room_creation::REFUSED;
-        if (room_creation::may_create($googlemeet, context_module::instance($cm->id))) {
-            $client = $client ?? new client();
-            // The session stays open while Google answers: a login Google refuses is forgotten in it.
-            $result = room_creation::create((int)$googlemeet->id, $client);
-            if ($result === room_creation::LOGIN && $client->check_login()) {
-                $client->forget_login();
-            }
-        }
+        $result = room_creation::answer($googlemeet, context_module::instance($cm->id), $client);
         $url = new moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id, 'room' => $result]);
         if ($result !== room_creation::CREATED) {
             $url->set_anchor('googlemeet-room-notice');
         }
         redirect($url);
+    }
+
+    /**
+     * Handle the button that creates the room of one of the activities of a set ({@see \mod_googlemeet\output\group_panel}).
+     *
+     * @param object $googlemeet the activity whose page has the button
+     * @param object $cm its course module record
+     * @param client|null $client Google client of the current user, made here by default
+     * @return void
+     */
+    public static function handle_set_room_action($googlemeet, $cm, ?client $client = null): void {
+        if (!optional_param('createroom', 0, PARAM_BOOL)) {
+            return;
+        }
+        require_sesskey();
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            throw new moodle_exception('invalidrequest', 'error');
+        }
+        $cmid = required_param('activity', PARAM_INT);
+        $member = group_set::visible($googlemeet)[$cmid] ?? null;
+        if (!$member) {
+            throw new moodle_exception('invalidrequest', 'error');
+        }
+        redirect(new moodle_url('/mod/googlemeet/groups.php', [
+            'id' => $cm->id,
+            'activity' => $cmid,
+            'room' => room_creation::answer($member, context_module::instance($cmid), $client),
+        ], "googlemeet-group-$cmid"));
     }
 
     /**

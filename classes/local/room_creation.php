@@ -110,6 +110,27 @@ final class room_creation {
     }
 
     /**
+     * Answer the button that creates the room, whichever page has it.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \context_module $context Its context.
+     * @param client|null $client Google client of the current user, made here by default.
+     * @return string As {@see self::create()}.
+     */
+    public static function answer(\stdClass $googlemeet, \context_module $context, ?client $client = null): string {
+        if (!self::may_create($googlemeet, $context)) {
+            return self::REFUSED;
+        }
+        $client = $client ?? new client();
+        // The session stays open while Google answers: a login Google refuses is forgotten in it.
+        $result = self::create((int)$googlemeet->id, $client);
+        if ($result === self::LOGIN && $client->check_login()) {
+            $client->forget_login();
+        }
+        return $result;
+    }
+
+    /**
      * What the activity page says about a room that is still to be created, with the button that creates it.
      *
      * @param \stdClass $googlemeet Activity record.
@@ -124,19 +145,12 @@ final class room_creation {
         string $result = '',
         ?client $client = null
     ): string {
-        global $OUTPUT, $USER;
+        global $OUTPUT;
 
         $need = self::need($googlemeet);
         if ($need === '') {
-            if ($result !== self::CREATED || !creator::is_creator($googlemeet, $USER)) {
-                return '';
-            }
-            $message = get_string('room_created', 'googlemeet');
-            if ((int)$googlemeet->autosynchours <= 0) {
-                // A restore switches it off in a copy without an organiser, and says so to nobody.
-                $message .= ' ' . get_string('room_created_syncoff', 'googlemeet');
-            }
-            return $OUTPUT->notification($message, 'success');
+            $message = self::created_text($googlemeet, $result);
+            return $message === '' ? '' : $OUTPUT->notification($message, 'success');
         }
         $maycreate = self::may_create($googlemeet, $context);
         if (!$maycreate && ($need === self::NEED_COPY || !has_capability('mod/googlemeet:editrecording', $context))) {
@@ -175,6 +189,8 @@ final class room_creation {
                 'account' => $account === '' ? '' : get_string('room_create_account', 'googlemeet', $account),
                 'filter' => $isnew && trim((string)$googlemeet->recordingfilter) !== '',
                 'colleague' => $need === self::NEED_NONE && !$hasorganiser,
+                'rules' => $need === self::NEED_NONE
+                    ? implode('; ', meeting_rules::waiting([(int)$googlemeet->id])[$googlemeet->id] ?? []) : '',
                 'button' => match (true) {
                     $error !== '' => get_string('room_create_again', 'googlemeet'),
                     $need === self::NEED_COPY => get_string('room_create_own', 'googlemeet'),
@@ -186,13 +202,33 @@ final class room_creation {
     }
 
     /**
+     * What whoever has just created a room is told of it.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param string $result As {@see self::create()} answers; anything may come here, from the address of the page.
+     * @return string Plain text, '' for anybody else.
+     */
+    public static function created_text(\stdClass $googlemeet, string $result): string {
+        global $USER;
+        if ($result !== self::CREATED || !creator::is_creator($googlemeet, $USER)) {
+            return '';
+        }
+        $message = get_string('room_created', 'googlemeet');
+        if ((int)$googlemeet->autosynchours <= 0) {
+            // A restore switches it off in a copy without an organiser, and says so to nobody.
+            $message .= ' ' . get_string('room_created_syncoff', 'googlemeet');
+        }
+        return $message;
+    }
+
+    /**
      * Why the last attempt gave no room.
      *
      * @param string $result As {@see self::create()} answers; anything may come here, from the address of the page.
      * @param bool $islogged Whether the viewer has a Google login: the one Google asked for was made since.
      * @return string Plain text, '' when there is nothing to explain.
      */
-    private static function result_text(string $result, bool $islogged): string {
+    public static function result_text(string $result, bool $islogged): string {
         return match ($result) {
             self::BUSY => get_string('room_create_busy', 'googlemeet'),
             self::LOGIN => $islogged ? '' : get_string('room_create_login', 'googlemeet'),
@@ -286,6 +322,7 @@ final class room_creation {
         }
 
         $after = $DB->get_record('googlemeet', ['id' => $googlemeetid], '*', MUST_EXIST);
+        meeting_rules::room_created($after);
         if (calendar_sync::needs_patch($body, calendar_sync::current_body($after))) {
             // Saved while Google was making the room.
             calendar_sync::queue_update($after, (int)$USER->id);

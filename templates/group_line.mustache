@@ -17,11 +17,13 @@
 {{!
     @template mod_googlemeet/group_line
 
-    The group an activity is for, above its content. text is plain text.
+    The group an activity is for, above its content, with the way to the activities of the other groups. text is plain
+    text, empty for an activity of everybody; url is empty for who does not see all groups.
 
     Example context (json):
     {
-        "text": "For the group Morning"
+        "text": "For the group Morning",
+        "url": "https://example.com/mod/googlemeet/groups.php?id=12"
     }
 }}
-<p class="googlemeet-group-line text-muted">{{#pix}} i/group, core {{/pix}}{{text}}</p>
+<p class="googlemeet-group-line text-muted">{{#pix}} i/group, core {{/pix}}{{text}}{{#url}} <a href="{{url}}">{{#str}} groupset_all, mod_googlemeet {{/str}}</a>{{/url}}</p>

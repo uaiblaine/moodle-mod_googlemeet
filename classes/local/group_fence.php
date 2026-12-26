@@ -135,18 +135,28 @@ final class group_fence {
      * @return string Plain text, '' for no group, one that is gone, or one the current user may not see.
      */
     public static function name(\stdClass $googlemeet, \context_module $context): string {
-        global $DB, $USER;
+        global $DB;
         $groupid = self::group_of($googlemeet);
         $group = $groupid > 0 ? $DB->get_record('groups', ['id' => $groupid, 'courseid' => $googlemeet->course]) : null;
-        $visible = $group && match ((int)$group->visibility) {
+        return $group ? self::name_of($group, $context) : '';
+    }
+
+    /**
+     * The name of a group of the course, for a viewer who may know who is in it.
+     *
+     * @param \stdClass $group Row of the group (id, name, visibility).
+     * @param \context_module $context Context of an activity of its course.
+     * @return string Plain text, '' for a group the current user may not see.
+     */
+    public static function name_of(\stdClass $group, \context_module $context): string {
+        global $USER;
+        $visible = match ((int)$group->visibility) {
             GROUPS_VISIBILITY_ALL => true,
-            GROUPS_VISIBILITY_MEMBERS, GROUPS_VISIBILITY_OWN => self::is_member($groupid, $context, (int)$USER->id),
+            GROUPS_VISIBILITY_MEMBERS, GROUPS_VISIBILITY_OWN => self::is_member((int)$group->id, $context, (int)$USER->id),
             default => false,
         };
-        if (!$visible && (!$group || !has_capability('moodle/course:viewhiddengroups', $context->get_course_context()))) {
-            return '';
-        }
-        return format_string($group->name, true, ['context' => $context, 'escape' => false]);
+        return $visible || has_capability('moodle/course:viewhiddengroups', $context->get_course_context())
+            ? format_string($group->name, true, ['context' => $context, 'escape' => false]) : '';
     }
 
     /**

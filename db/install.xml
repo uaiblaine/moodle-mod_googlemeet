@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/googlemeet/db" VERSION="2026122502" COMMENT="XMLDB file for Moodle mod_googlemeet"
+<XMLDB PATH="mod/googlemeet/db" VERSION="2026122503" COMMENT="XMLDB file for Moodle mod_googlemeet"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -47,6 +47,7 @@
         <FIELD NAME="organisersince" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When the activity last changed organiser: files older than this belong to another Google account, which alone can say they are gone. 0 = never."/>
         <FIELD NAME="groupid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Group of the course the activity is for: only its members, and who sees all groups, enter. 0 = everybody; -1 = a group that did not come with a restore."/>
         <FIELD NAME="guestallgroups" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Whether the teachers who see all groups are invited too when only the people of a group join without asking."/>
+        <FIELD NAME="groupset" TYPE="char" LENGTH="32" NOTNULL="false" SEQUENCE="false" COMMENT="Random key that the activities made together for the groups of a course have in common. NULL = in no set."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>

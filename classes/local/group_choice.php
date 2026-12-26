@@ -48,9 +48,9 @@ final class group_choice {
      *
      * @param \context $context Context of the activity, or of the course for a new one.
      * @param int $courseid Course id.
-     * @return \stdClass[] Group id => group (id, name).
+     * @return \stdClass[] Group id => group (id, name, visibility).
      */
-    private static function usable(\context $context, int $courseid): array {
+    public static function usable(\context $context, int $courseid): array {
         global $DB, $USER;
         $where = 'g.courseid = :courseid AND g.participation = 1';
         $params = ['courseid' => $courseid];
@@ -58,7 +58,10 @@ final class group_choice {
             $where .= ' AND EXISTS (SELECT 1 FROM {groups_members} gm WHERE gm.groupid = g.id AND gm.userid = :userid)';
             $params['userid'] = (int)$USER->id;
         }
-        return $DB->get_records_sql("SELECT g.id, g.name FROM {groups} g WHERE $where ORDER BY g.name, g.id", $params);
+        return $DB->get_records_sql(
+            "SELECT g.id, g.name, g.visibility FROM {groups} g WHERE $where ORDER BY g.name, g.id",
+            $params
+        );
     }
 
     /**

@@ -38,6 +38,7 @@
         "account": "The room is created in the Google Calendar of teacher@example.com, who becomes its organiser.",
         "filter": true,
         "colleague": true,
+        "rules": "Recording: starts by itself",
         "button": "Try again"
     }
 }}
@@ -53,6 +54,7 @@
     {{#cancreate}}
     {{#account}}<p>{{account}}</p>{{/account}}
     {{#iscopy}}<p>{{#str}} room_create_copy, mod_googlemeet {{/str}}</p>{{/iscopy}}
+    {{#rules}}<p>{{#str}} room_create_rules, mod_googlemeet {{/str}} {{rules}}</p>{{/rules}}
     {{#filter}}<p>{{#str}} room_create_filter, mod_googlemeet {{/str}}</p>{{/filter}}
     <form method="post" action="{{formaction}}" class="mb-2">
         <input type="hidden" name="id" value="{{cmid}}">

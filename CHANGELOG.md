@@ -42,6 +42,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A non-editing teacher holds the room of their own group: they create it with their Google account, sync its recordings and
   set its meeting rules on the new page "Room settings". New capability `mod/googlemeet:holdroom`, on for teachers.
 - The organiser chooses whether the teachers who see all groups are invited to the meeting of a group.
+- Activities for all the groups of a course, made from the one of the first group: the page "Groups" of an activity shows
+  each group's next class, room and last recording side by side, and adds the activities that are missing with a table of names
+  and class times. They start without a room, which the teacher of the group or the person who coordinates creates with one
+  click; the meeting rules of the first activity wait for it. New column `googlemeet.groupset`.
 - The room of an activity can be created later: on its page, by whoever clicks "Create the room", who becomes its
   organiser. The form has "Create the room later"; an activity whose room Google did not create, which could not
   even be saved again, and a copy that still has the room of its source have the button too. Students read that
@@ -188,6 +192,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The settings form did not show why it refused a series of sessions longer than a year.
 - The viewing report and the attendance listed every student of the course in an activity restricted to a
   group, a grouping or a profile, so the others were always absent. They list whom the restrictions let in;
   a visitor who joined a class is still shown as present, and "Pair participants" offers the other students of

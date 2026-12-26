@@ -649,7 +649,7 @@ there is a session, recording or attendance row; a restore maps it or closes it.
 | **2** | Create the room later; an activity can wait for its room; a copy gets its own (D27, D28). Built, see §4 | 1,400 |
 | **2b** | A new room for an activity whose organiser left (D29) | 800 |
 | **3** | "Room settings" for an organiser who cannot open the activity form (D27). The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one. Built, see §4 | 1,900 |
-| **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set | 1,900 |
+| **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set (D30-D32). Built, see §4 | 1,900 |
 | **5** | Apply a change to the other groups; missing groups; warning about course criteria; the set in a restore | 1,300 |
 | **6** | The single entry of the class | 1,500 |
 
@@ -936,6 +936,33 @@ Left as it is: a teacher of another group reads the name on the course page (cor
 core's course reports; an editing teacher without `accessallgroups` deleting or copying from the course page; the organiser linking by
 hand a video of another group, which is their own act on their own file.
 
+M10c part 4 (2026-12-25, version 2026042013): the activities of all the groups (`group_set`, `group_activities`, `group_panel`).
+Three designs were compared: a page of the set with a table (chosen), the table inside the activity form (a failure while saving
+would lose everything that was typed, and a new group in week 5 would need another page), and a course page with a form of its own
+(every setting again, and hard to find). Choices beyond the text of §3.12.2:
+
+- The set is a random key in a column, read together with the course. No table: a set has nothing of its own to store.
+- The new activities go through `add_moduleinfo()` from an allow-list, never `duplicate_module()` nor a copy of the record, which bring
+  recordings, organiser and event. A test reads the columns of the table: a new one that is in no list fails.
+- One transaction per activity under one lock per course. What was added stays when a later one fails, and a second send adds only
+  what is missing: a double click makes nothing twice.
+- Only equal names are refused: since part 3 a file goes to the longest name, so "Morning" and "Morning (A)" can stand side by side.
+- The suggested first date is the next class of the first activity's own series, which keeps an every-other-week rhythm and jumps
+  the holidays.
+- Forty groups with 61 classes each took 2.5 seconds on the development machine, so there is no limit per send.
+- Whoever sees all groups but may not know who is in a hidden one reads "A group you cannot see".
+- What the review of the code changed: a restriction to "the previous activity" is given to the new activities with that activity
+  named, or each group would wait for the activity of the one before it, and what waits for the first activity in that way is
+  named on the page before anything is added; the choice of AI actions is copied as it is stored,
+  for core reads a form that says nothing as all of them off; a restriction of a type the site has switched off is refused
+  before anything is typed, since leaving it out would let more people in; rules the site does not offer are not copied, or
+  they would start one day in a room whose organiser was never told; and the fields of a group are hidden by the style sheet
+  until it is ticked, because core's "select all" does not tell `hideIf()`.
+- Found on the way: the error of a series longer than a year was attached to an element inside a group, where nobody saw it.
+
+Not done, on purpose: a task for many rooms, rooms by service, other class hours twice for one group in the table, and
+applying a change to the other groups (part 5).
+
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already
 has keeps its visibility (security read F1); a placement recomputed by the sync keeps the row's
@@ -1083,6 +1110,12 @@ Texts for §3.7 and §3.8:
 - **D27 Room settings.** The screen for the meeting rules outside the activity form goes to part 3, with the first organiser who
   cannot open that form. DECIDED.
 - **D28 Trying again.** A click, not a background task: the person is on the page. Part 4 may add a task for many rooms at once. DECIDED.
+- **D30 Who creates the rooms of the groups (part 4).** Nobody when the activities are added: the teacher of each group in the
+  activity, or the person who coordinates, one click per group. A task that makes many rooms with one click is looked at again
+  after somebody used the page with many groups. DECIDED.
+- **D31 Meeting rules of the first activity (part 4).** Copied, waiting for the room, and shown to whoever creates it. DECIDED.
+- **D32 Where the table may start (part 4).** From any activity, one for everybody included, with a notice that it stays open to
+  everybody. DECIDED.
 - **D29 An organiser who left.** Replacing their room touches rules, guests and attendance at once, and is a part of its own (2b). DECIDED.
 
 ### Owner decisions of 2026-10-22 (D9-D14)

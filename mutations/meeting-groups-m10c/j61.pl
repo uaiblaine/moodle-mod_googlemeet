@@ -1,0 +1,1 @@
+s/                    \$name \=\=\= \'\' \=\> get_string\(\'groupset_hidden\'\, \'googlemeet\'\)\,\n                    default \=\> \$name\,/                    default => \$groups[\$groupid]->name,/;

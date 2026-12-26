@@ -1,0 +1,1 @@
+s/        if \(\$typed \!\=\= \'\' \&\& creator\:\:is_editors_own_email\(\$typed\, creator\:\:linked_email\(\)\)\) \{/        if (creator::linked_email() === 'x' || creator::is_editors_own_email(\$typed, creator::linked_email())) {/;

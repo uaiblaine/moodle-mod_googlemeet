@@ -1,0 +1,1 @@
+s/\(\$condition\-\>type \?\? \'\'\) \=\=\= \'grouping\' \|\| //;

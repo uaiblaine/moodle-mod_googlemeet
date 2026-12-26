@@ -1,0 +1,1 @@
+s/        \$DB\-\>update_record\(\'course_modules\'\, \(object\)\[\'id\' \=\> \$new\-\>coursemodule\, \'visibleold\' \=\> \$cm\-\>visibleold\,\n/        \$DB->update_record('course_modules', (object)['id' => \$new->coursemodule,\n/;

@@ -1,0 +1,115 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/group_panel
+
+    The activities made for the groups of a course, one row each, and the groups that have none.
+
+    loginpopup is HTML from client::print_login_popup(). Every other value is plain text. account and loginpopup are
+    empty when there is no room for the viewer to create.
+
+    Example context (json):
+    {
+        "id": 12,
+        "sesskey": "abc",
+        "formaction": "https://example.com/mod/googlemeet/groups.php",
+        "account": "The rooms created here are in the Google account teacher@example.com, which becomes their organiser.",
+        "loginpopup": "",
+        "rows": [
+            {
+                "cmid": 12, "group": "Morning", "activity": "Class · Morning",
+                "url": "https://example.com/mod/googlemeet/view.php?id=12", "nextclass": "Mon. 28 Dec. 2026 08:00",
+                "isready": true, "iscopy": false, "isroomless": false, "organiser": "Organiser: Marcos Tutor", "rules": "",
+                "cancreate": false, "error": "", "created": "The room is ready, and you are its organiser.",
+                "lastrecording": "Mon. 21 Dec. 2026"
+            },
+            {
+                "cmid": 13, "group": "Evening", "activity": "Class · Evening",
+                "url": "https://example.com/mod/googlemeet/view.php?id=13", "nextclass": "Mon. 28 Dec. 2026 19:00",
+                "isready": false, "iscopy": false, "isroomless": true, "organiser": "", "rules": "Record automatically: On",
+                "cancreate": true, "error": "Google did not create the room. Try again in a moment.",
+                "created": "", "lastrecording": ""
+            }
+        ],
+        "hasmissing": true,
+        "missing": [{"group": "Saturday", "elsewhere": "Has another activity: Revision"}],
+        "addurl": "https://example.com/mod/googlemeet/groups_add.php?id=12"
+    }
+}}
+<div id="googlemeet-groups">
+{{#account}}<p>{{account}}</p>{{/account}}
+{{#loginpopup}}
+<p>{{#str}} groupset_login, mod_googlemeet {{/str}}</p>
+<div class="mb-3">{{{loginpopup}}}</div>
+{{/loginpopup}}
+<div class="table-responsive">
+    <table class="generaltable googlemeet-people googlemeet-groups-table">
+        <thead>
+            <tr>
+                <th class="header c0" scope="col">{{#str}} groupset_col_group, mod_googlemeet {{/str}}</th>
+                <th class="header c1" scope="col">{{#str}} groupset_col_next, mod_googlemeet {{/str}}</th>
+                <th class="header c2" scope="col">{{#str}} groupset_col_room, mod_googlemeet {{/str}}</th>
+                <th class="header c3" scope="col">{{#str}} groupset_col_recording, mod_googlemeet {{/str}}</th>
+                <th class="header c4 lastcol" scope="col">{{#str}} groupset_col_activity, mod_googlemeet {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#rows}}
+            <tr id="googlemeet-group-{{cmid}}">
+                <td class="cell c0 googlemeet-people-name">{{group}}</td>
+                <td class="cell c1" data-label="{{#str}} groupset_col_next, mod_googlemeet {{/str}}">{{nextclass}}</td>
+                <td class="cell c2" data-label="{{#str}} groupset_col_room, mod_googlemeet {{/str}}">
+                    <div class="googlemeet-groups-room">
+                        {{#isready}}
+                        <span class="googlemeet-status googlemeet-status--success">{{#str}} groupset_ready, mod_googlemeet {{/str}}</span>
+                        {{#organiser}}<span class="text-muted">{{organiser}}</span>{{/organiser}}
+                        {{#created}}<span role="status">{{created}}</span>{{/created}}
+                        {{/isready}}
+                        {{#iscopy}}<span class="googlemeet-status googlemeet-status--warning">{{#str}} groupset_copy, mod_googlemeet {{/str}}</span>{{/iscopy}}
+                        {{#isroomless}}
+                        <span class="googlemeet-status googlemeet-status--warning">{{#str}} groupset_noroom, mod_googlemeet {{/str}}</span>
+                        {{#rules}}<span class="text-muted">{{#str}} groupset_rules, mod_googlemeet {{/str}} {{rules}}</span>{{/rules}}
+                        {{/isroomless}}
+                        {{#error}}<strong role="alert">{{error}}</strong>{{/error}}
+                        {{#cancreate}}
+                        <form method="post" action="{{formaction}}">
+                            <input type="hidden" name="id" value="{{id}}">
+                            <input type="hidden" name="activity" value="{{cmid}}">
+                            <input type="hidden" name="createroom" value="1">
+                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                            <button type="submit" class="btn btn-secondary btn-sm">{{#str}} room_create, mod_googlemeet {{/str}}<span class="visually-hidden"> {{group}}</span></button>
+                        </form>
+                        {{/cancreate}}
+                    </div>
+                </td>
+                <td class="cell c3" data-label="{{#str}} groupset_col_recording, mod_googlemeet {{/str}}">{{lastrecording}}{{^lastrecording}}<span aria-hidden="true">-</span><span class="visually-hidden">{{#str}} none {{/str}}</span>{{/lastrecording}}</td>
+                <td class="cell c4 lastcol" data-label="{{#str}} groupset_col_activity, mod_googlemeet {{/str}}"><a href="{{url}}">{{activity}}</a></td>
+            </tr>
+            {{/rows}}
+        </tbody>
+    </table>
+</div>
+{{#hasmissing}}
+<h3 class="googlemeet-attendance-heading">{{#str}} groupset_missing, mod_googlemeet {{/str}}</h3>
+<ul>
+    {{#missing}}
+    <li>{{group}}{{#elsewhere}} <span class="text-muted">({{elsewhere}})</span>{{/elsewhere}}</li>
+    {{/missing}}
+</ul>
+{{#addurl}}<p><a class="btn btn-secondary" href="{{addurl}}">{{#str}} groupset_add, mod_googlemeet {{/str}}</a></p>{{/addurl}}
+{{/hasmissing}}
+</div>

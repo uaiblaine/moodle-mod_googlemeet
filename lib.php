@@ -27,6 +27,7 @@ use mod_googlemeet\local\creator;
 use mod_googlemeet\local\file_serving;
 use mod_googlemeet\local\group_choice;
 use mod_googlemeet\local\group_fence;
+use mod_googlemeet\local\group_set;
 use mod_googlemeet\local\materials;
 use mod_googlemeet\local\meeting_rules;
 use mod_googlemeet\local\recording_sharing;
@@ -216,8 +217,8 @@ function googlemeet_add_instance($googlemeet, $mform = null) {
     // background tasks will use, so it must be the editor's own account (an administrator may name
     // anyone, and then the single active owner is recorded). Restore does not come here.
     if (!isset($googlemeet->creatoruserid)) {
-        $typed = (string)($googlemeet->creatoremail ?? '');
-        if (creator::is_editors_own_email($typed, creator::linked_email())) {
+        $typed = trim((string)($googlemeet->creatoremail ?? ''));
+        if ($typed !== '' && creator::is_editors_own_email($typed, creator::linked_email())) {
             $googlemeet->creatoruserid = (int)$USER->id;
         } else if (creator::may_name_email($typed)) {
             $googlemeet->creatoruserid = creator::userid_for_email($typed, '', 0);
@@ -288,7 +289,8 @@ function googlemeet_update_instance($googlemeet, $mform = null) {
         $googlemeet->searchname,
         $googlemeet->originalname,
         $googlemeet->eventid,
-        $googlemeet->organisersince
+        $googlemeet->organisersince,
+        $googlemeet->groupset
     );
 
     if (isset($googlemeet->addmultiply)) {
@@ -605,7 +607,7 @@ function mod_googlemeet_get_fontawesome_icon_map() {
 // Secondary navigation entries.
 
 /**
- * Add the practice and report pages to the activity (secondary) navigation.
+ * Add the pages of the activity to its (secondary) navigation.
  *
  * @param settings_navigation $settingsnav Settings navigation.
  * @param navigation_node $googlemeetnode The activity node.
@@ -650,8 +652,19 @@ function googlemeet_extend_settings_navigation(settings_navigation $settingsnav,
             new pix_icon('i/users', '')
         );
     }
+    $record = $settingsnav->get_page()->activityrecord;
+    if (group_set::may_open($context) && group_set::is_offered($record)) {
+        $googlemeetnode->add(
+            get_string('groupset', 'googlemeet'),
+            new moodle_url('/mod/googlemeet/groups.php', ['id' => $cm->id]),
+            navigation_node::TYPE_SETTING,
+            null,
+            'mod_googlemeet_groups',
+            new pix_icon('i/group', '')
+        );
+    }
     // The organiser who may edit the activity has them there.
-    $roomurl = room_settings::url($settingsnav->get_page()->activityrecord, $context);
+    $roomurl = room_settings::url($record, $context);
     if ($roomurl) {
         $googlemeetnode->add(
             get_string('roomsettings', 'googlemeet'),
