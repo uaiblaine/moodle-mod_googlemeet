@@ -201,6 +201,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'timeleft',
             'durationseconds',
             'sessions',
+            'spans',
+            'isstaff',
             'timecreated',
             'timemodified',
         ]);

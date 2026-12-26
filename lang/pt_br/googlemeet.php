@@ -260,6 +260,7 @@ $string['attendance_header'] = 'Presença';
 $string['attendance_heading'] = 'Presença real (Google Meet)';
 $string['attendance_heading_desc'] = 'Quem entrou em cada aula ao vivo, quando e por quanto tempo, lido da API REST do Google Meet depois que a aula termina. O Google só retorna as reuniões organizadas pela conta vinculada na atividade e costuma informar nomes e ids do Google, não endereços de e-mail: as pessoas são associadas pela conta Google, quando ela é conhecida, e senão pelo nome, e um professor vincula as demais manualmente.';
 $string['attendance_intro'] = 'Quem entrou em cada aula ao vivo, lido do Google Meet depois que a aula termina. As durações somam todo o tempo em que cada pessoa esteve na sala.';
+$string['attendance_kept'] = 'O Google não tem mais todas as reuniões desta aula. A presença lida antes foi mantida.';
 $string['attendance_kind_absent'] = 'Não compareceu';
 $string['attendance_kind_present'] = 'Compareceu';
 $string['attendance_kind_unmatched'] = 'Não associado';
@@ -334,7 +335,16 @@ $string['attendanceenabled_desc'] = 'Acrescenta às configurações de cada ativ
 * Exige a permissão meetings.space.readonly, a mesma usada pelo registro da reunião no Google Meet em "Onde procurar as gravações". O Google a classifica como sensível e pode pedir a verificação do seu cliente OAuth.
 * Os professores que vincularam a conta antes de essa permissão ser solicitada são convidados a vincular de novo.
 
-Guarda os nomes e os horários das pessoas na reunião, inclusive as de fora do curso: avise os participantes antes de ligar.';
+Guarda os nomes das pessoas na reunião, inclusive as de fora do curso, e cada entrada e saída delas: avise os participantes antes de ligar.';
+$string['attendancepassdays'] = 'Dias em que cada entrada e saída é mantida';
+$string['attendancepassdays_desc'] = 'Por quantos dias, depois de ler a presença de uma aula, o site mantém cada momento em que uma pessoa entrou e saiu da reunião.
+
+* **0**: sempre mantidos.
+* **1 ou mais**: depois desse prazo são excluídos. A primeira entrada, a última saída e o tempo total continuam na presença.
+
+**Exemplo**: com 180, as entradas e saídas de uma aula lida em 1º de março são excluídas no fim de agosto.
+
+Elas mostram quando cada pessoa esteve fora durante uma aula. O Google guarda uma reunião por apenas 30 dias: depois disso, o que foi excluído aqui não pode ser lido de novo.';
 $string['autosync_authalert_action_api'] = 'Ative a Google Calendar API, a Google Drive API e a Google Meet API no console do Google Cloud';
 $string['autosync_authalert_action_token'] = 'Vincule a conta Google novamente a partir de uma atividade do Google Meet';
 $string['autosync_authalert_body'] = 'A sincronização automática do Google Meet está bloqueada.
@@ -1124,9 +1134,11 @@ $string['privacy:metadata:googlemeet_attendance:durationseconds'] = 'Tempo total
 $string['privacy:metadata:googlemeet_attendance:email'] = 'O e-mail do participante, quando o Google o fornece.';
 $string['privacy:metadata:googlemeet_attendance:eventid'] = 'A aula de que participou.';
 $string['privacy:metadata:googlemeet_attendance:googleuserid'] = 'O id do Google do participante conectado.';
+$string['privacy:metadata:googlemeet_attendance:isstaff'] = 'Se o usuário conduzia a aula (como professor, por exemplo) quando a presença foi lida.';
 $string['privacy:metadata:googlemeet_attendance:matchedby'] = 'Como o participante foi associado ao usuário (e-mail, id do Google, nome ou por um professor).';
 $string['privacy:metadata:googlemeet_attendance:participanttype'] = 'Se o participante estava conectado ao Google, anônimo ou entrou por telefone.';
 $string['privacy:metadata:googlemeet_attendance:sessions'] = 'Quantas vezes o participante entrou.';
+$string['privacy:metadata:googlemeet_attendance:spans'] = 'Cada vez que o participante entrou e saiu da aula.';
 $string['privacy:metadata:googlemeet_attendance:timecreated'] = 'Quando a presença foi lida do Google.';
 $string['privacy:metadata:googlemeet_attendance:timejoined'] = 'Quando o participante entrou pela primeira vez.';
 $string['privacy:metadata:googlemeet_attendance:timeleft'] = 'Quando o participante saiu pela última vez.';
@@ -1594,6 +1606,7 @@ $string['syncwithgoogledrive'] = 'Sincronizar com o Google Drive';
 $string['task_apply_meeting_rules'] = 'Aplicar as regras da reunião de uma atividade à sala do Google Meet';
 $string['task_calendar_delete_event'] = 'Excluir o evento do Google Agenda de uma atividade do Google Meet excluída';
 $string['task_calendar_update_event'] = 'Atualizar o evento do Google Agenda de uma atividade do Google Meet editada';
+$string['task_forget_attendance_passes'] = 'Excluir da presença as entradas e saídas antigas';
 $string['task_purge_trash'] = 'Limpar da lixeira as gravações expiradas';
 $string['task_sync_guest_list'] = 'Atualizar os convidados de uma reunião';
 $string['task_sync_guest_lists'] = 'Manter em dia os convidados das reuniões';
