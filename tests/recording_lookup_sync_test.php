@@ -425,6 +425,14 @@ final class recording_lookup_sync_test extends \advanced_testcase {
         $this->assertSame("Ana: Oi.\nLuis: Olá.", client::transcript_part("Resumo\nx\n📖 Transcrição\nAna: Oi.\nLuis: Olá.\n"));
         $this->assertSame('Ana: Hello.', client::transcript_part("Summary\nTranscript\nAna: Hello."));
         $this->assertSame("Only notes\nmore", client::transcript_part("Only notes\nmore\n"));
+        // Nobody spoke: the title is followed by how long the transcript ran, in any language.
+        $silent = "Resumo\nx\nAula - Transcrição\n\n\nA transcrição foi encerrada após 00:01:58\n\nAviso.";
+        $this->assertSame('', client::transcript_part($silent));
+        $this->assertSame('', client::transcript_part("Notes\nClass - Transcript\nIt ended after 00:01:58 minutes\nNote."));
+        $this->assertSame(
+            "00:00:01\nAna: Hello.\nIt ended after 00:01:58",
+            client::transcript_part("Notes\nClass - Transcript\n00:00:01\nAna: Hello.\nIt ended after 00:01:58")
+        );
         $this->assertSame("Ana: Hello.\nTranscript", client::transcript_part("Notes\nTranscript\nAna: Hello.\nTranscript"));
     }
 

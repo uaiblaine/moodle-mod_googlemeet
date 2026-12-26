@@ -205,7 +205,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the page. The result of the sync now says that it is on its way and to sync again in a few minutes.
 - The transcript read from a Gemini notes document began with the notes, since Google now writes the title of the meeting
   before the word "Transcript". Only what was said is stored. A recording linked by hand or found by its name now takes
-  the transcript of that document too.
+  the transcript of that document too, and a meeting where nobody spoke has none.
 - Gemini notes in Portuguese ended with Google's own advertising and with the date of the transcript.
 - New recordings of an account that also has the old "Meet Recordings" folder were not found by name: Google now saves them
   in "Google Meet", one folder per meeting. The Drive of such an account is searched whole.

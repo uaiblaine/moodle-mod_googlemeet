@@ -263,6 +263,9 @@ final class late_documents_test extends \advanced_testcase {
         $again([]);
         $client("Room\nSummary\nClass notes")->enrich_recordings($this->googlemeet, [$id]);
         $this->assertSame([true, null], $this->texts('last'));
+        $silent = "Room\nSummary\nClass notes\nRoom - Transcript\nIt ended after 00:01:58\nMade by a computer.";
+        $client($silent)->enrich_recordings($this->googlemeet, [$id]);
+        $this->assertSame([true, null], $this->texts('last'));
         $client($said)->enrich_recordings($this->googlemeet, [$id]);
         $this->assertSame([true, $expected], $this->texts('last'));
 
