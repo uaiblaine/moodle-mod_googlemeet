@@ -68,6 +68,29 @@ trait group_series {
     }
 
     /**
+     * Save the schedule of an activity as its form does, which makes its classes again.
+     *
+     * @param \stdClass $record Activity record.
+     * @param \stdClass[] $holidays All its exclusion periods (name, startdate, enddate).
+     * @param \stdClass[] $cancelled All its cancelled classes (cancelleddate, reason).
+     * @param string|null $until Last day, null for the one it has.
+     * @return void
+     */
+    protected function save_schedule(\stdClass $record, array $holidays, array $cancelled, ?string $until = null): void {
+        $cm = get_coursemodule_from_instance('googlemeet', $record->id, $record->course, false, MUST_EXIST);
+        $posted = ['coursemodule' => $cm->id, 'eventenddate' => $until ? $this->day($until) : $record->eventenddate,
+            'holiday_repeats' => count($holidays), 'cancelled_repeats' => count($cancelled)];
+        foreach (['name', 'startdate', 'enddate'] as $field) {
+            $posted["holiday$field"] = array_column($holidays, $field);
+        }
+        foreach (['cancelleddate' => 'cancelleddate', 'cancelledreason' => 'reason'] as $field => $column) {
+            $posted[$field] = array_column($cancelled, $column);
+        }
+        local\schedule::save_edited((object)($posted + (array)$record));
+        rebuild_course_cache($record->course, true);
+    }
+
+    /**
      * Midnight of a day where the series is taught.
      *
      * @param string $day Y-m-d.

@@ -46,6 +46,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each group's next class, room and last recording side by side, and adds the activities that are missing with a table of names
   and class times. They start without a room, which the teacher of the group or the person who coordinates creates with one
   click; the meeting rules of the first activity wait for it. New column `googlemeet.groupset`.
+- A change of one activity applied to the activities of other groups ("Apply a change to the other groups", on the page "Groups"): one
+  exclusion period, cancelled class, last day, description, file, or the reminders, lists or search settings at a time, to the
+  groups that are ticked after reading what happens in each. What a group has of its own is replaced only when it is ticked.
 - A warning when the completion of a course asks everybody for the activity of one group, which keeps the other people from ever
   completing the course: on the page "Groups", and right after the conditions are saved.
 - The page of an activity made together with others says how many groups have none, to who may add them, and the page "Groups"

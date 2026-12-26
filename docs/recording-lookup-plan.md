@@ -653,7 +653,7 @@ there is a session, recording or attendance row; a restore maps it or closes it.
 | **3** | "Room settings" for an organiser who cannot open the activity form (D27). The room of a group: `groupid`, the rule, the capability `mod/googlemeet:holdroom`, the teacher of the group. **D12 is met here**, with activities made one by one. Built, see §4 | 1,900 |
 | **4** | "Rooms for groups": one form, a prefilled table of class times, the panel of the set (D30-D32). Built, see §4 | 1,900 |
 | **5a** | What misleads: the set and the meeting rules in a restore, closed activities, missing groups, course criteria (D34). Built, see §4 | 600 |
-| **5b** | Apply a change to the other groups (D33, D35) | 1,700 |
+| **5b** | Apply a change to the other groups (D33, D35). Built, see §4 | 1,700 |
 | **6** | The single entry of the class | 1,500 |
 
 Parts 1 and 2 serve any of the models. To look at in the browser before part 4: what the course page and the course index show a
@@ -986,6 +986,25 @@ M10c part 5a (2026-12-26, version 2026042014): `group_criteria`, `group_set::res
   of one activity alone has none, nor have the copies of a section, which core makes one by one.
 - Meeting rules wait only where the restore takes the room away. A copy that keeps the address of the room still has none.
 - The number of groups without an activity is for who may add them, and only in a set of two or more.
+
+M10c part 5b (2026-12-26, version 2026042015): `group_changes`, `activity_state`, `output\group_change`, `groups_change.php`. Choices
+beyond the text:
+
+- The first step is a list of links and lists only what at least one other activity would get, so it is short when little differs.
+- Everything is told by what it is (days, file name), never by the id of a row, which a save of the form writes anew. A period is the
+  same when its days are: the name is optional.
+- What was shown travels with each tick as a hash of the change and of all that decides it in the other activity (its times,
+  periods, cancelled classes, description, files and settings). Under the lock of its schedule everything is read again:
+  "nothing to change" is asked before the hash, so sending twice is harmless, and any other hash changes nothing and says so.
+- `schedule::rewrite()` writes the classes that were shown to enter and to leave, and does not make the series again as a save of the form
+  does: after a course reset the classes of a series may stand on other weekdays than its settings, and cancelling one would have
+  moved them all. Nothing enters what is past. Description, files and settings never pass through it.
+- One activity that fails does not stop the others, unlike in part 4: they do not depend on each other.
+- Part 4 chose the settings a new activity takes; a test asks that each of them is given here or is in `NOT_GIVEN`.
+
+Not done, on purpose: undoing (the same page takes out a period or a file), a message after each save of the form, restrictions,
+completion and visibility (core has them in bulk, but for restrictions), and a settings form somebody left open, which writes back
+what it was opened with, as between two editors today.
 
 M8 (2026-10-21, version 2026042002): §3.10 as specified. Choices beyond the spec: moving a
 recording to the extras also hides it from students; asking for the placement a recording already

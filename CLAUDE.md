@@ -101,7 +101,8 @@ classes/local/               sync_manager, calendar_sync, attendance/*, ai_revie
                              meeting_guests (the guests of the event), organiser_client (acting on Google
                              as the organiser in a task), room_creation (the room of an activity that has
                              none), access_list (whom restrictions let in), group_fence + group_choice (the activity
-                             of one group), group_set + group_activities (the activities of all the groups), schedule_check (what
+                             of one group), group_set + group_activities (the activities of all the groups), group_changes +
+                             activity_state (one change given to the others), group_criteria, schedule_check (what
                              is wrong with dates, for both forms), meeting_rules_form + room_settings (the rules in both forms), class_recordings (what counts
                              as a class), recording_notes, erased_texts, http (every outbound client),
                              recording_format/progress/search/media, schedule, schedule_zone,
@@ -156,6 +157,8 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
   `hook_callbacks` puts the reason in its place, since teachers paste the address of the room in it.
 - The activities of a set share `googlemeet.groupset` in one course: `group_set` alone says which they are, and nothing assumes one
   activity per group. `group_activities` makes them from an allow-list (`COPIED`, `OWN`, `LEFT`): a new column of `googlemeet` goes in one.
+- `group_changes` gives one change at a time, never "the same as this one": a difference may be a colleague's choice. A new setting goes in
+  its `COLUMNS` or `NOT_GIVEN`. A schedule is written by `schedule::save_edited()` or `rewrite()` only: their writers delete what they are not given.
 - A restore gives a set a new key (`group_set::restored_key()`), or a second copy would join the first; the recycle bin keeps it.
 - Core asks a course criterion of everybody, also for an activity they cannot enter: `group_criteria` says it, and changes nothing.
 - Meeting rules are stored for an activity without a room only by `meeting_rules::wait()`; whoever creates the room is told them first.

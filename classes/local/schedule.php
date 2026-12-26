@@ -60,7 +60,7 @@ class schedule {
      * @return bool Result of the update.
      */
     public static function save_edited(stdClass $googlemeet): bool {
-        global $DB, $USER;
+        global $DB;
 
         $id = (int)$googlemeet->id;
         $lock = self::lock($id);
@@ -105,17 +105,77 @@ class schedule {
         } finally {
             $lock->release();
         }
+        self::queue_patch($id, $bodybefore);
+        return $updated;
+    }
 
-        // Neither Google nor the task queue ever keeps the form from being saved.
+    /**
+     * Give an activity other exclusion periods, cancelled classes or another last day, and exactly the classes that were said to
+     * enter and to leave. The rest of the schedule is not made again, and nothing is added to what is past.
+     *
+     * The caller holds {@see self::lock()}, and calls {@see self::queue_patch()} once what is written here is committed.
+     *
+     * @param stdClass $stored Activity record as it is stored now, with its timezone.
+     * @param int $cmid Its course module.
+     * @param stdClass $to holidays (name, startdate, enddate) and cancelled (cancelleddate, reason), all the ones it is to have;
+     *     eventenddate; enters and leaves, starts of classes to come.
+     * @return array What Google was told until now, for {@see self::queue_patch()}.
+     */
+    public static function rewrite(stdClass $stored, int $cmid, stdClass $to): array {
+        global $DB;
+        $id = (int)$stored->id;
+        $now = \core\di::get(\core\clock::class)->time();
+        $bodybefore = calendar_sync::current_body($stored);
+
+        // As the form would post them: their writers delete what they are not given.
+        $schedule = (object)([
+            'eventenddate' => $to->eventenddate,
+            'coursemodule' => $cmid,
+            'holiday_repeats' => count($to->holidays),
+            'holidayname' => array_column($to->holidays, 'name'),
+            'holidaystartdate' => array_column($to->holidays, 'startdate'),
+            'holidayenddate' => array_column($to->holidays, 'enddate'),
+            'cancelled_repeats' => count($to->cancelled),
+            'cancelleddate' => array_column($to->cancelled, 'cancelleddate'),
+            'cancelledreason' => array_column($to->cancelled, 'reason'),
+        ] + (array)$stored);
+        $DB->update_record('googlemeet', (object)['id' => $id, 'eventenddate' => $to->eventenddate, 'timemodified' => $now]);
+        self::save_holidays($schedule);
+        self::save_cancelled($schedule);
+
+        self::delete_sessions($id, array_filter(
+            $DB->get_records('googlemeet_events', ['googlemeetid' => $id]),
+            static fn(stdClass $session): bool => in_array((int)$session->eventdate, $to->leaves, true)
+        ));
+        foreach (self::construct_events_data_for_add($schedule) as $event) {
+            if (in_array((int)$event->eventdate, $to->enters, true)) {
+                self::insert_session($schedule, $event, $now);
+            }
+        }
+        self::release_recordings($id);
+        self::reconcile_cancelled_calendar_events($schedule);
+        return $bodybefore;
+    }
+
+    /**
+     * Tell Google of a schedule that was stored, in the background, when what its event holds is another.
+     *
+     * Neither Google nor the task queue ever keeps a schedule from being saved.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param array $bodybefore What Google was told until now.
+     * @return void
+     */
+    public static function queue_patch(int $googlemeetid, array $bodybefore): void {
+        global $DB, $USER;
         try {
-            $after = $DB->get_record('googlemeet', ['id' => $id], '*', MUST_EXIST);
+            $after = $DB->get_record('googlemeet', ['id' => $googlemeetid], '*', MUST_EXIST);
             if (calendar_sync::needs_patch($bodybefore, calendar_sync::current_body($after))) {
                 calendar_sync::queue_update($after, (int)$USER->id);
             }
         } catch (\Throwable $e) {
             debugging('mod_googlemeet: could not queue the Google Calendar update: ' . $e->getMessage(), DEBUG_DEVELOPER);
         }
-        return $updated;
     }
 
     /**
@@ -574,15 +634,7 @@ class schedule {
             $existing,
             static fn(stdClass $session): bool => empty($kept[$session->id]) && (int)$session->eventdate > $now
         );
-        if ($delete) {
-            [$insql, $params] = $DB->get_in_or_equal(array_keys($delete));
-            $DB->delete_records_select('googlemeet_notify_done', "eventid $insql", $params);
-            $DB->delete_records_select('googlemeet_attendance_sync', "eventid $insql", $params);
-            $DB->delete_records_select('googlemeet_events', "id $insql", $params);
-            foreach ($delete as $session) {
-                self::delete_calendar_event($googlemeetid, (int)$session->eventdate);
-            }
-        }
+        self::delete_sessions($googlemeetid, $delete);
         self::release_recordings($googlemeetid);
 
         self::reconcile_cancelled_calendar_events($googlemeet);
@@ -622,6 +674,27 @@ class schedule {
                 // Reminders already sent named another time.
                 $DB->delete_records('googlemeet_notify_done', ['eventid' => $session->id]);
             }
+        }
+    }
+
+    /**
+     * Delete sessions, with the reminders and the reading of attendance they had and their places in the Moodle calendar.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param stdClass[] $sessions Sessions, by id.
+     * @return void
+     */
+    private static function delete_sessions(int $googlemeetid, array $sessions): void {
+        global $DB;
+        if (!$sessions) {
+            return;
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($sessions));
+        $DB->delete_records_select('googlemeet_notify_done', "eventid $insql", $params);
+        $DB->delete_records_select('googlemeet_attendance_sync', "eventid $insql", $params);
+        $DB->delete_records_select('googlemeet_events', "id $insql", $params);
+        foreach ($sessions as $session) {
+            self::delete_calendar_event($googlemeetid, (int)$session->eventdate);
         }
     }
 

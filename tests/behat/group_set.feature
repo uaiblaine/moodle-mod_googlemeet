@@ -81,3 +81,30 @@ Feature: Google Meet activities for all the groups of a course
     And I should see "Nobody outside that group can complete the course."
     And I follow "Open \"Course completion\""
     And I should see "Condition: Activity completion"
+
+  @javascript
+  Scenario: A change of one activity is applied to the activity of another group
+    Given I am on the "Algebra Morning" "googlemeet activity editing" page logged in as "editor1"
+    And I set the field "Who this activity is for" to "Morning"
+    And I press "Save and display"
+    And I follow "See the activities of all groups"
+    And I click on "Add activities for these groups" "link"
+    And I set the field "Add an activity for this group" in the "Evening" "fieldset" to "1"
+    And I press "Add activities"
+    And I am on the "Algebra Morning" "googlemeet activity editing" page
+    And I set the field "Description" to "Bring a calculator"
+    And I press "Save and display"
+    And I follow "See the activities of all groups"
+    When I follow "Apply a change to the other groups"
+    And I click on "Description" "link" in the "region-main" "region"
+    And I should see "Bring a calculator"
+    And I should see "This description is replaced: \"Bring your book\"" in the "Evening" "table_row"
+    # What somebody else wrote is only replaced by who ticks it.
+    And I press "Apply to the ticked groups"
+    And I should see "Choose at least one group"
+    And I set the field "Select all" to "1"
+    And I press "Apply to the ticked groups"
+    Then I should see "Changed: Algebra Evening."
+    And I should see "There is no change of this activity to apply to the other groups now."
+    And I am on the "Algebra Evening" "googlemeet activity" page
+    And I should see "Bring a calculator"

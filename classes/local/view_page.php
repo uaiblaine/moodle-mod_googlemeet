@@ -18,6 +18,7 @@ namespace mod_googlemeet\local;
 
 use context_module;
 use mod_googlemeet\client;
+use mod_googlemeet\output\group_change;
 use moodle_exception;
 use moodle_url;
 use stdClass;
@@ -150,6 +151,45 @@ class view_page {
             $url->set_anchor('googlemeet-room-notice');
         }
         redirect($url);
+    }
+
+    /**
+     * Apply the change somebody sent from the page of the groups to the activities they ticked.
+     *
+     * @param object $googlemeet the googlemeet instance record the change is of
+     * @param context_module $context its context
+     * @param string $key the change
+     * @return void
+     */
+    public static function handle_group_change_action($googlemeet, context_module $context, string $key): void {
+        if (!optional_param('send', 0, PARAM_BOOL)) {
+            return;
+        }
+        require_sesskey();
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            throw new moodle_exception('invalidrequest', 'error');
+        }
+        $seen = array_intersect_key(
+            optional_param_array('seen', [], PARAM_ALPHANUM),
+            array_filter(optional_param_array('apply', [], PARAM_BOOL))
+        );
+        if (!$seen) {
+            redirect(
+                group_change::url($context, $key),
+                get_string('groupset_none', 'googlemeet'),
+                null,
+                \core\output\notification::NOTIFY_ERROR
+            );
+        }
+        try {
+            $results = group_changes::give($googlemeet, $key, $seen);
+        } catch (moodle_exception $e) {
+            // Nothing was changed.
+            \core\notification::error($e->getMessage());
+            redirect(group_change::url($context, $key));
+        }
+        group_change::tell($results);
+        redirect(group_change::url($context));
     }
 
     /**

@@ -36,6 +36,7 @@ require_once(__DIR__ . '/fixtures/group_series.php');
 require_once(__DIR__ . '/fixtures/impatient_file_lock_factory.php');
 require_once(__DIR__ . '/fixtures/meeting_access_testable_client.php');
 require_once(__DIR__ . '/fixtures/offline_issuer.php');
+require_once(__DIR__ . '/fixtures/page_request.php');
 require_once(__DIR__ . '/fixtures/recording_locator_fake_meet_source.php');
 require_once(__DIR__ . '/fixtures/room_calendar_fake.php');
 
@@ -59,6 +60,7 @@ final class group_panel_test extends \advanced_testcase {
     use group_activity;
     use group_series;
     use offline_issuer;
+    use page_request;
 
     /**
      * The activities of the groups Morning, which has its room, and Evening, which has none; Saturday has no activity.
@@ -388,38 +390,6 @@ final class group_panel_test extends \advanced_testcase {
         $html = (string)$this->open('groups.php', [], ['activity' => $evening, 'room' => room_creation::CREATED]);
         $this->assertStringContainsString($created, $html);
         $this->assertStringNotContainsString($created, (string)$this->open('groups.php'));
-    }
-
-    /**
-     * Open a page of the plugin as a request would.
-     *
-     * @param string $script Page.
-     * @param array $posted What is sent, empty to open it.
-     * @param array $address What the address says besides the activity.
-     * @return string|null Its HTML, null when it sent the person elsewhere.
-     */
-    private function open(string $script, array $posted = [], array $address = []): ?string {
-        // The page runs in this method's scope and reads these as its globals.
-        global $CFG, $DB, $OUTPUT, $PAGE, $SESSION, $SITE, $USER, $COURSE;
-        $PAGE = new \moodle_page();
-        $OUTPUT = new \bootstrap_renderer();
-        [$_GET, $_POST] = [['id' => $this->cm->id] + $address, $posted];
-        $_SERVER['REQUEST_METHOD'] = $posted ? 'POST' : 'GET';
-        ob_start();
-        try {
-            require($CFG->dirroot . "/mod/googlemeet/$script");
-            return ob_get_contents();
-        } catch (\moodle_exception $e) {
-            // Under PHPUnit, redirect() throws instead of sending a Location header.
-            if ($e->errorcode !== 'redirecterrordetected') {
-                throw $e;
-            }
-            return null;
-        } finally {
-            ob_end_clean();
-            [$_GET, $_POST] = [[], []];
-            unset($_SERVER['REQUEST_METHOD']);
-        }
     }
 
     /**
