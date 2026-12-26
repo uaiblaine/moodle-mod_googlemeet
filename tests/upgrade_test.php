@@ -29,7 +29,7 @@ use PHPUnit\Framework\Attributes\CoversFunction;
 #[CoversFunction('xmldb_googlemeet_upgrade')]
 final class upgrade_test extends \advanced_testcase {
     /** @var string The last step, whose number every upgrade ends with. */
-    private const LATEST_STEP = '2026042013';
+    private const LATEST_STEP = '2026042019';
 
     /** @var string[] Columns step 2026042004 adds to googlemeet_recordings. */
     private const RECORDING_FIELDS = ['source', 'sessionid', 'conferencerecord', 'recordingstart', 'recordingend',
@@ -313,6 +313,65 @@ final class upgrade_test extends \advanced_testcase {
         }
         $this->assertEquals($installed, $DB->get_columns('googlemeet', false));
         $this->assertNull($DB->get_field('googlemeet', 'groupset', ['id' => $gm->id], MUST_EXIST));
+        $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
+    }
+
+    /**
+     * Step 2026042019: the columns come back as install.xml declares them, empty; and of the sessions already read, those
+     * Google may still have are marked to be read once more, the oldest first and a part at each run of the task.
+     */
+    public function test_attendance_passes_step(): void {
+        global $DB;
+        $this->load_upgrade_lib();
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $installed = $DB->get_columns('googlemeet_attendance', false);
+        $course = $this->getDataGenerator()->create_course();
+        $activities = [];
+        foreach (['on' => 1, 'off' => 0] as $key => $enabled) {
+            $activities[$key] = (int)$this->getDataGenerator()->create_module('googlemeet', ['course' => $course->id])->id;
+            $DB->set_field('googlemeet', 'attendanceenabled', $enabled, ['id' => $activities[$key]]);
+        }
+        $now = time();
+        $session = static function (string $gm, int $start, string $status, int $people) use ($DB, $activities, $now): int {
+            $owner = ['googlemeetid' => $activities[$gm]];
+            $eventid = (int)$DB->insert_record('googlemeet_events', (object)($owner + ['eventdate' => $start, 'duration' => 3600]));
+            $DB->insert_record('googlemeet_attendance_sync', (object)($owner + ['eventid' => $eventid, 'status' => $status,
+                'attempts' => 4, 'participants' => $people, 'timemodified' => $now]));
+            return $eventid;
+        };
+        $recent = [];
+        for ($i = 1; $i <= 55; $i++) {
+            $recent[] = $session('on', $now - 27 * DAYSECS + $i * HOURSECS, 'done', 1);
+        }
+        $left = [
+            $session('on', $now - 29 * DAYSECS, 'done', 1), $session('off', $now - DAYSECS, 'done', 1),
+            $session('on', $now - DAYSECS, 'done', 0), $session('on', $now - DAYSECS, 'error', 1),
+        ];
+        $DB->insert_record('googlemeet_attendance', (object)['googlemeetid' => $activities['on'], 'eventid' => $recent[0],
+            'displayname' => 'Before the step', 'matchedby' => '']);
+        foreach (['isstaff', 'spans'] as $name) {
+            $DB->get_manager()->drop_field(new \xmldb_table('googlemeet_attendance'), new \xmldb_field($name));
+        }
+
+        foreach ([1, 2] as $run) {
+            set_config('version', 2026042018, 'mod_googlemeet');
+            $this->assertTrue(xmldb_googlemeet_upgrade(2026042018));
+        }
+
+        $this->assertEquals($installed, $DB->get_columns('googlemeet_attendance', false));
+        $row = $DB->get_record('googlemeet_attendance', ['displayname' => 'Before the step'], '*', MUST_EXIST);
+        $this->assertSame([null, null], [$row->spans, $row->isstaff]);
+        $next = $DB->get_records_menu('googlemeet_attendance_sync', null, '', 'eventid, nextattempt');
+        $attempts = $DB->get_records_menu('googlemeet_attendance_sync', null, '', 'eventid, attempts');
+        foreach ($recent as $i => $eventid) {
+            $this->assertEqualsWithDelta($now + ($i < 50 ? 0 : 30 * MINSECS), $next[$eventid], 60, "Session {$i}");
+            $this->assertEquals(0, $attempts[$eventid]);
+        }
+        foreach ($left as $i => $eventid) {
+            $this->assertEquals([0, 4], [$next[$eventid], $attempts[$eventid]], "Left alone {$i}");
+        }
+        $this->assertSame(55, $DB->count_records('googlemeet_attendance_sync', ['status' => 'done', 'attempts' => 0]));
         $this->assertSame(self::LATEST_STEP, (string)get_config('mod_googlemeet', 'version'));
     }
 

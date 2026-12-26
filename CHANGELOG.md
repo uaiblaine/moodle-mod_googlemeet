@@ -34,6 +34,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The attendance keeps each time a person entered and left a class, and whether they ran it when it was read, for the rule of
+  minimum time that comes next. No page shows them yet. They are deleted after `attendancepassdays` days (180 by default, 0 = always
+  kept) by the new task "Delete old entries and exits from the attendance". The classes of the last 28 days are read once more after
+  the upgrade to have them; nothing else of those classes changes. New columns `googlemeet_attendance.spans` and `isstaff`.
 - The attendance of a session and its download show when each person clicked to join in Moodle, from the site's log. The
   column is there when somebody listed clicked. A click is not attendance.
 - The attendance tells people by their Google account, whatever name and e-mail they have in Moodle: the organiser always, enrolled
@@ -207,6 +211,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Reading the attendance of a class again about 30 days later could delete people from it: Google deletes the meetings of a class
+  one by one, and whoever was only in the first one was dropped. The attendance read before is kept, and the page says so.
+- A course reset that moves the dates and keeps the attendance left the join and leave times on the old days, so the
+  minutes late of the staff were counted from another date.
 - A recording Google was still preparing was announced as "No recordings found", or as "already up to date" with nothing on
   the page. The result of the sync now says that it is on its way and to sync again in a few minutes.
 - The transcript read from a Gemini notes document began with the notes, since Google now writes the title of the meeting

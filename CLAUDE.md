@@ -179,6 +179,11 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
   closed for autosync and attendance, or every edit would re-open a term of alerts.
 - Meet tells an id and a name, never an e-mail. Whose an id is, is asked of `classes/local/google_accounts.php`, which takes only
   what the person proved or the school recorded: what somebody can type about themselves would take a colleague's presence.
+- `googlemeet_attendance.spans` is written and read only by `classes/local/attendance/passes.php`, in seconds from the row's
+  `timejoined`: whatever moves one moves both. NULL is "not known", never "was not there". `isstaff` is who ran the class when it was
+  read; never replace it with today's roles. The age of the passes is counted from `timecreated`, which no reset or restore moves.
+- A class already read is read again on its own only to fill what it lacks (`service::complete()`): it matches nobody anew. A read
+  that finds fewer meetings than before in an old class is not stored: Google deletes them one by one after 30 days.
 - An erasure leaves a mark (`provider::TEXT_ERASED`, `service::MATCH_ERASED`): whoever writes a transcript, notes or an
   attendance row asks `erased_texts` or the matcher first, or the next read of Google brings the person back. A new row
   of a file takes the mark any row of it has (`recordings::row_from_file()`), one deleted for good included.

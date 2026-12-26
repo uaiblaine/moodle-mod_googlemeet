@@ -316,6 +316,9 @@ final class erasure_test extends \advanced_testcase {
         $this->assertSame('users/1', $data->sessions[0]['googleuserid']);
         $this->assertSame(get_string('attendance_type_signedin', 'googlemeet'), $data->sessions[0]['participanttype']);
         $this->assertSame(get_string('attendance_matchedby_name', 'googlemeet'), $data->sessions[0]['matchedby']);
+        $pass = array_map([\core_privacy\local\request\transform::class, 'datetime'], [$this->start, $this->start + 600]);
+        $this->assertSame([$pass], $data->sessions[0]['spans']);
+        $this->assertSame(get_string('no'), $data->sessions[0]['isstaff']);
     }
 
     /**

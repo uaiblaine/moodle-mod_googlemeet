@@ -207,7 +207,13 @@ class attendance_page implements \renderable, \templatable {
     protected function export_session(renderer_base $output, moodle_url $baseurl): array {
         $sessionid = (int)$this->session->id;
         $sync = $this->sync;
-        $haserror = $sync && $sync->status === service::STATUS_ERROR && $sync->message !== null;
+        $message = match (true) {
+            !$sync || $sync->message === null => '',
+            $sync->status === service::STATUS_ERROR => shorten_text($sync->message, 200),
+            // The only thing a session already read has to say: see {@see service::MESSAGE_KEPT}.
+            $sync->status === service::STATUS_DONE => get_string('attendance_kept', 'googlemeet'),
+            default => '',
+        };
 
         $refetchhtml = '';
         if ($this->canmanage) {
@@ -252,8 +258,8 @@ class attendance_page implements \renderable, \templatable {
                 service::STATUS_SCOPE => 'googlemeet-status--warning',
                 default => '',
             },
-            'haserror' => $haserror,
-            'errormessage' => $haserror ? shorten_text($sync->message, 200) : '',
+            'haserror' => $message !== '',
+            'errormessage' => $message,
             'hasrefetch' => $refetchhtml !== '',
             'refetchhtml' => $refetchhtml,
             'hasrows' => !empty($rows),

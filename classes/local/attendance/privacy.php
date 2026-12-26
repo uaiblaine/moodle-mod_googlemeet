@@ -56,6 +56,8 @@ class privacy {
             'timeleft' => 'privacy:metadata:googlemeet_attendance:timeleft',
             'durationseconds' => 'privacy:metadata:googlemeet_attendance:durationseconds',
             'sessions' => 'privacy:metadata:googlemeet_attendance:sessions',
+            'spans' => 'privacy:metadata:googlemeet_attendance:spans',
+            'isstaff' => 'privacy:metadata:googlemeet_attendance:isstaff',
             'timecreated' => 'privacy:metadata:googlemeet_attendance:timecreated',
             'timemodified' => 'privacy:metadata:googlemeet_attendance:timemodified',
         ], 'privacy:metadata:googlemeet_attendance');
@@ -113,7 +115,8 @@ class privacy {
         }
         [$csql, $cparams] = $DB->get_in_or_equal($contextids, SQL_PARAMS_NAMED);
         $sql = "SELECT ga.id, cm.id AS cmid, ge.eventdate, ga.displayname, ga.email, ga.googleuserid, ga.participanttype,
-                       ga.matchedby, ga.timejoined, ga.timeleft, ga.durationseconds, ga.sessions, ga.timecreated, ga.timemodified
+                       ga.matchedby, ga.timejoined, ga.timeleft, ga.durationseconds, ga.sessions, ga.spans, ga.isstaff,
+                       ga.timecreated, ga.timemodified
                   FROM {context} c
                   JOIN {course_modules} cm ON cm.id = c.instanceid AND c.contextlevel = :contextlevel
                   JOIN {modules} m ON m.id = cm.module AND m.name = :modname
@@ -137,6 +140,11 @@ class privacy {
                 'timeleft' => transform::datetime($row->timeleft),
                 'durationseconds' => (int)$row->durationseconds,
                 'sessions' => (int)$row->sessions,
+                'spans' => array_map(
+                    static fn(array $pass): array => array_map([transform::class, 'datetime'], $pass),
+                    passes::decode($row->spans, (int)$row->timejoined) ?? []
+                ),
+                'isstaff' => $row->isstaff === null ? '' : transform::yesno((int)$row->isstaff),
                 'timecreated' => transform::datetime($row->timecreated),
                 'timemodified' => transform::datetime($row->timemodified),
             ];
@@ -227,6 +235,8 @@ class privacy {
                     'timeleft' => 0,
                     'durationseconds' => 0,
                     'sessions' => 0,
+                    'spans' => null,
+                    'isstaff' => null,
                     'timecreated' => 0,
                     'timemodified' => 0,
                 ]);
