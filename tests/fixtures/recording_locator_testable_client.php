@@ -38,6 +38,9 @@ class recording_locator_testable_client extends client {
     /** @var bool Whether the double is logged in to Google. */
     public bool $loggedin = true;
 
+    /** @var string|null What the last sync that redirects told the user; PHPUnit stops at the redirect. */
+    public ?string $told = null;
+
     /**
      * A client without the OAuth constructor.
      *
@@ -51,6 +54,17 @@ class recording_locator_testable_client extends client {
         $client->fakemeet = $meet;
         $client->enabled = true;
         return $client;
+    }
+
+    /**
+     * The real message, kept.
+     *
+     * @param array $stats Counts and pending session ids.
+     * @param int $totalfound Recordings found.
+     * @return string
+     */
+    public function build_sync_message(array $stats, int $totalfound): string {
+        return $this->told = parent::build_sync_message($stats, $totalfound);
     }
 
     /**

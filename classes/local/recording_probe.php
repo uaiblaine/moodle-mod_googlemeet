@@ -92,21 +92,24 @@ class recording_probe {
     }
 
     /**
-     * The last past sessions of an activity, oldest first.
+     * The last sessions of an activity a recording can already exist for, oldest first.
+     *
+     * The same bound as the sync ({@see recording_locator::load_sessions()}): one that starts within $before counts.
      *
      * @param int $googlemeetid Activity id.
      * @param int $count Number of sessions.
      * @param int $now Current time.
+     * @param int $before Seconds before a session start that still belong to it.
      * @return array[] Each: ['id' => int, 'start' => int, 'end' => int] and the autosync columns
      *                 'autosynced', 'syncattempts', 'nextsyncattempt'.
      */
-    public static function load_sessions(int $googlemeetid, int $count, int $now): array {
+    public static function load_sessions(int $googlemeetid, int $count, int $now, int $before): array {
         global $DB;
 
         $records = $DB->get_records_select(
             'googlemeet_events',
-            'googlemeetid = :googlemeetid AND eventdate <= :now',
-            ['googlemeetid' => $googlemeetid, 'now' => $now],
+            'googlemeetid = :googlemeetid AND eventdate <= :latest',
+            ['googlemeetid' => $googlemeetid, 'latest' => $now + $before],
             'eventdate DESC',
             'id, eventdate, duration, autosynced, syncattempts, nextsyncattempt',
             0,
@@ -175,7 +178,7 @@ class recording_probe {
             ],
             'window' => ['before' => $this->before, 'after' => $this->after, 'from' => $from, 'to' => $now],
             'sessions' => $sessions,
-            'calendar' => $this->probe_calendar($sessions, $from, $now),
+            'calendar' => $this->probe_calendar($sessions, $from, $now + $this->before),
             'meet' => $this->probe_meet($sessions, $from, $now),
             'namesearch' => $this->probe_namesearch($sessions),
             'stored' => $this->load_stored(),
@@ -604,7 +607,8 @@ class recording_probe {
         $out[] = 'Google Meet REST API' . ($meet['error'] !== '' ? ": ERROR {$meet['error']}"
             : ': ' . count($meet['conferences']) . ' conference(s) in range');
         $ns = $report['namesearch'];
-        $scopetext = $ns['parents'] ? 'inside a "Meet Recordings" folder' : 'whole Drive (no "Meet Recordings" folder)';
+        $scopetext = $ns['parents'] ? 'inside a "Meet Recordings" folder'
+            : 'whole Drive (a "Google Meet" folder, or no "Meet Recordings" one)';
         $out[] = 'Drive name search (today\'s sync)' . ($ns['error'] !== '' ? ": ERROR {$ns['error']}"
             : ': ' . count($ns['files']) . " file(s), {$scopetext}");
         $out[] = 'Stored rows: ' . count($report['stored']);

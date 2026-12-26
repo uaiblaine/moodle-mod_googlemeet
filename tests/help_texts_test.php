@@ -197,6 +197,56 @@ final class help_texts_test extends \advanced_testcase {
     }
 
     /**
+     * The OAuth setting names the three APIs to turn on as Google's console does, with no condition on any.
+     *
+     * @param string $lang Language code.
+     */
+    #[DataProvider('languages')]
+    public function test_the_apis_to_turn_on_are_named_as_in_the_console(string $lang): void {
+        $text = self::strings($lang)['issuerid_desc'];
+        $lines = array_values(array_filter(
+            explode("\n", $text),
+            static fn(string $line): bool => str_contains($line, ' API')
+        ));
+        $this->assertCount(1, $lines, 'One sentence names them all.');
+        foreach (['Google Calendar API', 'Google Drive API', 'Google Meet API'] as $api) {
+            $this->assertStringContainsString($api, $lines[0]);
+        }
+        $this->assertStringStartsNotWith('* ', $lines[0]);
+    }
+
+    /**
+     * A room Google refuses to close is explained: the state, the form help and the setting name the personal account.
+     *
+     * @param string $lang Language code.
+     */
+    #[DataProvider('languages')]
+    public function test_a_refused_room_names_the_personal_account(string $lang): void {
+        $strings = self::strings($lang);
+        $fact = ['en' => 'personal account', 'pt_br' => 'conta pessoal'][$lang];
+        $this->assertStringContainsString($fact, $strings['meetingaccess_state_refused']);
+        foreach (['meetingrule_access_help', 'meetingaccess_desc'] as $key) {
+            $paragraphs = explode("\n\n", $strings[$key]);
+            $this->assertStringContainsString($fact, end($paragraphs), $key);
+        }
+    }
+
+    /**
+     * The refusal for an API that is off, and the notice to the administrator, name the three as Google's console does.
+     *
+     * @param string $lang Language code.
+     */
+    #[DataProvider('languages')]
+    public function test_the_disabled_api_refusal_names_the_three(string $lang): void {
+        $strings = self::strings($lang);
+        foreach (['servicenotenabled', 'autosync_authalert_action_api'] as $key) {
+            foreach (['Google Calendar API', 'Google Drive API', 'Google Meet API'] as $api) {
+                $this->assertStringContainsString($api, $strings[$key], $key);
+            }
+        }
+    }
+
+    /**
      * The example marker, for a help that lists when to use each option instead of giving one.
      *
      * @param string $text Help text.

@@ -285,13 +285,16 @@ class sync_manager {
     /**
      * User-facing result text.
      *
-     * Uses the strings of {@see client::build_sync_message()} and adds the enrichment notice when
-     * recordings were inserted or restored.
+     * A recording Google has not saved or finished yet is announced whatever else the sync did.
      *
-     * @param array $stats
+     * @param array $stats Result of {@see client::syncrecordings()}.
+     * @param bool $deferred Whether the texts and permissions of new or restored recordings are left to a
+     *     background task, which the message then says.
      * @return string
      */
-    public static function build_message(array $stats): string {
+    public static function build_message(array $stats, bool $deferred = true): string {
+        $pending = count($stats['pending'] ?? []) + (int)($stats['preparing'] ?? 0);
+        $pendingtext = $pending > 0 ? get_string('sync_recordings_pending', 'googlemeet', $pending) : '';
         $parts = [];
         $map = ['inserted' => 'sync_new_recordings', 'updated' => 'sync_updated_recordings',
             'trashed' => 'sync_trashed_recordings', 'restored' => 'sync_restored_recordings'];
@@ -302,14 +305,17 @@ class sync_manager {
         }
         if (!$parts) {
             $found = (int)($stats['found'] ?? 0);
-            return $found > 0 ? get_string('sync_no_changes', 'googlemeet', $found)
-                : get_string('sync_no_recordings_found', 'googlemeet');
+            if ($found > 0) {
+                $message = get_string('sync_no_changes', 'googlemeet', $found);
+                return $pendingtext === '' ? $message : "{$message}. {$pendingtext}";
+            }
+            return $pendingtext === '' ? get_string('sync_no_recordings_found', 'googlemeet') : $pendingtext;
         }
         $message = implode('. ', $parts) . '.';
-        if ((int)($stats['inserted'] ?? 0) > 0 || (int)($stats['restored'] ?? 0) > 0) {
+        if ($deferred && ((int)($stats['inserted'] ?? 0) > 0 || (int)($stats['restored'] ?? 0) > 0)) {
             $message .= ' ' . get_string('sync_enrichment_queued', 'googlemeet');
         }
-        return $message;
+        return $pendingtext === '' ? $message : "{$message} {$pendingtext}";
     }
 
     /**

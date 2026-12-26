@@ -26,8 +26,10 @@ use mod_googlemeet\local\organiser_exception;
 use mod_googlemeet\local\recording_cleanup;
 use mod_googlemeet\local\erased_texts;
 use mod_googlemeet\local\recording_locator;
+use mod_googlemeet\local\recording_notes;
 use mod_googlemeet\local\recording_sharing;
 use mod_googlemeet\local\recordings;
+use mod_googlemeet\local\sync_manager;
 use moodle_url;
 use dml_missing_record_exception;
 use moodle_exception;
@@ -232,22 +234,30 @@ class client {
     /**
      * Build the Drive parent query for the localised Meet Recordings folders.
      *
+     * Google now saves in "Google Meet", one folder per meeting inside it, and an account that recorded before that
+     * keeps the old folder: with both, the old one no longer says where the recordings are.
+     *
      * @param object $service The REST service.
-     * @return string Drive query fragment, or empty string when no folder was found.
+     * @return string Drive query fragment, or empty string when the whole Drive is to be searched.
      */
     private function get_meet_recordings_parents_query($service): string {
         // Search for Meet Recordings folder in multiple languages.
         // Google localises the auto-created folder name to the account language.
         $folderparams = [
-            'q' => '(name = "Meet Recordings" or name contains "Registros de reuniones") and
+            'q' => '(name = "Meet Recordings" or name contains "Registros de reuniones" or name = "Google Meet") and
                     trashed = false and
                     mimeType = "application/vnd.google-apps.folder" and
                     "me" in owners',
             'pageSize' => 1000,
-            'fields' => 'nextPageToken, files(id,owners)',
+            'fields' => 'nextPageToken, files(id,name,owners)',
         ];
 
         $folders = $this->list_all_pages($service, $folderparams);
+        foreach ($folders as $folder) {
+            if (\core_text::strtolower((string)($folder->name ?? '')) === 'google meet') {
+                return '';
+            }
+        }
         $parents = '';
         $folderscount = count($folders);
         for ($i = 0; $i < $folderscount; $i++) {
@@ -539,7 +549,8 @@ class client {
      * @param bool $deferenrichment When true, only upsert Drive metadata and queue enrichment.
      *
      * @return array|void Stats array ['inserted','updated','trashed','restored','missing','found'] and 'pending' (ids of
-     *                    sessions whose Meet recording Drive does not hold yet), plus 'meeterror' when a Meet call failed
+     *                    sessions whose Meet recording Drive does not hold yet), 'preparing' (number of other files Drive
+     *                    is still processing, which 'found' leaves out), plus 'meeterror' when a Meet call failed
      *                    and 'meetoutage' when that says nothing about the recordings, when $noredirect=true; nothing
      *                    when the user is not logged in to Google.
      * @throws organiser_exception When the user or their Google account may not sync the activity.
@@ -592,6 +603,7 @@ class client {
                 $url->remove_params(['sync']);
             }
             $recordingscount = $recordings ? count($recordings) : 0;
+            $unprocessed = [];
             if ($recordingscount > 0) {
                 // In inline mode, pre-fetch existing rows so we only do heavy enrichment
                 // for new recordings and for recent ones that still lack notes or a transcript.
@@ -688,6 +700,13 @@ class client {
                             if ($notesdata) {
                                 $recordings[$i]->notestext = $notesdata['content'];
                                 $recordings[$i]->notesdocid = $notesdata['docid'];
+                                if (empty($recordings[$i]->transcripttext) && ($isnew || !empty($row->lackstranscript))) {
+                                    $transcriptdata = $this->transcript_in_notes($service, (string)$notesdata['docid']);
+                                    if ($transcriptdata) {
+                                        $recordings[$i]->transcriptfileid = $transcriptdata['fileid'];
+                                        $recordings[$i]->transcripttext = $transcriptdata['content'];
+                                    }
+                                }
                             }
                         }
 
@@ -698,6 +717,7 @@ class client {
                         unset($recordings[$i]->meettranscriptdocid);
                     } else {
                         $recordings[$i]->unprocessed = true;
+                        $unprocessed[] = $recordings[$i];
                         if (!empty($recording->sessionid) && ($recording->source ?? '') === recording_locator::SOURCE_MEETAPI) {
                             // Meet saved the file but Drive is still processing it: the session waits for it.
                             $pending[(int)$recording->sessionid] = true;
@@ -735,10 +755,22 @@ class client {
                 recordings::queue_late_documents((int)$googlemeet->id, 1);
             }
 
+            // Sessions with a Meet recording not in Drive yet: autosync keeps them open.
+            $stats['pending'] = array_map('intval', array_keys($pending));
+            // Classes Drive has not finished, of no session above: for the message only, no session waits for them.
+            $preparing = [];
+            foreach ($unprocessed as $file) {
+                $session = (int)($file->sessionid ?? 0);
+                if (!isset($pending[$session])) {
+                    // Two parts of one class are one class; a file of no session stands for itself.
+                    $preparing[$session ?: 'file' . $file->id] = true;
+                }
+            }
+            $stats['preparing'] = count($preparing);
+            $ready = $recordingscount - count($unprocessed);
+
             if ($noredirect) {
-                $stats['found'] = $recordingscount;
-                // Sessions with a Meet recording not in Drive yet: autosync keeps them open.
-                $stats['pending'] = array_map('intval', array_keys($pending));
+                $stats['found'] = $ready;
                 if ($located['error'] !== '') {
                     $stats['meeterror'] = $located['error'];
                 }
@@ -747,7 +779,7 @@ class client {
             }
 
             // Build feedback message.
-            $message = $this->build_sync_message($stats, $recordingscount);
+            $message = $this->build_sync_message($stats, $ready);
             $messagetype = ((int)($stats['inserted'] ?? 0) > 0 || (int)($stats['restored'] ?? 0) > 0)
                 ? \core\output\notification::NOTIFY_SUCCESS
                 : \core\output\notification::NOTIFY_INFO;
@@ -764,7 +796,7 @@ class client {
      *
      * @param rest $service Drive REST service of the organiser.
      * @param stdClass $googlemeet Activity record.
-     * @return array ['parents' => Drive parent clause ('' without a Meet Recordings folder),
+     * @return array ['parents' => Drive parent clause ('' when the whole Drive was searched),
      *               'files' => Drive file objects after filter_recordings_for_activity()].
      */
     public function list_drive_recordings($service, $googlemeet): array {
@@ -790,7 +822,7 @@ class client {
         }
         $namefilter = '(' . implode(' or ', $conditions) . ')';
 
-        // Without a Meet Recordings folder, search all of the user's Drive (no parent filter).
+        // No folder that holds them all: search all of the user's Drive (no parent filter).
         if (empty($parents)) {
             $recordingparams = [
                 'q' => 'trashed = false and
@@ -1099,35 +1131,13 @@ class client {
     /**
      * Build a user-friendly sync feedback message.
      *
-     * @param array $stats Array with inserted, updated, trashed and restored counts.
-     * @param int $totalfound Total recordings found in Drive.
+     * @param array $stats Array with inserted, updated, trashed and restored counts, pending session ids and the
+     *     number of other files being prepared.
+     * @param int $totalfound Recordings found in Drive that are ready to be stored.
      * @return string The feedback message.
      */
     public function build_sync_message(array $stats, int $totalfound): string {
-        $parts = [];
-
-        if (($stats['inserted'] ?? 0) > 0) {
-            $parts[] = get_string('sync_new_recordings', 'googlemeet', $stats['inserted']);
-        }
-        if (($stats['updated'] ?? 0) > 0) {
-            $parts[] = get_string('sync_updated_recordings', 'googlemeet', $stats['updated']);
-        }
-        if (($stats['trashed'] ?? 0) > 0) {
-            $parts[] = get_string('sync_trashed_recordings', 'googlemeet', $stats['trashed']);
-        }
-        if (($stats['restored'] ?? 0) > 0) {
-            $parts[] = get_string('sync_restored_recordings', 'googlemeet', $stats['restored']);
-        }
-
-        if (empty($parts)) {
-            if ($totalfound > 0) {
-                return get_string('sync_no_changes', 'googlemeet', $totalfound);
-            } else {
-                return get_string('sync_no_recordings_found', 'googlemeet');
-            }
-        }
-
-        return implode('. ', $parts) . '.';
+        return sync_manager::build_message(['found' => $totalfound] + $stats, false);
     }
 
     /**
@@ -1305,8 +1315,8 @@ class client {
         // Get the base name without extension.
         $basename = pathinfo($videoname, PATHINFO_FILENAME);
 
-        // Search for text, VTT or SubRip files whose name contains the video's base name. Without a
-        // Meet Recordings folder ($parents empty) search all of Drive, as the recording search does,
+        // Search for text, VTT or SubRip files whose name contains the video's base name. With no
+        // folder to look in ($parents empty) search all of Drive, as the recording search does,
         // instead of sending an invalid "() and ..." parent clause.
         $parentclause = !empty($parents) ? '(' . $parents . ') and ' : '';
         $transcriptparams = [
@@ -1374,13 +1384,7 @@ class client {
      * @return array|null ['fileid' => string, 'content' => string], null when the export fails or is empty.
      */
     protected function find_transcript_in_doc($service, string $docid, string $notesdocid): ?array {
-        try {
-            $text = helper::request($service, 'export', ['fileid' => $docid, 'mimeType' => 'text/plain'], false);
-        } catch (\Throwable $e) {
-            debugging("Failed to export the transcript doc {$docid}: " . $e->getMessage(), DEBUG_DEVELOPER);
-            return null;
-        }
-        $text = trim((string)$text);
+        $text = $this->export_doc_text($service, $docid);
         if ($docid === $notesdocid) {
             $text = self::transcript_part($text);
         }
@@ -1388,20 +1392,77 @@ class client {
     }
 
     /**
-     * The transcript part of a notes document exported as plain text.
+     * The transcript Google wrote inside the notes document of a recording Meet named no transcript of.
      *
-     * The heading markers are the localised ones {@see self::sanitize_notes_html()} cuts at (es, en, pt);
-     * without one the whole text is kept.
+     * A document without the heading of a transcript gives nothing: the rest of it is the notes.
+     *
+     * @param object $service Drive REST service of the organiser.
+     * @param string $docid Google Doc id of the notes.
+     * @return array|null ['fileid' => string, 'content' => string] or null.
+     */
+    private function transcript_in_notes($service, string $docid): ?array {
+        $text = self::after_transcript_heading($this->export_doc_text($service, $docid));
+        return $text === null ? null : ['fileid' => $docid, 'content' => $text];
+    }
+
+    /**
+     * A Google Doc as plain text.
+     *
+     * @param object $service Drive REST service of the organiser.
+     * @param string $docid Google Doc id.
+     * @return string '' when the export fails or is empty.
+     */
+    private function export_doc_text($service, string $docid): string {
+        try {
+            $text = helper::request($service, 'export', ['fileid' => $docid, 'mimeType' => 'text/plain'], false);
+        } catch (\Throwable $e) {
+            debugging("Failed to export the transcript doc {$docid}: " . $e->getMessage(), DEBUG_DEVELOPER);
+            return '';
+        }
+        // Google opens the export with a byte order mark, which trim() leaves.
+        return trim(preg_replace('/^\xEF\xBB\xBF/', '', (string)$text));
+    }
+
+    /**
+     * The transcript part of a notes document exported as plain text; the whole text without a heading of one.
      *
      * @param string $text Plain-text export.
      * @return string
      */
     public static function transcript_part(string $text): string {
-        $parts = preg_split('/^\h*(?:📖\h*)?(?:Transcripci[oó]n|Transcript|Transcri[çc][aã]o)\h*$/imu', $text, 2);
-        if (is_array($parts) && count($parts) === 2 && trim($parts[1]) !== '') {
-            return trim($parts[1]);
+        return self::after_transcript_heading($text) ?? trim($text);
+    }
+
+    /**
+     * What follows the heading of the transcript in a notes document exported as plain text.
+     *
+     * The heading is the word "transcript" in a language {@see recording_notes::TRANSCRIPT} knows, alone or after the
+     * title of the meeting and a dash. The title is written in the notes too and may itself end in that word, so the
+     * heading right before the first clock time is taken, and the last one when no clock time follows any.
+     *
+     * @param string $text Plain-text export.
+     * @return string|null Null without a heading.
+     */
+    private static function after_transcript_heading(string $text): ?string {
+        $title = '/^\h*(?:📖\h*)?(?:\S.*\h[-–—]\h+)?(?:' . recording_notes::TRANSCRIPT . ')[\p{L}\p{M}]*\h*$/iu';
+        $start = null;
+        $linessince = 0;
+        foreach (preg_split('/\R/u', $text, -1, PREG_SPLIT_OFFSET_CAPTURE) ?: [] as [$line, $offset]) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $end = $offset + strlen($line);
+            if (preg_match($title, $line) === 1 && trim(substr($text, $end)) !== '') {
+                $start = $end;
+                $linessince = 0;
+                continue;
+            }
+            $linessince++;
+            if ($start !== null && $linessince <= 3 && preg_match('/^\W*' . recording_notes::CLOCK . '/u', $line) === 1) {
+                break;
+            }
         }
-        return trim($text);
+        return $start === null ? null : trim(substr($text, $start));
     }
 
     /**
@@ -1625,6 +1686,16 @@ class client {
                 }
             }
 
+            $notesdocid = (string)($update->notesdocid ?? $recording->notesdocid ?? '');
+            if (empty($recording->transcripttext) && $notesdocid !== '' && !erased_texts::is_erased($recording)) {
+                $transcriptdata = $this->transcript_in_notes($service, $notesdocid);
+                if ($transcriptdata) {
+                    $update->transcriptfileid = $transcriptdata['fileid'];
+                    $update->transcripttext = $transcriptdata['content'];
+                    $haschanges = true;
+                }
+            }
+
             // Google took its time: a recording trashed, deleted for good or erased meanwhile takes no text.
             if ($haschanges && $DB->record_exists('googlemeet_recordings', ['id' => $recordingid, 'deleted' => 0])) {
                 $DB->update_record('googlemeet_recordings', (object)erased_texts::drop($recordingid, (array)$update));
@@ -1809,7 +1880,8 @@ class client {
         $html = \mod_googlemeet\local\recording_notes::only_notes($html);
         // Drop the Gemini promo and disclaimer paragraphs (es/en/pt).
         $html = preg_replace(
-            '/<p\b[^>]*>(?:(?!<\/p>).)*?(?:Revisa las notas de Gemini|Check Gemini.?s notes|Revise as notas do Gemini'
+            '/<p\b[^>]*>(?:(?!<\/p>).)*?(?:Revisa las notas de Gemini|Check Gemini.?s notes'
+                . '|Revise as (?:notas|anotações) do Gemini'
                 . '|Gemini (?:toma|tom[oó]|takes) notas|Obt[eé]n sugerencias|Get tips|Responde una breve encuesta'
                 . '|Take a .{0,14}survey|Responda .{0,14}pesquisa)(?:(?!<\/p>).)*?<\/p>/isu',
             '',

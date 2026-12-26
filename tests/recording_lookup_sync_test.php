@@ -20,7 +20,9 @@ use mod_googlemeet\local\attendance\recording_locator_fake_meet_source;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recordings;
+use mod_googlemeet\local\sync_manager;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -327,6 +329,33 @@ final class recording_lookup_sync_test extends \advanced_testcase {
     }
 
     /**
+     * A sync that ends in a redirect says so too, and promises no background work.
+     */
+    public function test_a_sync_that_redirects_says_what_google_is_preparing(): void {
+        global $PAGE;
+        $PAGE->set_url('/mod/googlemeet/view.php');
+        $start = $this->t0 + DAYSECS;
+        [$conferences, $artifacts] = self::conference('conferenceRecords/c2', $start, $start + HOURSECS, '', 'ENDED');
+        $pending = 'Google is still preparing the recording of 1 class(es). Sync again in a few minutes.';
+        $told = function (array $videos) use ($conferences, $artifacts): ?string {
+            $client = recording_locator_testable_client::make(
+                new recording_locator_fake_drive_service(['videos' => $videos]),
+                new recording_locator_fake_meet_source($conferences, $artifacts)
+            );
+            try {
+                $client->syncrecordings($this->googlemeet);
+                $this->fail('The sync redirects.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('redirecterrordetected', $e->errorcode);
+            }
+            return $client->told;
+        };
+
+        $this->assertSame($pending, $told([]));
+        $this->assertSame("1 new recording(s) added. {$pending}", $told([self::video('vid1', $this->t0 + HOURSECS)]));
+    }
+
+    /**
      * The deferred (manual) sync stores the documents Meet named, and the enrichment task reads exactly them.
      */
     public function test_deferred_sync_keeps_meet_documents_for_enrichment(): void {
@@ -396,5 +425,169 @@ final class recording_lookup_sync_test extends \advanced_testcase {
         $this->assertSame("Ana: Oi.\nLuis: Olá.", client::transcript_part("Resumo\nx\n📖 Transcrição\nAna: Oi.\nLuis: Olá.\n"));
         $this->assertSame('Ana: Hello.', client::transcript_part("Summary\nTranscript\nAna: Hello."));
         $this->assertSame("Only notes\nmore", client::transcript_part("Only notes\nmore\n"));
+        $this->assertSame("Ana: Hello.\nTranscript", client::transcript_part("Notes\nTranscript\nAna: Hello.\nTranscript"));
+    }
+
+    /**
+     * Notes documents whose transcript has a title, and what follows it.
+     *
+     * @return array
+     */
+    public static function titled_transcript_provider(): array {
+        $speech = "00:00:01\n\nAna: Hello.";
+        return [
+            'title and dash' => ["Summary\nx\nClass 7 - Transcript\n{$speech}", $speech],
+            'windows line ends' => [
+                "Summary\r\nx\r\nClass 7 - Transcript\r\n00:00:01\r\nAna: Hello.",
+                "00:00:01\r\nAna: Hello.",
+            ],
+            'german, long dash' => ["Zusammenfassung\nx\nKurs – Transkript\n{$speech}", $speech],
+            'japanese' => ["要約\nx\n授業 - 文字起こし\n{$speech}", $speech],
+            'no clock time' => ["Summary\nx\nClass 7 - Transcript\nAna: Hello.", 'Ana: Hello.'],
+            'a meeting named after the word' => [
+                "Speech - Transcript\nMar 12\nSummary\nx\nSpeech - Transcript - Transcript\n{$speech}",
+                $speech,
+            ],
+            'the same, no clock time' => [
+                "Speech - Transcript\nSummary\nx\nSpeech - Transcript - Transcript\nAna: Hi.",
+                'Ana: Hi.',
+            ],
+            'the same, a clock time in the notes' => [
+                "Speech - Transcript\nMar 12\nSummary\nx\n00:12:00 the first letter\nSpeech - Transcript - Transcript\n{$speech}",
+                $speech,
+            ],
+            'a line like the title in what was said' => [
+                "Summary\nx\nClass 7 - Transcript\n{$speech}\nLetter - Transcript\nAna: Bye.",
+                "{$speech}\nLetter - Transcript\nAna: Bye.",
+            ],
+            'the line that links to it' => ["Summary\nMeeting records Transcript (some are missing)\nx", null],
+        ];
+    }
+
+    /**
+     * The title of the transcript is told from the title of the meeting by the clock time that follows it.
+     *
+     * @param string $text Exported document.
+     * @param string|null $expected Transcript, null when the whole text is kept.
+     */
+    #[DataProvider('titled_transcript_provider')]
+    public function test_a_titled_transcript_is_told_from_the_notes(string $text, ?string $expected): void {
+        $this->assertSame($expected ?? $text, client::transcript_part($text));
+    }
+
+    /**
+     * Of a whole document of Google, the sync stores what was said as transcript and the notes without it.
+     */
+    public function test_a_whole_document_is_split_in_notes_and_transcript(): void {
+        global $DB;
+        $text = file_get_contents(__DIR__ . '/fixtures/gemini_notes_pt_br.txt');
+        [$conferences, $artifacts] = self::conference(
+            'conferenceRecords/c1',
+            $this->t0,
+            $this->t0 + HOURSECS,
+            'vid1',
+            'FILE_GENERATED',
+            'notes1'
+        );
+        $this->sync(
+            new recording_locator_fake_drive_service(['videos' => []], ['vid1' => self::video('vid1', $this->t0 + HOURSECS)], [
+                'notes1|text/html' => file_get_contents(__DIR__ . '/fixtures/gemini_notes_pt_br.html'),
+                'notes1|text/plain' => $text,
+            ]),
+            new recording_locator_fake_meet_source($conferences, $artifacts)
+        );
+
+        $row = $DB->get_record('googlemeet_recordings', ['googlemeetid' => $this->googlemeet->id], '*', MUST_EXIST);
+        // The other clock time of the document is in the notes, inside a line.
+        $this->assertSame(trim(substr($text, strpos($text, "\n00:00:01"))), $row->transcripttext);
+        $this->assertStringContainsString('Bom dia, turma.', $row->transcripttext);
+        $this->assertStringContainsString('Cada grupo escolhe uma carta', $row->notestext);
+        $this->assertStringNotContainsString('Bom dia, turma.', $row->notestext);
+    }
+
+    /**
+     * A transcript in a document of its own is stored whole, without the mark Google opens the export with.
+     */
+    public function test_a_transcript_document_loses_its_byte_order_mark(): void {
+        global $DB;
+        [$conferences, $artifacts] = self::conference(
+            'conferenceRecords/c1',
+            $this->t0,
+            $this->t0 + HOURSECS,
+            'vid1',
+            'FILE_GENERATED',
+            'doc1'
+        );
+        $artifacts['conferenceRecords/c1']['smartnotes'] = [];
+        $this->sync(
+            new recording_locator_fake_drive_service(
+                ['videos' => []],
+                ['vid1' => self::video('vid1', $this->t0 + HOURSECS)],
+                ['doc1|text/plain' => "\u{FEFF}Class 7 - Transcript\n00:00:01\nAna: Hello.\n"]
+            ),
+            new recording_locator_fake_meet_source($conferences, $artifacts)
+        );
+
+        $this->assertSame(
+            "Class 7 - Transcript\n00:00:01\nAna: Hello.",
+            $DB->get_field('googlemeet_recordings', 'transcripttext', ['googlemeetid' => $this->googlemeet->id], MUST_EXIST)
+        );
+    }
+
+    /**
+     * A video Drive has not finished is told as being prepared, never as one that is up to date.
+     */
+    public function test_an_unfinished_video_is_being_prepared(): void {
+        global $DB, $PAGE;
+        $PAGE->set_url('/mod/googlemeet/view.php');
+        $unfinished = static function (string $id, int $created): array {
+            return array_diff_key(self::video($id, $created), ['videoMediaMetadata' => '']);
+        };
+        $run = function (array $videos, array $files = [], array $meet = [[], []]): array {
+            $make = static fn() => recording_locator_testable_client::make(
+                new recording_locator_fake_drive_service(['videos' => $videos], $files),
+                new recording_locator_fake_meet_source(...$meet)
+            );
+            $stats = $make()->syncrecordings($this->googlemeet, true);
+            $client = $make();
+            try {
+                $client->syncrecordings($this->googlemeet);
+                $this->fail('The sync redirects.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('redirecterrordetected', $e->errorcode);
+            }
+            return [$stats['found'], $stats['pending'], sync_manager::build_message($stats), $client->told];
+        };
+        $pending = 'Google is still preparing the recording of 1 class(es). Sync again in a few minutes.';
+        $created = $this->t0 + HOURSECS;
+
+        // Named by Meet: its session waits. The name search finding the same session says nothing more.
+        $meet = self::conference('conferenceRecords/c1', $this->t0, $created, 'vid1');
+        $this->assertSame(
+            [0, [$this->sessions[0]], $pending, $pending],
+            $run([], ['vid1' => $unfinished('vid1', $created)], $meet)
+        );
+        $unsaved = self::conference('conferenceRecords/c1', $this->t0, $created, '', 'ENDED');
+        $this->assertSame([0, [$this->sessions[0]], $pending, $pending], $run([$unfinished('vid1', $created)], [], $unsaved));
+
+        // Found by its name only: told too, in a session or in none, and no session is kept open for it.
+        $this->assertSame([0, [], $pending, $pending], $run([$unfinished('vid1', $created)]));
+        $this->assertSame([0, [], $pending, $pending], $run([$unfinished('vid1', $this->t0 + 12 * HOURSECS)]));
+        // Two parts of one class are one class, and two files of no session are two.
+        $this->assertSame(
+            [0, [], $pending, $pending],
+            $run([$unfinished('vid1', $created), $unfinished('vid2', $created + MINSECS)])
+        );
+        $two = str_replace('1 class(es)', '2 class(es)', $pending);
+        $late = $this->t0 + 12 * HOURSECS;
+        $this->assertSame([0, [], $two, $two], $run([$unfinished('vid1', $late), $unfinished('vid2', $late + MINSECS)]));
+        $this->assertFalse($DB->record_exists('googlemeet_recordings', ['googlemeetid' => $this->googlemeet->id]));
+
+        // One ready and one not: the second run finds the first one stored.
+        [$found, , $first, $second] = $run([self::video('vid2', $created), $unfinished('vid3', $created + DAYSECS)]);
+        $this->assertSame(1, $found);
+        $this->assertStringStartsWith('1 new recording(s) added.', $first);
+        $this->assertStringEndsWith($pending, $first);
+        $this->assertSame("Sync complete. 1 recording(s) already up to date. {$pending}", $second);
     }
 }

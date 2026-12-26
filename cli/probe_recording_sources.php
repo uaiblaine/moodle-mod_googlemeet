@@ -58,7 +58,7 @@ if ($unrecognized) {
 
 if ($options['help'] || (empty($options['cmid']) && empty($options['googlemeetid']))) {
     cli_writeln("
-Read-only probe: for the last past sessions of one Google Meet activity, list what the Google
+Read-only probe: for the last sessions of one Google Meet activity, list what the Google
 Calendar event attachments, the Google Meet REST API (recordings, transcripts, Gemini notes) and
 today's Drive name search each return, next to the recordings already stored. It runs as the
 activity organiser with their linked Google account and writes nothing to Moodle or to Google.
@@ -66,7 +66,7 @@ activity organiser with their linked Google account and writes nothing to Moodle
 Options:
   -c, --cmid=ID           Course module id of the activity (the id= of view.php)
   -g, --googlemeetid=ID   Activity instance id, instead of --cmid
-  -n, --sessions=N        Number of past sessions to probe (default 10)
+  -n, --sessions=N        Number of sessions to probe, one about to start included (default 10)
       --before=MIN        Minutes before a session start that still belong to it (default: the
                           activity's session window, as the sync uses it)
       --after=MIN         Minutes after a session end that still belong to it (default: the
@@ -106,7 +106,6 @@ if (!$creator) {
 }
 
 $now = time();
-$sessions = recording_probe::load_sessions($googlemeetid, max(1, (int)$options['sessions']), $now);
 [$before, $after] = recording_locator::windows($googlemeet);
 if ($options['before'] !== '') {
     $before = max(0, (int)$options['before']) * MINSECS;
@@ -114,6 +113,7 @@ if ($options['before'] !== '') {
 if ($options['after'] !== '') {
     $after = max(0, (int)$options['after']) * MINSECS;
 }
+$sessions = recording_probe::load_sessions($googlemeetid, max(1, (int)$options['sessions']), $now, $before);
 
 // Impersonate the organiser so core resolves their Google refresh token, as the autosync task does.
 $impersonation = impersonation::begin($creator);

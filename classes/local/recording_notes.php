@@ -43,11 +43,11 @@ class recording_notes {
         . '|Podsumowanie|要約|まとめ|요약|摘要|总结|總結';
 
     /** @var string Stems of the word "transcript", as a title of the transcript or of its document tab. */
-    private const TRANSCRIPT = 'transcri|transkri|transkry|trascri|транскри|расшифров|стенограмм'
+    public const TRANSCRIPT = 'transcri|transkri|transkry|trascri|транскри|расшифров|стенограмм'
         . '|文字起こし|文字記録|トランスクリプト|逐字稿|转写|轉寫|转录|轉錄|文字记录|文字紀錄|녹취|스크립트';
 
     /** @var string A clock time with seconds, as only the transcript carries at the start of a line. */
-    private const CLOCK = '\d{1,2}:\d{2}:\d{2}\b';
+    public const CLOCK = '\d{1,2}:\d{2}:\d{2}\b';
 
     /** @var string A line that opens with a name and a colon, as a speaker's turn does. The name is group 1. */
     private const TURN = '/^\W{0,2}(\p{L}[\p{L}\p{M}\p{N}.\'’() -]{0,59}?)\s*[:：]\s*\S/u';
@@ -79,8 +79,12 @@ class recording_notes {
 
         $blocks = self::blocks($body);
         [$start, $known] = self::first_section($blocks);
+        $before = array_slice($blocks, 0, $start);
         $blocks = array_slice($blocks, $start);
-        $blocks = array_slice($blocks, 0, self::transcript_position($blocks, $known));
+        $position = self::transcript_position($blocks, $known);
+        if ($position < count($blocks)) {
+            $blocks = self::without_tab_opening(array_slice($blocks, 0, $position), $before);
+        }
         $blocks = array_values(array_filter($blocks, static fn(DOMNode $block): bool => self::without_addresses($block)));
         // A heading left with nothing under it titled what was cut.
         while ($blocks && self::level(end($blocks)) > 0) {
@@ -92,6 +96,27 @@ class recording_notes {
             $notes .= $document->saveHTML($block);
         }
         return trim($notes);
+    }
+
+    /**
+     * Leave out the line that opens the tab of the transcript, above its title: the date, as at the top of the notes.
+     *
+     * A line all its section has stays: it is a note, even when the top of the document says the same.
+     *
+     * @param DOMNode[] $blocks Blocks of the notes up to the transcript.
+     * @param DOMNode[] $before Blocks before the first section of the notes.
+     * @return DOMNode[]
+     */
+    private static function without_tab_opening(array $blocks, array $before): array {
+        $filled = array_keys(array_filter($blocks, static fn(DOMNode $block): bool => self::lines($block) !== []));
+        $last = array_pop($filled);
+        $previous = array_pop($filled);
+        if ($previous === null || $blocks[$last]->nodeName !== 'p' || self::level($blocks[$previous]) > 0) {
+            return $blocks;
+        }
+        $seen = array_merge([], ...array_map(self::lines(...), $before));
+        $lines = self::lines($blocks[$last]);
+        return count($lines) === 1 && in_array($lines[0], $seen, true) ? array_slice($blocks, 0, $last) : $blocks;
     }
 
     /**

@@ -613,6 +613,10 @@ class mod_googlemeet_mod_form extends moodleform_mod {
                 $defaultvalues["cancelledreason[$i]"] = $cancelled->reason;
                 $i++;
             }
+        } else {
+            $first = schedule_zone::first_class(\core\di::get(\core\clock::class)->time(), $this->timezone);
+            // Left alone, "Repeat until" would be today, before a class offered for tomorrow.
+            $defaultvalues += $first + ['eventenddate' => $first['eventdate']];
         }
 
         $this->completion_rules_preprocessing($defaultvalues);

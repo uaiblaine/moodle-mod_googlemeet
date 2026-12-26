@@ -104,6 +104,26 @@ final class schedule_zone {
     }
 
     /**
+     * The day and the times a new activity is offered: an hour of class from the next full hour.
+     *
+     * A class ends on the day it starts, so when the next full hour is 23 or later it is the next day from 8 to 9.
+     *
+     * @param int $now Current time.
+     * @param string $timezone Timezone of the schedule.
+     * @return int[] Columns of googlemeet: eventdate, starthour, startminute, endhour and endminute.
+     */
+    public static function first_class(int $now, string $timezone): array {
+        $day = self::day($now, $timezone);
+        $hour = (int)self::local($now, $timezone)->format('G') + 1;
+        if ($hour >= 23) {
+            $day = self::add_days($day, 1);
+            $hour = 8;
+        }
+        return ['eventdate' => self::at($day, 0, 0, $timezone), 'starthour' => $hour, 'startminute' => 0,
+            'endhour' => $hour + 1, 'endminute' => 0];
+    }
+
+    /**
      * The day some days before or after another.
      *
      * @param string $day Y-m-d.

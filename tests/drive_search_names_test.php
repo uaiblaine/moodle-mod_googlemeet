@@ -22,6 +22,7 @@ use mod_googlemeet\local\recording_locator;
 use mod_googlemeet\local\recordings;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversFunction;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -143,12 +144,13 @@ final class drive_search_names_test extends \advanced_testcase {
      *
      * @param array[] $videos Files the name search returns.
      * @param array[] $captions Text files the transcript search returns.
+     * @param array[] $folders Folders of the account.
      * @return recording_locator_fake_drive_service
      */
-    private function sync(array $videos, array $captions = []): recording_locator_fake_drive_service {
+    private function sync(array $videos, array $captions = [], array $folders = []): recording_locator_fake_drive_service {
         $this->setUser($this->organiser);
         $drive = new recording_locator_fake_drive_service(
-            ['videos' => $videos, 'captions' => $captions],
+            ['videos' => $videos, 'captions' => $captions, 'folders' => $folders],
             array_column($videos, null, 'id'),
             [],
             array_fill_keys(array_column($captions, 'id'), 'Ana: Hello.')
@@ -355,6 +357,52 @@ final class drive_search_names_test extends \advanced_testcase {
             $copy = $DB->get_record('googlemeet', ['id' => $newcm->instance], '*', MUST_EXIST);
             $this->assertSame($expected, $copy->searchname);
             $this->assertEquals($expected === null ? 0 : $restorer->id, $copy->creatoruserid);
+        }
+    }
+
+    /**
+     * The folders of an account, and the one its recordings are looked for in.
+     *
+     * @return array
+     */
+    public static function folder_provider(): array {
+        $old = ['id' => 'oldfolder', 'name' => 'Meet Recordings'];
+        $new = ['id' => 'newfolder', 'name' => 'Google Meet'];
+        return [
+            'only the old folder' => [[$old], 'oldfolder'],
+            'both folders' => [[$old, $new], null],
+            'none' => [[], null],
+            'only the new folder' => [[$new], null],
+        ];
+    }
+
+    /**
+     * An account with Google's new folder is searched whole, for the recordings and for their transcripts.
+     *
+     * @param array $folders Folders of the account.
+     * @param string|null $inside The folder searched, null for the whole Drive.
+     */
+    #[DataProvider('folder_provider')]
+    public function test_the_folder_recordings_are_looked_for_in(array $folders, ?string $inside): void {
+        $drive = $this->sync(
+            [self::video('vid1', 'Unit 1 - Recording', $this->t0 + HOURSECS)],
+            [['id' => 'cap1', 'name' => 'Unit 1 - Recording.txt', 'mimeType' => 'text/plain']],
+            $folders
+        );
+
+        foreach (['video/mp4', 'text/plain'] as $type) {
+            $queries = array_filter(
+                array_map(static fn(array $call): string => (string)($call['params']['q'] ?? ''), $drive->calls),
+                static fn(string $q): bool => str_contains($q, "mimeType = \"{$type}\"")
+            );
+            $this->assertCount(1, $queries, $type);
+            $q = reset($queries);
+            $this->assertStringContainsString('name contains "Unit 1', $q);
+            if ($inside === null) {
+                $this->assertStringNotContainsString('parents', $q);
+            } else {
+                $this->assertStringContainsString("parents=\"{$inside}\"", $q);
+            }
         }
     }
 }

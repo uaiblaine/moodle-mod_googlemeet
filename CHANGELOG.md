@@ -201,6 +201,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A recording Google was still preparing was announced as "No recordings found", or as "already up to date" with nothing on
+  the page. The result of the sync now says that it is on its way and to sync again in a few minutes.
+- The transcript read from a Gemini notes document began with the notes, since Google now writes the title of the meeting
+  before the word "Transcript". Only what was said is stored. A recording linked by hand or found by its name now takes
+  the transcript of that document too.
+- Gemini notes in Portuguese ended with Google's own advertising and with the date of the transcript.
+- New recordings of an account that also has the old "Meet Recordings" folder were not found by name: Google now saves them
+  in "Google Meet", one folder per meeting. The Drive of such an account is searched whole.
+- A new activity was offered a class of zero minutes at midnight. The form now offers one hour from the next full hour, or
+  the next day from 8:00 to 9:00 late in the evening, and "Repeat until" starts at that day.
+- When Google Meet refuses to close a room, the form now says that the organiser's Google account may not offer it, as is
+  the case of personal accounts; the help of the choice and the site setting say so too.
+- The setting "OAuth service", the error for a Google API that is off and the notice to administrators name the three APIs
+  to turn on as Google's console does.
+- `cli/probe_recording_sources.php` left out a session about to start, and so reported its early recording as outside every
+  session.
 - The settings form did not show why it refused a series of sessions longer than a year.
 - A course imported twice into another one, or a backup restored over its own course, mixed or lost the sets of activities for
   groups. The activities that come together are now a set of their own.

@@ -114,7 +114,7 @@ final class recording_probe_test extends \advanced_testcase {
         };
 
         $probe = new recording_probe($googlemeet, $service, $meet, $namesearch, HOURSECS, 3 * HOURSECS);
-        $sessions = recording_probe::load_sessions((int)$googlemeet->id, 10, self::T + 8 * DAYSECS);
+        $sessions = recording_probe::load_sessions((int)$googlemeet->id, 10, self::T + 8 * DAYSECS, HOURSECS);
         $report = $probe->run($sessions, self::T + 8 * DAYSECS);
 
         $this->assertSame([$s1, $s2], array_column($sessions, 'id'));
@@ -165,6 +165,28 @@ final class recording_probe_test extends \advanced_testcase {
     }
 
     /**
+     * The instance of a session about to start is asked for; the Meet conferences are still read only up to now.
+     */
+    public function test_the_calendar_is_read_up_to_a_session_about_to_start(): void {
+        $this->resetAfterTest();
+        [$googlemeet] = $this->create_activity('evtseries');
+        $service = new recording_probe_fake_service([
+            'getevent' => ['summary' => 'Bate-papo Moodle', 'recurrence' => ['RRULE:FREQ=WEEKLY']],
+            'eventinstances' => ['items' => []],
+        ]);
+        $meet = new recording_probe_fake_meet_source([], []);
+        $probe = new recording_probe($googlemeet, $service, $meet, null, HOURSECS, 3 * HOURSECS);
+        $now = self::T - 30 * MINSECS;
+
+        $probe->run(recording_probe::load_sessions((int)$googlemeet->id, 1, $now, HOURSECS), $now);
+
+        $asked = array_values(array_filter($service->calls, static fn(array $call): bool => $call['api'] === 'eventinstances'));
+        // Google leaves out an instance that starts at timeMax, hence the extra second.
+        $this->assertSame(gmdate('Y-m-d\TH:i:s\Z', $now + HOURSECS + 1), $asked[0]['params']['timeMax']);
+        $this->assertSame($now, $meet->conferencecalls[0][2]);
+    }
+
+    /**
      * A single event is read once, without listing instances; a missing event id still lets Meet run.
      */
     public function test_run_single_event_and_missing_event_id(): void {
@@ -181,7 +203,8 @@ final class recording_probe_test extends \advanced_testcase {
         ]);
         $meet = new recording_probe_fake_meet_source([], []);
         $probe = new recording_probe($googlemeet, $service, $meet, null, HOURSECS, 3 * HOURSECS);
-        $report = $probe->run(recording_probe::load_sessions((int)$googlemeet->id, 1, self::T + DAYSECS), self::T + DAYSECS);
+        $now = self::T + DAYSECS;
+        $report = $probe->run(recording_probe::load_sessions((int)$googlemeet->id, 1, $now, HOURSECS), $now);
 
         $this->assertNotContains('eventinstances', array_column($service->calls, 'api'));
         $this->assertSame($s1, $report['calendar']['instances'][0]['sessionid']);
@@ -194,6 +217,22 @@ final class recording_probe_test extends \advanced_testcase {
         $this->assertStringContainsString('No Google Calendar event id', $report['calendar']['error']);
         $this->assertSame('', $report['meet']['error']);
         $this->assertCount(2, $meet->conferencecalls);
+    }
+
+    /**
+     * A session about to start is there while its early recording can exist, as in the sync.
+     */
+    public function test_a_session_about_to_start_is_probed(): void {
+        $this->resetAfterTest();
+        [$googlemeet, $s1, $s2] = $this->create_activity('evtseries');
+        $ids = static fn(int $now): array => array_column(
+            recording_probe::load_sessions((int)$googlemeet->id, 10, $now, HOURSECS),
+            'id'
+        );
+        $second = self::T + WEEKSECS;
+
+        $this->assertSame([$s1, $s2], $ids($second - 20 * MINSECS));
+        $this->assertSame([$s1], $ids($second - 2 * HOURSECS));
     }
 
     /**
