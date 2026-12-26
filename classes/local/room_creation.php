@@ -104,8 +104,8 @@ final class room_creation {
         if ($need === self::NEED_COPY && !has_capability('moodle/course:manageactivities', $context)) {
             return false;
         }
-        // An organiser is asked for by any name: only their place in the course is read.
-        $asorganiser = (object)['id' => $googlemeet->id, 'creatoremail' => 'me'];
+        // An organiser is asked for by any name: only their place in the course and the group is read.
+        $asorganiser = (object)['id' => $googlemeet->id, 'creatoremail' => 'me', 'groupid' => group_fence::group_of($googlemeet)];
         return creator::may_change_source($googlemeet) && creator::problem($asorganiser, $USER) === '';
     }
 

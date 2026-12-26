@@ -63,8 +63,8 @@ if ($recordingid > 0) {
 $PAGE->set_url('/mod/googlemeet/view.php', $pageparams);
 $PAGE->set_context($context);
 
-// Process the view write actions (logout / sync). The handler enforces the
-// editrecording capability, the sesskey check and (for sync) a POST request.
+// Process the view write actions (logout / sync). The handler enforces who may, the sesskey check
+// and (for sync) a POST request.
 view_page::handle_view_actions($googlemeet, $cm, $course);
 view_page::handle_room_action($googlemeet, $cm);
 view_page::handle_subscription_action($googlemeet, $cm);
@@ -131,6 +131,7 @@ if ($recording) {
 }
 
 view_page::print_header($googlemeet, $cm, $course);
+echo view_page::group_line($googlemeet, $context);
 
 if ($hasinvalidmeeturl && has_capability('moodle/course:manageactivities', $context)) {
     echo $OUTPUT->notification(

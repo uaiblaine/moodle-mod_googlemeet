@@ -195,7 +195,7 @@ class recordings {
      * placement ({@see recording_locator::placement()}); an extra starts hidden from students, and so does a
      * file found only by a name the organiser never saved (->unvouched). A row
      * whose session or recorded span this sync fills gets its placement recomputed, unless a teacher
-     * placed it. Requires mod/googlemeet:syncgoogledrive in the module context.
+     * placed it. The current user must pass {@see creator::may_sync()}.
      *
      * @param int $googlemeetid the googlemeet ID
      * @param array $files Drive recording objects (recordingId, name, createdTime, duration, webViewLink, optional
@@ -214,11 +214,11 @@ class recordings {
      * @throws \moodle_exception
      */
     public static function sync_recordings($googlemeetid, $files, bool $deferenrichment = false, ?callable $gonefilter = null) {
-        global $DB;
+        global $DB, $USER;
 
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeetid, 0, false, MUST_EXIST);
         $context = context_module::instance($cm->id);
-        require_capability('mod/googlemeet:syncgoogledrive', $context);
+        creator::require_may_sync((object)['id' => $googlemeetid], $context, (int)$USER->id);
 
         $googlemeetrecordings = $DB->get_records('googlemeet_recordings', ['googlemeetid' => $googlemeetid]);
 

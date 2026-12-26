@@ -128,8 +128,9 @@ class report_builder {
     /**
      * Students: active enrolments that can view the activity, minus report viewers (teachers).
      *
-     * Whoever the restrictions of the activity keep out is not one of them ({@see access_list::narrow()}): what
-     * they did here before is still stored, and is back with their access.
+     * Whoever is not in the group of the activity ({@see group_fence::only_members()}), or is kept out by its restrictions
+     * ({@see access_list::narrow()}), is not one of them: what they did here before is still stored, and is back with
+     * their access.
      *
      * A fenced user ({@see self::is_fenced()}) only gets students of their own course groups, whatever
      * group id is requested.
@@ -166,17 +167,18 @@ class report_builder {
         $staff = get_users_by_capability($this->context, 'mod/googlemeet:viewreports', 'u.id');
         return access_list::narrow(
             get_fast_modinfo($this->cm->course)->get_cm($this->cm->id),
-            array_diff_key($users, $staff)
+            group_fence::only_members($this->googlemeet, array_diff_key($users, $staff))
         );
     }
 
     /**
-     * Ids of the students the current user is fenced to, for the counts shown outside the report.
+     * Ids of the students the counts shown outside the report are made of.
      *
-     * @return int[]|null Null when the user is not fenced ({@see self::is_fenced()}); an empty array means nobody.
+     * @return int[]|null Null when everybody counts: the activity is for no group and the user is not fenced
+     *     ({@see self::is_fenced()}). An empty array means nobody.
      */
     public function get_fenced_student_ids(): ?array {
-        if ($this->get_fenced_groupids() === null) {
+        if (group_fence::group_of($this->googlemeet) === group_fence::EVERYBODY && $this->get_fenced_groupids() === null) {
             return null;
         }
         return array_map('intval', array_keys($this->get_students()));
@@ -306,13 +308,16 @@ class report_builder {
      *
      * The activity does not support group mode, so course groups are used; users without
      * moodle/site:accessallgroups in a SEPARATEGROUPS course only see their own groups, see {@see self::is_fenced()}
-     * for why the course mode is the one read.
+     * for why the course mode is the one read. An activity for a group has no other to choose.
      *
      * @param stdClass $course Course record.
      * @param int $userid Current user id.
      * @return array groupid => plain-text name, escaped by the template ([] when the course has no groups)
      */
     public function get_allowed_groups(stdClass $course, int $userid): array {
+        if (group_fence::group_of($this->googlemeet) !== group_fence::EVERYBODY) {
+            return [];
+        }
         $groups = groups_get_all_groups($course->id, $this->is_fenced($course, $userid) ? $userid : 0);
         $out = [];
         foreach ($groups as $group) {

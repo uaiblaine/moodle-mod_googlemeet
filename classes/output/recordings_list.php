@@ -18,6 +18,7 @@ namespace mod_googlemeet\output;
 
 use context_module;
 use mod_googlemeet\client;
+use mod_googlemeet\local\creator;
 use mod_googlemeet\local\recording_format;
 use mod_googlemeet\local\recording_link;
 use mod_googlemeet\local\recording_locator;
@@ -444,7 +445,9 @@ class recordings_list {
             'viewlisturl' => $viewlisturl,
         ] + hero::progress_summary_context($progresssummary));
 
-        if ($hascapability) {
+        $cansync = \mod_googlemeet\local\sync_manager::can_request($googlemeet, $context);
+        // Of the teachers who edit no recording, only the one who holds the room has something to do here.
+        if ($hascapability || ($cansync && creator::is_creator($googlemeet, $USER))) {
             $lastsync = get_string('never', 'googlemeet');
             if ($googlemeet->lastsync) {
                 $lastsync = userdate($googlemeet->lastsync, get_string('timedate', 'googlemeet'));
@@ -460,7 +463,6 @@ class recordings_list {
             $loginhtml = '';
             $syncbutton = '';
             $islogged = false;
-            $cansync = \mod_googlemeet\local\sync_manager::can_request($context);
             $isloggedcreatoremail = $client->get_email() === $googlemeet->creatoremail;
             if (!$client->check_login()) {
                 $loginhtml = $client->print_login_popup();
@@ -482,7 +484,7 @@ class recordings_list {
             }
 
             // Only whom the web services answer: the organiser, in their own session.
-            $canlink = $islogged && $cansync && $isloggedcreatoremail && !\core\session\manager::is_loggedinas();
+            $canlink = $hascapability && $islogged && $cansync && $isloggedcreatoremail && !\core\session\manager::is_loggedinas();
             $syncstatus = \mod_googlemeet\local\sync_manager::get_status($googlemeet);
             $html .= $OUTPUT->render_from_template('mod_googlemeet/syncbutton', [
                 // Async sync panel state.

@@ -526,6 +526,7 @@ $string['googleeventcreationfailed'] = 'O Google não criou a sala do Meet. A at
 $string['googlemeet:addinstance'] = 'Adicionar uma nova atividade Google Meet™ para Moodle';
 $string['googlemeet:editrecording'] = 'Editar as gravações';
 $string['googlemeet:generateai'] = 'Gerar análise de IA para gravações';
+$string['googlemeet:holdroom'] = 'Criar e configurar a sala do Google Meet do próprio grupo';
 $string['googlemeet:manageattendance'] = 'Gerenciar presença';
 $string['googlemeet:managequestions'] = 'Gerenciar as questões de prática das gravações';
 $string['googlemeet:removerecording'] = 'Remover as gravações';
@@ -534,6 +535,39 @@ $string['googlemeet:syncgoogledrive'] = 'Sincronizar com o Google Drive';
 $string['googlemeet:view'] = 'Ver Google Meet™ para Moodle';
 $string['googlemeet:viewreports'] = 'Ver o relatório de visualização e prática';
 $string['googlemeet:viewstaffattendance'] = 'Ver a presença da equipe do curso';
+$string['group'] = 'Para quem é esta atividade';
+$string['group_changedenied'] = 'Não foi alterado para quem é esta atividade. Abra as configurações de novo e confira o grupo.';
+$string['group_closed'] = 'O grupo desta atividade não existe mais, por isso só entra quem vê todos os grupos. Escolha nas configurações para quem é a atividade.';
+$string['group_copy_note'] = 'Esta atividade é uma cópia e usa a sala da original. Se você escolher outro grupo, ela fica sem sala, e você cria a dela na página da atividade.';
+$string['group_everybody'] = 'Todos do curso';
+$string['group_frozen'] = 'Esta atividade já tem aulas, gravações ou presença, por isso não dá mais para mudar para quem ela é. Adicione outra atividade para outras pessoas.';
+$string['group_gone'] = 'Fechada: o grupo não existe mais';
+$string['group_gone_note'] = 'O grupo desta atividade foi excluído ou não veio na restauração. Só entra quem vê todos os grupos. Quem você escolher aqui vai ver as gravações, a presença e os materiais que a atividade já tem.';
+$string['group_help'] = 'Quem entra nesta atividade e participa das aulas.
+
+* **Todos do curso**: todos os inscritos, conforme as restrições de acesso.
+* **Um grupo**: só os membros dele e os professores que veem todos os grupos. A página, a sala, as gravações, o relatório e a presença ficam fechados para as outras pessoas, inclusive os professores de outros grupos.
+
+**Quando usar cada uma**
+
+* O curso inteiro se reúne junto: "Todos do curso".
+* Cada grupo tem a própria aula, em outro horário ou com outro professor: uma atividade para cada grupo.
+
+**Exemplo**: um curso tem os grupos Manhã e Noite. Adicione a atividade "Aula · Manhã" para o primeiro e "Aula · Noite" para o segundo. O professor da noite não vê as gravações da manhã.
+
+Depois da primeira aula, gravação ou presença, isso não muda mais. O professor do grupo que não edita o curso pode ficar com a sala: escolha "Criar a sala depois", e ele cria a sala na página da atividade, com a própria conta Google. Depois ele sincroniza as gravações e define as regras da reunião. Uma sala criada por outra pessoa fica na conta dela.';
+$string['group_line'] = 'Para o grupo {$a}';
+$string['group_notyours'] = 'Escolha um grupo deste curso que você possa ver.';
+$string['group_organiser'] = 'A reunião está na conta Google do organizador, que não está neste grupo. Primeiro coloque essa pessoa no grupo ou informe o e-mail de outro organizador.';
+$string['group_other'] = 'Esta atividade é só para um grupo do curso, e você não está nele.';
+$string['group_roomshared'] = 'Uma atividade de outras pessoas usa esta sala do Google Meet. Cada grupo precisa de uma sala própria.';
+$string['guestallgroups'] = 'Convidar também os professores que veem todos os grupos';
+$string['guestallgroups_help'] = 'Se os professores que veem todos os grupos também são convidados para a reunião deste grupo.
+
+* Desligado, só as pessoas do grupo, inclusive os professores dele, entram sem pedir. Os outros professores precisam pedir para entrar.
+* Ligado, esses professores entram sem pedir, e a aula aparece no Google Agenda deles.
+
+**Exemplo**: um coordenador visita a aula de cada grupo de vez em quando. Deixe desligado, e ele pede para entrar no dia. Ligue se ele vai a todas as aulas.';
 $string['hero_campus_calendar_link'] = 'Ver no calendário do campus';
 $string['hero_full_schedule_link'] = 'Ver cronograma completo';
 $string['hero_next_classes'] = 'Próximas aulas';
@@ -596,7 +630,7 @@ $string['invalideventendtime'] = 'O horário de término deve ser posterior ao h
 $string['invalidholidayenddate'] = 'A data de término de um período de exclusão não pode ser anterior à data de início';
 $string['invalidissuerid'] = 'O serviço OAuth selecionado nas configurações do "Google Meet™ para Moodle" não é um serviço do Google';
 $string['invalidstoredurl_editor'] = 'A URL do Google Meet armazenada para esta atividade é inválida, então o botão de entrada está oculto. Os alunos ainda podem ver as gravações. <a href="{$a}">Edite as configurações da atividade</a> para corrigi-la.';
-$string['isnotcreatoremail'] = 'Somente a conta Google do organizador pode sincronizar as gravações. Entre com ela ou altere o e-mail do organizador nas configurações da atividade.';
+$string['isnotcreatoremail'] = 'Somente a conta Google do organizador pode sincronizar as gravações. Entre com ela. Quem edita a atividade também pode mudar o e-mail do organizador nas configurações dela.';
 $string['issuerid'] = 'Serviço OAuth';
 $string['issuerid_desc'] = 'O serviço do Google que o Moodle usa para acessar o Google Agenda e o Google Drive, criado em "Administração do site > Servidor > Serviços OAuth 2". Enquanto nenhum for escolhido, ninguém consegue vincular uma conta Google e nenhuma sala pode ser criada.
 
@@ -753,7 +787,7 @@ $string['meetingrule_access_help'] = 'Quem entra na reunião sem pedir.
 
 **Exemplo**: um curso tem 40 alunos. A aula aparece no Google Agenda dos 40, sem e-mail e sem que um veja os outros. Quem recebeu o link de um colega pede para entrar e espera você liberar.
 
-A sala só é fechada depois que as pessoas são convidadas, e a lista acompanha as inscrições e os grupos. Restrições por data, conclusão ou nota que todos precisam cumprir não mudam a lista. Com uma restrição por papel, por coorte, de outro plugin ou com alternativas, e enquanto a atividade está oculta, a sala não é fechada.';
+A sala só é fechada depois que as pessoas são convidadas, e a lista acompanha as inscrições e os grupos. Na atividade de um grupo, só o grupo é convidado. Restrições por data, conclusão ou nota que todos precisam cumprir não mudam a lista. Com uma restrição por papel, por coorte, de outro plugin ou com alternativas, e enquanto a atividade está oculta, a sala não é fechada.';
 $string['meetingrule_access_on'] = 'Só quem participa desta atividade';
 $string['meetingrule_keep'] = 'Não alterar';
 $string['meetingrule_notes'] = 'Fazer anotações com o Gemini automaticamente';
@@ -1297,12 +1331,12 @@ $string['room_create_failed'] = 'O Google não criou a sala. Tente novamente em 
 $string['room_create_filter'] = 'O filtro de gravações da atividade será esvaziado. Se precisar dele, escreva-o de novo nas configurações, já como organizador.';
 $string['room_create_login'] = 'O Google pede que você faça login novamente e permita o acesso ao Google Agenda.';
 $string['room_create_login_first'] = 'Faça login na sua conta Google para criar a sala. Essa conta passa a ser a organizadora.';
-$string['room_create_noclass'] = 'Todas as aulas desta atividade já passaram ou foram canceladas. Adicione uma data de aula nas configurações antes de criar a sala.';
+$string['room_create_noclass'] = 'Todas as aulas desta atividade já passaram ou foram canceladas. Quem edita a atividade precisa adicionar uma data de aula nas configurações dela antes de a sala ser criada.';
 $string['room_create_notyours'] = 'Só o organizador da atividade ou um administrador do site pode criá-la.';
 $string['room_create_own'] = 'Criar uma sala para esta atividade';
 $string['room_create_setup'] = 'O serviço do Google deste site não está pronto para criar salas. Avise o administrador do site que a API do Google Agenda precisa ser ativada.';
 $string['room_created'] = 'A sala está pronta, e você é o organizador.';
-$string['room_created_syncoff'] = 'A sincronização automática está desligada nesta atividade, e as gravações só chegam quando você usa "Sincronizar com o Google Drive". Para que cheguem sozinhas, preencha "Horas após o fim da aula para sincronizar" nas configurações.';
+$string['room_created_syncoff'] = 'A sincronização automática está desligada nesta atividade, e as gravações só chegam quando você usa "Sincronizar com o Google Drive". Para que cheguem sozinhas, quem edita a atividade preenche "Horas após o fim da aula para sincronizar" nas configurações dela.';
 $string['room_enter_live'] = 'AO VIVO · Entrar na aula';
 $string['room_enter_soon'] = 'Entrar na aula ao vivo';
 $string['room_enter_teacher'] = 'Preparar a aula ao vivo · Entrar';
@@ -1324,6 +1358,8 @@ $string['roomlater_help'] = 'Salva a atividade sem uma sala do Google Meet. Enqu
 
 **Exemplo**: em maio, você adiciona a aula de julho e deixa a sala para depois. O professor daquele mês abre a atividade, clica em "Criar a sala" e é o organizador.';
 $string['roomname'] = 'Nome da sala';
+$string['roomsettings'] = 'Configurações da sala';
+$string['roomsettings_denied'] = 'Só o organizador da sala pode abrir as configurações dela, depois que a sala existe.';
 $string['roomunavailable'] = 'A sala da aula ao vivo não está disponível. Peça ao seu professor que verifique o link da sala.';
 $string['roomurl'] = 'URL da sala';
 $string['roomurl_caution'] = 'Se a URL da sala mudar, as próximas sincronizações procuram as gravações da nova sala, e as já listadas permanecem. Se o organizador mudar, as próximas sincronizações procuram no Google Drive do novo; as gravações já listadas permanecem, e a que depois for apagada no outro Google Drive precisa ser removida aqui à mão.';
@@ -1411,7 +1447,7 @@ $string['sync_info'] = '<p>O Google precisa de um tempo depois da aula para salv
     <li>Você a moveu para a lixeira ou a excluiu: ela não volta.</li>
     <li>O arquivo dela foi excluído no Google Drive: ela vai para a lixeira aqui e volta se o arquivo for restaurado lá.</li>
 </ul>
-<p>Se uma gravação está no Google Drive do organizador e a sincronização não a encontra, o organizador pode usar "Vincular gravação do Drive".</p>
+<p>Se uma gravação está no Google Drive do organizador e a sincronização não a encontra, o organizador que edita as gravações pode usar "Vincular gravação do Drive".</p>
 <p>Se a aula não foi gravada, confira o espaço livre no Google Drive do organizador e no da organização, e veja <a href="https://support.google.com/meet/answer/9308681" target="_blank" rel="noopener">como gravar uma reunião na ajuda do Google.</a></p>';
 $string['sync_new_recordings'] = '{$a} nova(s) gravação(ões) adicionada(s)';
 $string['sync_no_changes'] = 'Sincronização concluída. {$a} gravação(ões) já estavam atualizadas';
@@ -1430,6 +1466,7 @@ $string['sync_status_stale'] = 'A sincronização anterior não terminou (a tare
 $string['sync_trashed_recordings'] = '{$a} gravação(ões) movida(s) para a lixeira';
 $string['sync_updated_recordings'] = '{$a} gravação(ões) atualizada(s)';
 $string['syncproblem_gone'] = 'A conta do organizador no Moodle não existe, está suspensa ou não se distingue de outra com o mesmo e-mail. Um administrador, ou um professor que assuma com a própria conta Google, pode mudar o e-mail do organizador nas configurações da atividade.';
+$string['syncproblem_group'] = 'O organizador não está no grupo desta atividade. Coloque-o no grupo ou mude o e-mail do organizador nas configurações da atividade.';
 $string['syncproblem_left'] = 'O organizador não está mais ativo no curso. Inscreva-o novamente ou mude o e-mail do organizador nas configurações da atividade.';
 $string['syncproblem_nocapability'] = 'O organizador não tem permissão para sincronizar gravações nesta atividade. Verifique o papel dele no curso.';
 $string['syncproblem_noorganiser'] = 'A atividade não tem organizador. Crie a sala na página da atividade ou informe o e-mail do organizador nas configurações da atividade.';

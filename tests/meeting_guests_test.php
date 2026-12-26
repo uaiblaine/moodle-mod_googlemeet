@@ -566,6 +566,52 @@ final class meeting_guests_test extends \advanced_testcase {
     }
 
     /**
+     * When the group of an activity is gone its guests go out and the room stays closed, the organiser having left with it.
+     */
+    public function test_a_group_that_is_gone_leaves_its_room_closed(): void {
+        global $DB;
+        $group = $this->getDataGenerator()->create_group(['courseid' => $this->course->id]);
+        foreach ([$this->ana, $this->organiser] as $member) {
+            groups_add_member($group->id, $member->id);
+        }
+        // The organiser edits nothing in the course: they hold the room of their group.
+        $context = \context_course::instance($this->course->id);
+        $role = static fn(string $name): int => (int)$DB->get_field('role', 'id', ['shortname' => $name], MUST_EXIST);
+        role_assign($role('teacher'), $this->organiser->id, $context->id);
+        role_unassign($role('editingteacher'), $this->organiser->id, $context->id);
+        $DB->set_field('googlemeet', 'groupid', $group->id, ['id' => $this->googlemeet->id]);
+        $this->googlemeet = $this->activity((int)$this->googlemeet->id);
+        $this->setUser($this->organiser);
+        $this->close_room();
+        $this->assertSame(['ana@example.com'], $this->calendar->guests());
+
+        // Control: one who leaves the group organises nothing for it, and the room opens.
+        groups_remove_member($group->id, $this->organiser->id);
+        meeting_guests::changed((int)$this->googlemeet->id);
+        $this->later();
+        $this->assertSame(['held', 'TRUSTED'], [$this->rule_status(), $this->level()]);
+        groups_add_member($group->id, $this->organiser->id);
+        meeting_guests::changed((int)$this->googlemeet->id);
+        $this->later();
+        $this->assertSame(['applied', 'RESTRICTED'], [$this->rule_status(), $this->level()]);
+
+        groups_delete_group($group);
+        meeting_guests::changed((int)$this->googlemeet->id);
+        $this->journal = [];
+        $this->later();
+        $this->later(DAYSECS);
+        $this->assertSame([], $this->calendar->guests());
+        $this->assertSame(['applied', 'RESTRICTED'], [$this->rule_status(), $this->level()]);
+        $this->assertSame(['write +0 -1'], $this->journal);
+
+        // Somebody who may still takes the choice back, and the room opens.
+        $this->setAdminUser();
+        $this->save(['meetingrule_access' => '']);
+        $this->run_tasks();
+        $this->assertSame('TRUSTED', $this->level());
+    }
+
+    /**
      * Switching the choice off for the site opens every room and takes the guests out.
      */
     public function test_the_site_switch_opens_the_rooms(): void {

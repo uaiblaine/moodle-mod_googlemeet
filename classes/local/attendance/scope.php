@@ -265,7 +265,7 @@ class scope {
         $forattendance = self::activity_enabled($googlemeet);
         $forrecordings = \mod_googlemeet\local\recording_locator::source_enabled(
             \mod_googlemeet\local\recording_locator::SOURCE_MEETAPI
-        ) && has_capability('mod/googlemeet:syncgoogledrive', $context, $user);
+        ) && \mod_googlemeet\local\creator::may_sync($googlemeet, $context, (int)$user->id);
         // The relink action lives on attendance.php, which requires viewreports.
         if (
             !($forattendance || $forrecordings) || !has_capability('mod/googlemeet:viewreports', $context, $user)

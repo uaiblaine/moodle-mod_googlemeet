@@ -114,7 +114,8 @@ class notify_new_recordings extends \core\task\adhoc_task {
      *
      * A subscription outlives the access it was made with. is_user_visible() says nothing about the
      * course being hidden, so can_access_course() is asked as well; being enrolled is asked apart,
-     * because that one also answers yes for a course open to guests.
+     * because that one also answers yes for a course open to guests. So is the group of the activity: with access
+     * restrictions off for the site, is_user_visible() does not look at the activity at all.
      *
      * @param \stdClass $user Subscriber.
      * @param \stdClass $course Course record.
@@ -125,6 +126,11 @@ class notify_new_recordings extends \core\task\adhoc_task {
     protected static function can_open(\stdClass $user, \stdClass $course, \stdClass $cm, \context_module $context): bool {
         return is_enrolled($context, $user, 'mod/googlemeet:view', true)
             && can_access_course($course, $user, '', true)
+            && \mod_googlemeet\local\group_fence::allows(
+                \mod_googlemeet\local\group_fence::group_of((object)['id' => $cm->instance]),
+                $context,
+                (int)$user->id
+            )
             && \core_availability\info_module::is_user_visible($cm, $user->id, false);
     }
 

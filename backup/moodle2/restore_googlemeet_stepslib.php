@@ -187,6 +187,17 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $data->searchname = trim((string)($data->creatoremail ?? '')) !== '' ? ($data->searchname ?? null) : null;
         // The files of a former organiser are as invisible to the copy's; a date to come would hide all of them.
         $data->organisersince = min(max(0, (int)($data->organisersince ?? 0)), time());
+        $data->groupid = $this->map_group((int)($data->groupid ?? 0));
+        $data->guestallgroups = empty($data->guestallgroups) ? 0 : 1;
+        if (\mod_googlemeet\local\group_choice::has_others($data->url, 0, $data->groupid)) {
+            // The room is of other people: the ones of the original, or, for an activity back from the recycle bin, whom it
+            // was given to meanwhile. This one waits for a room of its own, with whoever creates it.
+            $data->eventid = null;
+            foreach (\mod_googlemeet\local\group_choice::NO_ROOM as $column => $value) {
+                $data->$column = $value;
+            }
+            $data->searchname = null;
+        }
         // A copy without user data (new course edition, duplicate) shares the Meet room of the
         // original; reading attendance must be switched on again deliberately by its teacher.
         if (!$this->userinfo) {
@@ -197,6 +208,26 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         $newitemid = $DB->insert_record('googlemeet', $data);
         // Immediately after inserting "activity" record, call this.
         $this->apply_activity_instance($newitemid);
+    }
+
+    /**
+     * The group an activity is restored with. One that cannot be told closes it: it never becomes everybody's.
+     *
+     * @param int $groupid Group in the backup.
+     * @return int Group of the target course, or a constant of {@see \mod_googlemeet\local\group_fence}.
+     */
+    private function map_group(int $groupid): int {
+        global $DB;
+        if ($groupid === \mod_googlemeet\local\group_fence::EVERYBODY) {
+            return $groupid;
+        }
+        $mapped = $groupid > 0 ? (int)$this->get_mappingid('group', $groupid) : 0;
+        // A restore that brings no groups into the course they are in, a duplicate among them. An id of another site says nothing.
+        if (!$mapped && $groupid > 0 && $this->task->is_samesite()) {
+            $mapped = $groupid;
+        }
+        return $mapped > 0 && $DB->record_exists('groups', ['id' => $mapped, 'courseid' => $this->get_courseid()])
+            ? $mapped : \mod_googlemeet\local\group_fence::LOST;
     }
 
     /**

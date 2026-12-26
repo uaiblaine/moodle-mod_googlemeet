@@ -189,7 +189,8 @@ class hero {
         $caneditrecording = has_capability('mod/googlemeet:editrecording', $context);
         if (!$hasvalidmeeturl) {
             // Teachers read above what is missing ({@see \mod_googlemeet\local\room_creation::notice()}).
-            return ['hasroomcta' => false, 'roomnotready' => $nextevent && !$caneditrecording];
+            $readsnotice = $caneditrecording || \mod_googlemeet\local\room_creation::may_create($googlemeet, $context);
+            return ['hasroomcta' => false, 'roomnotready' => $nextevent && !$readsnotice];
         }
 
         $roomactive = false;

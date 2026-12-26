@@ -247,7 +247,8 @@ class reminders {
      * Reminders are for students only. Recipients are users who hold a role with the 'student'
      * archetype in the module context or any parent context (course, category, system), have an
      * active enrolment in the course, can view the activity (mod/googlemeet:view), are not suspended,
-     * satisfy the activity's access restrictions and do not manage activities in the course.
+     * are in the group of the activity when it is for one, satisfy its access restrictions and do not manage
+     * activities in the course.
      * Users already recorded in googlemeet_notify_done for the event and reminder kind are excluded.
      *
      * @param int $eventid the event ID
@@ -277,8 +278,12 @@ class reminders {
             return [];
         }
 
-        // Active enrolments only (enrolment status, enrol instance status and time window).
-        $candidates = get_enrolled_users($context, 'mod/googlemeet:view', 0, 'u.*', null, 0, 0, true);
+        // Active enrolments only (enrolment status, enrol instance status and time window), of the group of the activity.
+        // Asked here too: with access restrictions off for the site, is_user_visible() below looks at nothing.
+        $candidates = group_fence::only_members(
+            $DB->get_record('googlemeet', ['id' => $event->googlemeetid], 'id, course, groupid, creatoruserid', MUST_EXIST),
+            get_enrolled_users($context, 'mod/googlemeet:view', 0, 'u.*', null, 0, 0, true)
+        );
         if (!$candidates) {
             return [];
         }

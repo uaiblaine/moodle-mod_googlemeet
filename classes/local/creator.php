@@ -42,6 +42,9 @@ final class creator {
     /** @var string Problem: the organiser has no active place in the course any more. */
     public const PROBLEM_LEFT = 'left';
 
+    /** @var string Problem: the activity is for a group the organiser is not in, and they do not see all groups. */
+    public const PROBLEM_GROUP = 'group';
+
     /** @var string Problem: the organiser may not sync recordings in the activity. */
     public const PROBLEM_CAPABILITY = 'nocapability';
 
@@ -76,7 +79,57 @@ final class creator {
         ) {
             return self::PROBLEM_LEFT;
         }
-        return has_capability('mod/googlemeet:syncgoogledrive', $context, $user) ? '' : self::PROBLEM_CAPABILITY;
+        if (!group_fence::allows(group_fence::group_of($googlemeet), $context, (int)$user->id)) {
+            return self::PROBLEM_GROUP;
+        }
+        return self::may_sync($googlemeet, $context, (int)$user->id) ? '' : self::PROBLEM_CAPABILITY;
+    }
+
+    /**
+     * Whether a role, or the room of their own group, lets somebody sync an activity and organise it.
+     *
+     * It does not ask whether they still have a place in the course ({@see self::problem()}).
+     *
+     * @param stdClass $googlemeet Activity record (id, groupid).
+     * @param \context_module $context Its context.
+     * @param int $userid User id.
+     * @return bool
+     */
+    public static function may_sync(stdClass $googlemeet, \context_module $context, int $userid): bool {
+        return group_fence::allows(group_fence::group_of($googlemeet), $context, $userid)
+            && (has_capability('mod/googlemeet:syncgoogledrive', $context, $userid)
+                || self::holds_room($googlemeet, $context, $userid));
+    }
+
+    /**
+     * Throw unless {@see self::may_sync()}.
+     *
+     * @param stdClass $googlemeet Activity record (id, groupid).
+     * @param \context_module $context Its context.
+     * @param int $userid User id.
+     * @return void
+     * @throws \required_capability_exception
+     */
+    public static function require_may_sync(stdClass $googlemeet, \context_module $context, int $userid): void {
+        if (!self::may_sync($googlemeet, $context, $userid)) {
+            throw new \required_capability_exception($context, 'mod/googlemeet:syncgoogledrive', 'nopermissions', '');
+        }
+    }
+
+    /**
+     * Whether somebody may hold the room of an activity because it is for their own group.
+     *
+     * This is how a teacher who edits nothing in the course creates the room of their group, syncs its recordings and
+     * sets its meeting rules. It gives nothing in an activity for everybody, nor in the one of another group.
+     *
+     * @param stdClass $googlemeet Activity record (id, groupid).
+     * @param \context_module $context Its context.
+     * @param int $userid User id.
+     * @return bool
+     */
+    public static function holds_room(stdClass $googlemeet, \context_module $context, int $userid): bool {
+        return group_fence::is_member(group_fence::group_of($googlemeet), $context, $userid)
+            && has_capability('mod/googlemeet:holdroom', $context, $userid);
     }
 
     /**
@@ -109,7 +162,8 @@ final class creator {
     }
 
     /**
-     * Which of the fields that say where the recordings come from a posted form only carries along.
+     * Which of the fields that say where the recordings come from, and whom the activity is for, a posted form only
+     * carries along.
      *
      * The form also posts each one as it was when the person opened it, in "<field>shown". The room may have been
      * created since: what that wrote is not taken back, and nobody is asked about a field they did not touch.
@@ -118,7 +172,8 @@ final class creator {
      * @return string[] Fields to leave as they are stored.
      */
     public static function unchanged(array $posted): array {
-        return array_values(array_filter(self::SOURCE_FIELDS, static function (string $field) use ($posted): bool {
+        $fields = [...self::SOURCE_FIELDS, ...group_choice::FIELDS];
+        return array_values(array_filter($fields, static function (string $field) use ($posted): bool {
             if (!isset($posted[$field], $posted["{$field}shown"])) {
                 return false;
             }

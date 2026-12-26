@@ -57,6 +57,19 @@ $capabilities = [
         ],
     ],
 
+    // In the activity of a group the user is in: creates its room with their own Google account, syncs its recordings and
+    // sets its meeting rules. The addresses of the people invited are then in their Google Calendar.
+    'mod/googlemeet:holdroom' => [
+        'riskbitmask' => RISK_PERSONAL,
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_MODULE,
+        'archetypes' => [
+            'teacher' => CAP_ALLOW,
+            'editingteacher' => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
+        ],
+    ],
+
     // Uploads recording materials and edits recording names and transcripts shown to students.
     'mod/googlemeet:editrecording' => [
         'riskbitmask' => RISK_XSS,

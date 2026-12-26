@@ -526,6 +526,7 @@ $string['googleeventcreationfailed'] = 'Google did not create the Meet room. The
 $string['googlemeet:addinstance'] = 'Add a new Google Meet™ for Moodle';
 $string['googlemeet:editrecording'] = 'Edit recordings';
 $string['googlemeet:generateai'] = 'Generate AI analysis for recordings';
+$string['googlemeet:holdroom'] = 'Create and set up the Google Meet room of their own group';
 $string['googlemeet:manageattendance'] = 'Manage attendance';
 $string['googlemeet:managequestions'] = 'Manage AI practice questions for recordings';
 $string['googlemeet:removerecording'] = 'Remove recordings';
@@ -534,6 +535,39 @@ $string['googlemeet:syncgoogledrive'] = 'Sync with Google Drive';
 $string['googlemeet:view'] = 'View Google Meet™ for Moodle content';
 $string['googlemeet:viewreports'] = 'View the viewing and practice report';
 $string['googlemeet:viewstaffattendance'] = 'View the attendance of the course staff';
+$string['group'] = 'Who this activity is for';
+$string['group_changedenied'] = 'Who this activity is for was not changed. Open the settings again and check the group.';
+$string['group_closed'] = 'The group of this activity no longer exists, so only people who see all groups can enter. Choose in the settings who the activity is for.';
+$string['group_copy_note'] = 'This activity is a copy and uses the room of the original. If you choose another group, it is left without a room, and you create its own on the activity page.';
+$string['group_everybody'] = 'Everybody in the course';
+$string['group_frozen'] = 'This activity already has classes, recordings or attendance, so who it is for can no longer change. Add another activity for other people.';
+$string['group_gone'] = 'Closed: the group no longer exists';
+$string['group_gone_note'] = 'The group of this activity was deleted, or did not come with the restore. Only people who see all groups can enter. Whoever you choose here will see the recordings, attendance and materials the activity already has.';
+$string['group_help'] = 'Who enters this activity and takes part in its classes.
+
+* **Everybody in the course**: everyone enrolled, as far as the access restrictions let them.
+* **A group**: only its members, and the teachers who see all groups. The page, the room, the recordings, the report and the attendance are closed to everybody else, the teachers of other groups included.
+
+**When to use each one**
+
+* The whole course meets together: "Everybody in the course".
+* Each group has its own class, at its own time or with its own teacher: one activity for each group.
+
+**Example**: a course has the groups Morning and Evening. Add the activity "Class · Morning" for the first and "Class · Evening" for the second. The teacher of the evening does not see the recordings of the morning.
+
+After the first class, recording or attendance this no longer changes. A teacher of the group who does not edit the course can have its room: choose "Create the room later", and they create it on the activity page with their own Google account. They then sync its recordings and set its meeting rules. A room somebody else creates stays in the account of that person.';
+$string['group_line'] = 'For the group {$a}';
+$string['group_notyours'] = 'Choose a group of this course that you can see.';
+$string['group_organiser'] = 'The meeting is in the Google account of its organiser, who is not in this group. Add them to the group first, or enter another organiser email.';
+$string['group_other'] = 'This activity is only for one group of the course, and you are not in it.';
+$string['group_roomshared'] = 'An activity for other people uses this Google Meet room. Each group needs a room of its own.';
+$string['guestallgroups'] = 'Also invite the teachers who see all groups';
+$string['guestallgroups_help'] = 'Whether the teachers who see all groups are invited to the meeting of this group too.
+
+* When it is off, only the people of the group, its teachers included, join without asking. The other teachers have to ask.
+* When it is on, those teachers join without asking, and the class appears in their Google Calendar.
+
+**Example**: a coordinator visits the class of each group now and then. Leave it off, and they ask to join on the day. Turn it on if they come to every class.';
 $string['hero_campus_calendar_link'] = 'View in campus calendar';
 $string['hero_full_schedule_link'] = 'View full schedule';
 $string['hero_next_classes'] = 'Upcoming classes';
@@ -596,7 +630,7 @@ $string['invalideventendtime'] = 'The end time must be later than the start time
 $string['invalidholidayenddate'] = 'The end date of an exclusion period cannot be earlier than its start date';
 $string['invalidissuerid'] = 'The OAuth service selected in the "Google Meet™ for Moodle" settings is not a Google service';
 $string['invalidstoredurl_editor'] = 'The Google Meet URL stored for this activity is invalid, so the join button is hidden. Students can still see the recordings. <a href="{$a}">Edit the activity settings</a> to fix it.';
-$string['isnotcreatoremail'] = 'Only the Google account of the organiser can sync the recordings. Log in with it, or change the organiser email in the activity settings.';
+$string['isnotcreatoremail'] = 'Only the Google account of the organiser can sync the recordings. Log in with it. Somebody who edits the activity can also change the organiser email in its settings.';
 $string['issuerid'] = 'OAuth service';
 $string['issuerid_desc'] = 'The Google service that Moodle uses to reach Google Calendar and Google Drive, created in "Site administration > Server > OAuth 2 services". Until one is chosen nobody can link a Google account and no room can be created.
 
@@ -753,7 +787,7 @@ $string['meetingrule_access_help'] = 'Who enters the meeting without asking.
 
 **Example**: a course has 40 students. The class appears in the Google Calendar of the 40, with no e-mail and without one seeing the others. Somebody who got the link from a colleague asks to join and waits for you to admit them.
 
-The room is closed only after people are invited, and the list follows the enrolments and the groups. Restrictions by date, completion or grade that everybody must meet do not change it. With a restriction by role, by cohort, by another plugin or with alternatives, and while the activity is hidden, the room is not closed.';
+The room is closed only after people are invited, and the list follows the enrolments and the groups. In the activity of a group, only the group is invited. Restrictions by date, completion or grade that everybody must meet do not change it. With a restriction by role, by cohort, by another plugin or with alternatives, and while the activity is hidden, the room is not closed.';
 $string['meetingrule_access_on'] = 'Only who takes part in this activity';
 $string['meetingrule_keep'] = 'Do not change';
 $string['meetingrule_notes'] = 'Take notes with Gemini automatically';
@@ -1297,12 +1331,12 @@ $string['room_create_failed'] = 'Google did not create the room. Try again in a 
 $string['room_create_filter'] = 'The recording filter of the activity will be emptied. If you need it, write it again in the settings as the organiser.';
 $string['room_create_login'] = 'Google asks you to log in again and to allow access to Google Calendar.';
 $string['room_create_login_first'] = 'Log in to your Google account to create the room. That account becomes the organiser.';
-$string['room_create_noclass'] = 'Every session of this activity is over or cancelled. Add a session date in the settings before creating the room.';
+$string['room_create_noclass'] = 'Every session of this activity is over or cancelled. Somebody who edits the activity has to add a session date in its settings before the room is created.';
 $string['room_create_notyours'] = 'Only the organiser of the activity or a site administrator can create it.';
 $string['room_create_own'] = 'Create a room for this activity';
 $string['room_create_setup'] = 'The Google service of this site is not ready to create rooms. Tell the site administrator that the Google Calendar API has to be enabled.';
 $string['room_created'] = 'The room is ready, and you are its organiser.';
-$string['room_created_syncoff'] = 'Auto-sync is off in this activity, so its recordings only arrive when you use "Sync with Google Drive". To have them arrive by themselves, fill in "Auto-sync hours after session end" in the settings.';
+$string['room_created_syncoff'] = 'Auto-sync is off in this activity, so its recordings only arrive when you use "Sync with Google Drive". To have them arrive by themselves, somebody who edits the activity fills in "Auto-sync hours after session end" in its settings.';
 $string['room_enter_live'] = 'LIVE · Join the class';
 $string['room_enter_soon'] = 'Join the live class';
 $string['room_enter_teacher'] = 'Prepare the live class · Join';
@@ -1324,6 +1358,8 @@ $string['roomlater_help'] = 'Saves the activity without a Google Meet room. Unti
 
 **Example**: you add the class of July in May and leave the room for later. The teacher of that month opens the activity, clicks "Create the room" and is the organiser.';
 $string['roomname'] = 'Room name';
+$string['roomsettings'] = 'Room settings';
+$string['roomsettings_denied'] = 'Only the organiser of the room can open its settings, once the room exists.';
 $string['roomunavailable'] = 'The live class room is not available. Ask your teacher to check the room link.';
 $string['roomurl'] = 'Room URL';
 $string['roomurl_caution'] = 'If the room URL changes, the next syncs look for the recordings of the new room, and the ones already listed stay. If the organiser changes, the next syncs search the Google Drive of the new one; the recordings already listed stay, and one that is later deleted in the other Google Drive has to be removed here by hand.';
@@ -1411,7 +1447,7 @@ $string['sync_info'] = '<p>Google needs some time after class to save the record
     <li>You moved it to the trash or deleted it: it does not come back.</li>
     <li>Its file was deleted in Google Drive: it goes to the trash here, and returns if the file is restored there.</li>
 </ul>
-<p>If a recording is in the organiser\'s Google Drive and the sync does not find it, the organiser can use "Link a recording from Drive".</p>
+<p>If a recording is in the organiser\'s Google Drive and the sync does not find it, an organiser who edits the recordings can use "Link a recording from Drive".</p>
 <p>If the class was not recorded, check the free space in the organiser\'s Google Drive and in the organisation\'s, and see <a href="https://support.google.com/meet/answer/9308681" target="_blank" rel="noopener">how to record a meeting in the Google help.</a></p>';
 $string['sync_new_recordings'] = '{$a} new recording(s) added';
 $string['sync_no_changes'] = 'Sync complete. {$a} recording(s) already up to date';
@@ -1430,6 +1466,7 @@ $string['sync_status_stale'] = 'The previous sync did not finish (the background
 $string['sync_trashed_recordings'] = '{$a} recording(s) moved to trash';
 $string['sync_updated_recordings'] = '{$a} recording(s) updated';
 $string['syncproblem_gone'] = 'The organiser\'s Moodle account does not exist, is suspended, or cannot be told apart from another one with the same email. An administrator, or a teacher who takes over with their own Google account, can change the organiser email in the activity settings.';
+$string['syncproblem_group'] = 'The organiser is not in the group of this activity. Add them to the group, or change the organiser email in the activity settings.';
 $string['syncproblem_left'] = 'The organiser is no longer active in the course. Enrol them again, or change the organiser email in the activity settings.';
 $string['syncproblem_nocapability'] = 'The organiser is not allowed to sync recordings in this activity. Check their role in the course.';
 $string['syncproblem_noorganiser'] = 'The activity has no organiser. Create its room on the activity page, or enter the organiser email in the activity settings.';

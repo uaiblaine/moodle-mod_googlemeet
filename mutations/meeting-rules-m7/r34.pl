@@ -1,1 +1,1 @@
-s/if \(\$stored && !creator::may_change_source\(\$stored\)\) \{\n            \$mform->addElement\(.static., .meetingrules_readonly/if (false) {\n            \$mform->addElement(\x27static\x27, \x27meetingrules_readonly/;
+s/if \(\$stored && !creator::may_change_source\(\$stored\)\) \{\n            self::add_as_text/if (false) {\n            self::add_as_text/;

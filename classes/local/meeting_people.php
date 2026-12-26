@@ -53,7 +53,10 @@ final class meeting_people {
      * The people are {userid (int), address (string, normalised), staff (bool)}, staff first and each part in
      * the site's name order. Two people may share an address. The organiser is never among them.
      *
-     * @param \stdClass $googlemeet Activity record (id, course, creatoruserid, creatoremail).
+     * In an activity for a group they are the members of the group, and the teachers who see all groups when somebody chose
+     * so. One whose group is gone has nobody left: its room is right with no guest at all.
+     *
+     * @param \stdClass $googlemeet Activity record.
      * @return \stdClass reason (string, '' when the room may be closed over this list), people (array),
      *     unusable (int, people left out because their address cannot be invited).
      */
@@ -71,8 +74,17 @@ final class meeting_people {
             return self::result(self::REASON_HIDDEN);
         }
 
+        if (group_fence::is_closed($googlemeet)) {
+            return self::result('');
+        }
+        $people = self::enrolled($context);
+        $members = group_fence::only_members($googlemeet, $people);
+        if (!empty($googlemeet->guestallgroups)) {
+            $members += array_intersect_key($people, self::holders($context, 'moodle/site:accessallgroups'));
+        }
+
         $chain = access_list::chain($cm);
-        $users = $chain ? access_list::certain($chain, self::enrolled($context)) : null;
+        $users = $chain ? access_list::certain($chain, array_intersect_key($people, $members)) : null;
         if ($users === null) {
             return self::result(self::REASON_RESTRICTION);
         }

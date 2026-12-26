@@ -20,6 +20,7 @@ use core\task\adhoc_task;
 use mod_googlemeet\ai_service;
 use mod_googlemeet\gemini_safety_exception;
 use mod_googlemeet\gemini_transient_exception;
+use mod_googlemeet\local\group_fence;
 use mod_googlemeet\local\log_text;
 use mod_googlemeet\local\recordings;
 use mod_googlemeet\question_service;
@@ -97,6 +98,7 @@ class generate_questions extends adhoc_task {
         $context = $cm ? \context_module::instance($cm->id, IGNORE_MISSING) : false;
         return $context
             && has_all_capabilities(['mod/googlemeet:managequestions', 'mod/googlemeet:generateai'], $context, $userid)
+            && group_fence::allows(group_fence::group_of((object)['id' => $googlemeetid]), $context, $userid)
             && recordings::get_accessible_recording((object)['id' => $googlemeetid], $context, $recordingid, $userid);
     }
 

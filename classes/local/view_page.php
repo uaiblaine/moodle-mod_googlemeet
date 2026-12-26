@@ -48,12 +48,31 @@ class view_page {
     }
 
     /**
+     * The group the activity is for, or that it is gone.
+     *
+     * @param object $googlemeet the googlemeet instance record
+     * @param context_module $context its context
+     * @return string HTML, '' when the activity is for everybody or its group is not the viewer's to know
+     */
+    public static function group_line($googlemeet, context_module $context): string {
+        global $OUTPUT;
+
+        if (group_fence::is_closed($googlemeet)) {
+            return $OUTPUT->notification(get_string('group_closed', 'googlemeet'), \core\output\notification::NOTIFY_WARNING);
+        }
+        $name = group_fence::name($googlemeet, $context);
+        return $name === '' ? ''
+            : $OUTPUT->render_from_template('mod_googlemeet/group_line', ['text' => get_string('group_line', 'googlemeet', $name)]);
+    }
+
+    /**
      * Handle the write actions triggered from the activity view (logout / sync).
      *
-     * Both actions need mod/googlemeet:editrecording (without it the call does nothing) and a valid
-     * sesskey. Sync also needs a POST, so a GET to ?sync=1 is ignored even with a valid sesskey; it
-     * queues a background sync and redirects to the view. Logout stays reachable by GET (sesskey
-     * protected) for the OAuth account link and does not redirect: the page keeps rendering.
+     * Both actions need mod/googlemeet:editrecording, or the room of the user's own group
+     * ({@see creator::holds_room()}); without either the call does nothing. They need a valid sesskey. Sync
+     * also needs a POST, so a GET to ?sync=1 is ignored even with a valid sesskey; it queues a background
+     * sync and redirects to the view. Logout stays reachable by GET (sesskey protected) for the OAuth
+     * account link and does not redirect: the page keeps rendering.
      *
      * @param object $googlemeet the googlemeet instance record
      * @param object $cm the course module record
@@ -63,7 +82,8 @@ class view_page {
     public static function handle_view_actions($googlemeet, $cm, $course) {
         $context = context_module::instance($cm->id);
 
-        if (!has_capability('mod/googlemeet:editrecording', $context)) {
+        $userid = (int)$GLOBALS['USER']->id;
+        if (!has_capability('mod/googlemeet:editrecording', $context) && !creator::holds_room($googlemeet, $context, $userid)) {
             return;
         }
 
@@ -77,12 +97,12 @@ class view_page {
         $sync = optional_param('sync', 0, PARAM_BOOL);
         // Sync is a write: POST only, on top of the sesskey check.
         if ($sync && confirm_sesskey() && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-            // The queued task syncs as this user, which requires syncgoogledrive: fail now, not in cron.
-            require_capability('mod/googlemeet:syncgoogledrive', $context);
+            // The queued task syncs as this user: fail now, not in cron.
+            sync_manager::require_can_request($googlemeet, $context);
             // No-JS fallback of the async button. Only queue the background sync (the page polls its
             // status when JS is on); never run Google calls inside the request.
             $redirecturl = new moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id]);
-            $queued = \mod_googlemeet\local\sync_manager::request($googlemeet, (int)$GLOBALS['USER']->id);
+            $queued = sync_manager::request($googlemeet, $userid);
             redirect(
                 $redirecturl,
                 get_string($queued ? 'sync_status_queued' : 'sync_already_running', 'googlemeet'),

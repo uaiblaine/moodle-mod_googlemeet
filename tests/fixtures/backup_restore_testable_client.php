@@ -31,9 +31,16 @@ class backup_restore_testable_client extends client {
      * @param string $meetingcode Meeting code.
      * @param string $activityname Activity name.
      * @param int $googlemeetid Activity id.
+     * @param string $customfilter Custom filter.
      * @return array
      */
-    public function filter_for_test(array $recordings, string $meetingcode, string $activityname, int $googlemeetid): array {
-        return $this->filter_recordings_for_activity($recordings, $meetingcode, $activityname, $googlemeetid);
+    public function filter_for_test(
+        array $recordings,
+        string $meetingcode,
+        string $activityname,
+        int $googlemeetid,
+        string $customfilter = ''
+    ): array {
+        return $this->filter_recordings_for_activity($recordings, $meetingcode, $activityname, $googlemeetid, $customfilter);
     }
 }

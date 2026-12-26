@@ -73,6 +73,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             // Which name the organiser stands for: restore keeps it only with the organiser.
             'searchname',
             'organisersince',
+            'groupid',
+            'guestallgroups',
         ]);
 
         $events = new backup_nested_element('events');
@@ -316,6 +318,9 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             $aianalysis->annotate_ids('user', 'reviewedby');
             $attendance->annotate_ids('user', 'userid');
         }
+
+        // Core annotates the groups of a course, not the ones only an activity names.
+        $googlemeet->annotate_ids('group', 'groupid');
 
         // Define file annotations.
         $googlemeet->annotate_files('mod_googlemeet', 'intro', null); // This file area hasn't itemid.
