@@ -151,6 +151,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- README: "Google Cloud setup" is a step-by-step guide for a new administrator, followed on a new Google Cloud
+  project with a real account. One link turns on the three APIs, and no permission has to be entered in Google.
 - When an activity changes organiser, its older recordings stay listed. They went to the trash at the next sync,
   because the new Google account does not see the files of the other. New column `googlemeet.organisersince`.
 - Changes to a Google Calendar event are sent without notifying its guests (`sendUpdates=none`).
