@@ -231,6 +231,14 @@ $string['attendance_all_sessions'] = 'All sessions';
 $string['attendance_busy'] = 'Somebody else is changing the attendance of this activity. Try again in a few seconds.';
 $string['attendance_col_attended'] = 'Sessions attended';
 $string['attendance_col_avglate'] = 'Average minutes late';
+$string['attendance_col_clicked'] = 'Clicked to join';
+$string['attendance_col_clicked_help'] = 'When this person first clicked to join the class in Moodle, from the log of the site.
+
+* **With a time in "Joined"**: the person entered the meeting.
+* **With no time in "Joined"**: the person tried. If the attendance was read already, Google Meet has no record of them in the meeting: they may have stopped at the preview, or entered with an account or a name that is not matched yet.
+* **Empty, with a time in "Joined"**: the person probably entered without Moodle, from Google Calendar or from the link of the room.
+
+A click is not attendance.';
 $string['attendance_col_joined'] = 'Joined';
 $string['attendance_col_left'] = 'Left';
 $string['attendance_col_matchedby'] = 'Matched';

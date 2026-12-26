@@ -726,18 +726,20 @@ class report {
      * student or unmatched row; which staff rows are exported is the caller's choice (staff_rows()
      * already leaves the absent staff out for a viewer without mod/googlemeet:viewstaffattendance).
      *
-     * @param array[] $rows Rows from staff_rows() and session_rows().
+     * @param array[] $rows Rows from staff_rows() and session_rows(), with their clicks when known ({@see clicks::add()}).
      * @param \context|null $context Module context (null: no e-mail column).
      * @return array ['columns' => [...], 'rows' => [[...], ...]]
      */
     public static function export_table(array $rows, ?\context $context = null): array {
         $showemail = $context && self::shows_email($context);
+        $showclicks = clicks::any($rows);
         $columns = [
             'name' => get_string('attendance_col_name', 'googlemeet'),
             'email' => get_string('email'),
             'role' => get_string('attendance_col_role', 'googlemeet'),
             'status' => get_string('attendance_col_status', 'googlemeet'),
             'meetname' => get_string('attendance_col_meetname', 'googlemeet'),
+            'clicked' => get_string('attendance_col_clicked', 'googlemeet'),
             'joined' => get_string('attendance_col_joined', 'googlemeet'),
             'left' => get_string('attendance_col_left', 'googlemeet'),
             'minutes' => get_string('attendance_col_minutes', 'googlemeet'),
@@ -745,6 +747,9 @@ class report {
         ];
         if (!$showemail) {
             unset($columns['email']);
+        }
+        if (!$showclicks) {
+            unset($columns['clicked']);
         }
         $out = [];
         foreach ($rows as $row) {
@@ -754,6 +759,7 @@ class report {
                 self::safe_cell((string)($row['roles'] ?? '')),
                 self::kind_label((string)$row['kind']),
                 self::safe_cell((string)$row['meetname']),
+                !empty($row['clicked']) ? userdate($row['clicked'], '%Y-%m-%d %H:%M') : '',
                 $row['timejoined'] ? userdate($row['timejoined'], '%Y-%m-%d %H:%M') : '',
                 $row['timeleft'] ? userdate($row['timeleft'], '%Y-%m-%d %H:%M') : '',
                 (int)round($row['durationseconds'] / 60),
@@ -761,6 +767,9 @@ class report {
             ];
             if (!$showemail) {
                 unset($line[1]);
+            }
+            if (!$showclicks) {
+                unset($line[5]);
             }
             $out[] = array_values($line);
         }

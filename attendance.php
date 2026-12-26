@@ -22,6 +22,7 @@
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use mod_googlemeet\local\attendance\clicks;
 use mod_googlemeet\local\attendance\report;
 use mod_googlemeet\local\attendance\scope;
 use mod_googlemeet\local\attendance\service;
@@ -150,6 +151,12 @@ if ($action === 'link' && $session) {
 $rows = $session ? report::session_rows($googlemeet, (int)$session->id, null, (int)$USER->id) : [];
 // Staff of the session: present ones for every viewer, absent ones with viewstaffattendance only.
 $staffrows = $session ? report::staff_rows($googlemeet, (int)$session->id, (int)$USER->id) : [];
+if ($rows || $staffrows) {
+    // Only on the rows this viewer is shown, so the groups fence holds for the clicks too.
+    $clicked = clicks::of_session($googlemeet, $context, $session);
+    $rows = clicks::add($rows, $clicked);
+    $staffrows = clicks::add($staffrows, $clicked);
+}
 
 if ($download !== '' && $session) {
     $table = report::export_table(array_merge($staffrows, $rows), $context);

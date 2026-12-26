@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The attendance of a session and its download show when each person clicked to join in Moodle, from the site's log. The
+  column is there when somebody listed clicked. A click is not attendance.
 - An activity can be for one group of the course ("Who this activity is for"), stage M10c. Only its members and
   whoever sees all groups enter: the page, the room, the recordings, the report, the attendance, the notices, the app and
   the services are closed to everybody else, the teachers of the other groups included, whom an access restriction does not
