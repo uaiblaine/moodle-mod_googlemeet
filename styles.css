@@ -2935,52 +2935,159 @@ mark.googlemeet-transcript-match-current,
    Reports
    ========================================================================== */
 
-.googlemeet-report-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1rem;
+/* Bootstrap's sheet comes later in the page: a margin of its own classes gives way only to two of the plugin's. */
+.googlemeet-part .googlemeet-part-tabs {
     margin-bottom: 1rem;
 }
-.googlemeet-report-filter {
-    display: inline-flex;
-    align-items: center;
+.googlemeet-part-tiles {
+    display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
-    margin: 0;
-}
-.googlemeet-report-filter.form-check {
-    padding-left: 0;
-}
-.googlemeet-report-filter.form-check .form-check-input {
-    float: none;
-    margin: 0;
-}
-.googlemeet-report-summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
     margin-bottom: 1rem;
 }
-.googlemeet-report-stat {
+.googlemeet-part-tile {
+    /* Its link covers it. */
+    position: relative;
+    flex: 1 1 10rem;
     display: flex;
     flex-direction: column;
-    min-width: 8rem;
-    padding: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
     border: 1px solid var(--googlemeet-line);
     border-radius: var(--googlemeet-radius-lg);
     background: var(--googlemeet-surface);
 }
-.googlemeet-report-stat-value {
-    font-size: 1.5rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-}
-.googlemeet-report-stat-label {
+.googlemeet-part-tilelabel,
+.googlemeet-part-tilesub {
     color: var(--googlemeet-ink-muted);
     font-size: 0.875rem;
 }
-.googlemeet-report-legend {
+.googlemeet-part-tilevalue {
+    font-size: 1.5rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+}
+.googlemeet-part-tile--warning .googlemeet-part-tilevalue {
+    color: var(--googlemeet-warning-ink);
+}
+.googlemeet-part-tilelink::after {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--googlemeet-radius-lg);
+    content: "";
+}
+.googlemeet-part-tile--link:hover {
+    background: var(--googlemeet-hover);
+}
+/* The theme's outline button is grey on grey, as one that is off. */
+.googlemeet-part .btn-outline-secondary {
+    --bs-btn-color: var(--googlemeet-ink);
+    --bs-btn-border-color: var(--googlemeet-control-line);
+    --bs-btn-active-color: var(--googlemeet-brand-ink);
+    --bs-btn-active-bg: var(--googlemeet-brand-tint);
+    --bs-btn-active-border-color: var(--googlemeet-brand-edge);
+}
+.googlemeet-part-bar {
+    /* The panels open over the list, as wide as the bar. */
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+.googlemeet-part-filters {
+    flex: 1 1 24rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+.googlemeet-part-find {
+    flex: 1 1 18rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+.googlemeet-part-count {
+    padding: 0.25rem 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.googlemeet-part-search {
+    max-width: 22rem;
+}
+.googlemeet-part-details > summary {
+    list-style: none;
+}
+.googlemeet-part-details > summary::-webkit-details-marker {
+    display: none;
+}
+.googlemeet-part-facets,
+.googlemeet-part-columns {
+    position: absolute;
+    z-index: 5;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+    padding: 1rem;
+    border: 1px solid var(--googlemeet-line);
+    border-radius: var(--googlemeet-radius-lg);
+    background: var(--googlemeet-surface);
+    box-shadow: var(--googlemeet-elevation-md);
+}
+.googlemeet-part-facets > .btn {
+    align-self: flex-end;
+}
+.googlemeet-part-columns fieldset {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+}
+.googlemeet-part-facet {
+    align-self: flex-start;
+    flex: 1 1 11rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    max-width: 18rem;
+}
+.googlemeet-part-facet label {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.googlemeet-part-order {
+    display: none;
+}
+.googlemeet-part-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+}
+.googlemeet-part-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid var(--googlemeet-brand-edge);
+    border-radius: var(--googlemeet-radius-sm);
+    background: var(--googlemeet-brand-tint);
+    color: var(--googlemeet-brand-ink);
+    font-size: 0.875rem;
+    text-decoration: none;
+}
+.googlemeet-part-legend {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2988,108 +3095,205 @@ mark.googlemeet-transcript-match-current,
     margin-bottom: 0.5rem;
     font-size: 0.875rem;
 }
-.googlemeet-report-legend-item {
+.googlemeet-part-legenditem {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.375rem;
 }
-.googlemeet-report-legend-item .googlemeet-report-cell {
-    flex: none;
+.googlemeet-part-sub {
+    display: block;
+    color: var(--googlemeet-ink-muted);
+    font-size: 0.8125rem;
 }
-.googlemeet-report-scroll {
-    /* Positioned, so that the hidden labels of the cells are clipped here and do not widen the page. */
+.googlemeet-part-frame {
+    /* Positioned, so that the hidden texts of the cells are clipped here and do not widen the page. */
     position: relative;
     max-width: 100%;
-    margin-bottom: 1rem;
-    overflow-x: auto;
+    max-height: 34rem;
+    margin-bottom: 0.75rem;
+    overflow: auto;
+    border: 1px solid var(--googlemeet-line);
+    border-radius: var(--googlemeet-radius-lg);
 }
-.googlemeet-report-table {
-    width: auto;
-    min-width: 100%;
+.googlemeet-part .googlemeet-part-grid {
+    width: 100%;
+    margin: 0;
+    /* Collapsed borders do not follow a sticky cell. */
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--googlemeet-surface);
+    font-size: 0.875rem;
 }
-.googlemeet-report-table th,
-.googlemeet-report-table td {
+.googlemeet-part .googlemeet-part-grid th,
+.googlemeet-part .googlemeet-part-grid td {
+    padding: 0.5rem;
+    border: 0;
+    border-bottom: 1px solid var(--googlemeet-line);
+    font-weight: 400;
+    text-align: start;
     vertical-align: middle;
+}
+.googlemeet-part .googlemeet-part-grid tbody tr:last-child > * {
+    border-bottom: 0;
+}
+.googlemeet-part .googlemeet-part-grid thead th {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--googlemeet-surface-alt);
+    color: var(--googlemeet-ink-muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
     white-space: nowrap;
 }
-.googlemeet-report-table .googlemeet-report-sticky {
+.googlemeet-part .googlemeet-part-grid th:last-child,
+.googlemeet-part .googlemeet-part-grid td:last-child {
+    padding-right: 1rem;
+}
+.googlemeet-part .googlemeet-part-grid .googlemeet-part-fixed {
     position: sticky;
     z-index: 1;
     left: 0;
+    min-width: 15.5rem;
     background: var(--googlemeet-surface);
 }
-.googlemeet-report-table th.googlemeet-report-rechead {
-    min-width: 7rem;
-    max-width: 11rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    white-space: normal;
+.googlemeet-part .googlemeet-part-grid thead .googlemeet-part-fixed {
+    z-index: 3;
+    background: var(--googlemeet-surface-alt);
 }
-.googlemeet-report-rechead a {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-}
-.googlemeet-report-rechead-meta {
-    display: block;
-    color: var(--googlemeet-ink-muted);
-    font-weight: 400;
-}
-.googlemeet-report-td {
-    text-align: center;
-}
-.googlemeet-report-cell {
-    display: inline-block;
-    min-width: 2.5rem;
-    padding: 0.125rem 0.375rem;
-    border-radius: var(--googlemeet-radius-xs);
-    font-size: 0.875rem;
+.googlemeet-part .googlemeet-part-grid .googlemeet-part-numeric {
     font-variant-numeric: tabular-nums;
-    text-align: center;
+    text-align: end;
 }
-.googlemeet-report-cell-completed {
+.googlemeet-part-sort {
+    color: var(--googlemeet-ink-muted);
+    text-decoration: none;
+}
+.googlemeet-part-sort .fa {
+    font-size: 0.75rem;
+}
+.googlemeet-part-sort:hover,
+.googlemeet-part-sorted {
+    color: var(--googlemeet-ink);
+}
+.googlemeet-part-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+.googlemeet-part-cellmain {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.googlemeet-part-cell .googlemeet-status {
+    white-space: nowrap;
+}
+.googlemeet-part-numeric .googlemeet-part-cellmain {
+    flex: 1 1 100%;
+}
+.googlemeet-part-strong {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.googlemeet-part-action {
+    flex: none;
+}
+.googlemeet-part-meter {
+    display: block;
+    height: 0.25rem;
+    min-width: 4rem;
+    margin-top: 0.375rem;
+    overflow: hidden;
+    border-radius: var(--googlemeet-radius-xs);
+    background: var(--googlemeet-surface-inset);
+}
+.googlemeet-part-meter > span {
+    display: block;
+    height: 100%;
+    background: var(--googlemeet-brand-fill);
+}
+.googlemeet-part-marks {
+    display: inline-flex;
+    gap: 0.125rem;
+}
+.googlemeet-part-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid var(--googlemeet-line);
+    border-radius: var(--googlemeet-radius-xs);
+    background: var(--googlemeet-surface);
+    color: var(--googlemeet-ink-muted);
+    font-size: 0.75rem;
+}
+.googlemeet-part-mark--live {
+    border-color: var(--googlemeet-success-edge);
     background: var(--googlemeet-success-tint);
     color: var(--googlemeet-success-ink);
 }
-.googlemeet-report-cell-partial {
+.googlemeet-part-mark--recording {
+    border-color: var(--googlemeet-brand-edge);
+    background: var(--googlemeet-brand-tint);
+    color: var(--googlemeet-brand-ink);
+}
+.googlemeet-part-mark--part {
+    border-color: var(--googlemeet-warning-edge);
     background: var(--googlemeet-warning-tint);
     color: var(--googlemeet-warning-ink);
 }
-.googlemeet-report-cell-marked {
-    border: 1px solid var(--googlemeet-control-line);
-    color: var(--googlemeet-ink);
+.googlemeet-part-mark--unread {
+    border-style: dashed;
+    border-color: var(--googlemeet-control-line);
 }
-.googlemeet-report-cell-unseen {
-    color: var(--googlemeet-ink-muted);
+.googlemeet-part-mark--before {
+    border-color: transparent;
+    background: transparent;
 }
-.googlemeet-report-table .googlemeet-report-row-inactive > th,
-.googlemeet-report-table .googlemeet-report-row-inactive > td {
-    background: var(--googlemeet-surface-alt);
+.googlemeet-part .googlemeet-part-map th.googlemeet-part-day,
+.googlemeet-part .googlemeet-part-map td.googlemeet-part-day {
+    min-width: 2.75rem;
+    padding-right: 0.25rem;
+    padding-left: 0.25rem;
+    text-align: center;
 }
-.googlemeet-report-failed {
-    max-width: 60rem;
-    margin-top: 1.25rem;
+.googlemeet-part .googlemeet-part-map .googlemeet-part-fixed {
+    min-width: 11rem;
 }
-.googlemeet-report-failed-rec {
+.googlemeet-part-map td {
+    white-space: nowrap;
+}
+/* Nobody knows is not nobody came. */
+.googlemeet-status--unknown {
+    border-style: dashed;
+    border-color: var(--googlemeet-control-line);
+    background: var(--googlemeet-surface);
+}
+.googlemeet-part-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+.googlemeet-part-about {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
     margin-bottom: 1rem;
 }
-.googlemeet-report-failed-list {
-    padding-left: 1.25rem;
+.googlemeet-part-about > div {
+    display: flex;
+    gap: 0.375rem;
 }
-.googlemeet-report-failed-list li {
-    margin-bottom: 0.375rem;
-}
-.googlemeet-report-failed-pct {
-    display: inline-block;
-    min-width: 3rem;
-    color: var(--googlemeet-danger-ink);
-    font-weight: 600;
-}
-.googlemeet-report-failed-detail {
-    display: block;
+.googlemeet-part-about dt {
     color: var(--googlemeet-ink-muted);
-    font-size: 0.875rem;
+    font-weight: 400;
+}
+.googlemeet-part-about dd {
+    margin: 0;
 }
 
 .googlemeet-admin-status td {
@@ -3208,6 +3412,94 @@ mark.googlemeet-transcript-match-current,
     .googlemeet-people .googlemeet-people-name,
     .googlemeet-people .form-check-label {
         font-weight: 600;
+    }
+    /* A row of the participation page too; the map stays a grid, which scrolls inside its frame. */
+    .googlemeet-part-order {
+        display: flex;
+    }
+    /* The search has the first row, and every button the second. */
+    .googlemeet-part-filters {
+        display: contents;
+    }
+    .googlemeet-part-find {
+        flex-basis: 100%;
+    }
+    .googlemeet-part .nav.googlemeet-part-tabs {
+        margin-bottom: 1rem;
+    }
+    /* The figures in one row that scrolls: the list is what the reader came for. */
+    .googlemeet-part-tiles {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+    .googlemeet-part-tile {
+        flex: 0 0 9.5rem;
+    }
+    .googlemeet-part-frame:not(.googlemeet-part-mapframe) {
+        max-height: none;
+        overflow: visible;
+        border: 0;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map),
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) tbody {
+        display: block;
+        border: 0;
+        background: transparent;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) thead {
+        display: none;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) tr {
+        display: grid;
+        grid-auto-flow: dense;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem 0.75rem;
+        margin-bottom: 0.5rem;
+        padding: 0.75rem;
+        border: 1px solid var(--googlemeet-line);
+        border-radius: var(--googlemeet-radius-lg);
+        background: var(--googlemeet-surface);
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) tbody th.googlemeet-part-fixed,
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) tbody td {
+        position: static;
+        display: flex;
+        grid-column: 1 / -1;
+        gap: 0.5rem;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        text-align: start;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) .googlemeet-part-cell {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 7rem;
+        color: var(--googlemeet-ink-muted);
+    }
+    /* Three figures side by side, each under its name; the marks need no name. */
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) tbody td.googlemeet-part-metered {
+        flex-direction: column;
+        grid-column: auto;
+        justify-content: space-between;
+        gap: 0.125rem;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) td.googlemeet-part-metered::before {
+        flex: 0 1 auto;
+        font-size: 0.8125rem;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) td.googlemeet-part-metered .googlemeet-part-cell {
+        flex: 0 0 auto;
+        width: 100%;
+    }
+    .googlemeet-part .googlemeet-part-grid:not(.googlemeet-part-map) td.googlemeet-part-striped::before {
+        content: none;
+    }
+    .googlemeet-part .googlemeet-part-map .googlemeet-part-fixed {
+        min-width: 9rem;
     }
     /* Not matched: the name in Meet is the only one there is, so it comes first. */
     #googlemeet-attendance .googlemeet-people .googlemeet-people-unmatched .c2 {

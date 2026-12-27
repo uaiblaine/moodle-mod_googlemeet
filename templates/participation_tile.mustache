@@ -1,0 +1,33 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/participation_tile
+
+    A figure of the participation page. One with an address opens the rows it counts. Every value is plain text.
+
+    Example context (json):
+    {
+        "label": "Missed the last 3 classes", "value": "5", "sub": "Neither live nor recording", "warning": true, "url": "#",
+        "hasmeter": true, "percent": 40
+    }
+}}
+<div class="googlemeet-part-tile{{#warning}} googlemeet-part-tile--warning{{/warning}}{{#url}} googlemeet-part-tile--link{{/url}}">
+  <span class="googlemeet-part-tilelabel">{{label}}</span>
+  <span class="googlemeet-part-tilevalue">{{value}}</span>
+  {{#hasmeter}}<span class="googlemeet-part-meter" aria-hidden="true"><span style="width: {{percent}}%"></span></span>{{/hasmeter}}
+  {{#sub}}<span class="googlemeet-part-tilesub">{{#url}}<a href="{{url}}" class="googlemeet-part-tilelink">{{sub}}<span class="visually-hidden">: {{label}}</span></a>{{/url}}{{^url}}{{sub}}{{/url}}</span>{{/sub}}
+</div>

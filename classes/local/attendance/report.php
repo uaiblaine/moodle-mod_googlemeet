@@ -405,11 +405,10 @@ class report {
      * Per-staff summary over the activity's sessions whose attendance was read, for a viewer holding
      * mod/googlemeet:viewstaffattendance (empty for anyone else).
      *
-     * A session is held when attendance read from Google is stored for it and it started by $now: one
-     * emptied by a course reset or an erasure is not, one whose last new read failed still is. A
-     * staff member attended it when its attendance has their row. Minutes add up the time in each
-     * attended session; the average lateness is over the attended sessions only. Somebody whom the restrictions
-     * of the activity keep out is listed for what they attended, and not at all when they attended nothing.
+     * The sessions held are {@see presence::read_sessions()}, and a staff member attended one when its attendance has
+     * their row. Minutes add up the time in each attended session; the average lateness is over the attended
+     * sessions only. Somebody whom the restrictions of the activity keep out is listed for what they attended, and not
+     * at all when they attended nothing.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $now Sessions starting after this are left out.
@@ -429,14 +428,7 @@ class report {
         if (!$staff) {
             return [];
         }
-        $held = $DB->get_records_sql_menu(
-            "SELECT ge.id, ge.eventdate
-               FROM {googlemeet_events} ge
-               JOIN {googlemeet_attendance_sync} s ON s.eventid = ge.id
-              WHERE ge.googlemeetid = :googlemeetid AND ge.eventdate <= :now
-                    AND EXISTS (SELECT 1 FROM {googlemeet_attendance} a WHERE a.eventid = ge.id AND a.matchedby <> :erased)",
-            ['googlemeetid' => (int)$googlemeet->id, 'erased' => service::MATCH_ERASED, 'now' => $now]
-        );
+        $held = presence::read_sessions((int)$googlemeet->id, $now);
         $stats = array_fill_keys(array_keys($staff), ['attended' => 0, 'seconds' => 0, 'late' => 0]);
         if ($held) {
             [$usql, $uparams] = $DB->get_in_or_equal(array_keys($staff), SQL_PARAMS_NAMED);
@@ -558,59 +550,6 @@ class report {
     }
 
     /**
-     * Past sessions of the activity for a viewer, with match counts over the participants that viewer is shown.
-     *
-     * The list itself is not fenced: sessions belong to the activity, not to a group, so every viewer
-     * of the report lists (and may open) every session. The stored counts of a session
-     * (googlemeet_attendance_sync participants and matched) cover everybody who joined, so for a
-     * viewer fenced to their own groups both are recounted from the attendance rows with the
-     * predicate {@see self::session_rows()} filters its rows by ({@see self::in_fence()}), plus the
-     * staff rows, which no group fences ({@see self::staff_rows()}).
-     *
-     * @param \stdClass $googlemeet Activity record.
-     * @param int $now Sessions starting after this are left out.
-     * @param int $viewerid User looking at the attendance.
-     * @return \stdClass[] id => session, as {@see service::get_sessions()}.
-     */
-    public static function sessions(\stdClass $googlemeet, int $now, int $viewerid): array {
-        global $DB;
-
-        $sessions = service::get_sessions((int)$googlemeet->id, $now);
-        $fence = self::fenced_userids($googlemeet, $viewerid);
-        if ($fence === null || !$sessions) {
-            return $sessions;
-        }
-        foreach ($sessions as $session) {
-            $session->participants = 0;
-            $session->matched = 0;
-        }
-        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, MUST_EXIST);
-        $seeunmatched = self::sees_unmatched($cm, $viewerid);
-        $rows = $DB->get_records_select(
-            'googlemeet_attendance',
-            'googlemeetid = :googlemeetid AND matchedby <> :erased',
-            ['googlemeetid' => $googlemeet->id, 'erased' => service::MATCH_ERASED],
-            '',
-            'id, eventid, userid'
-        );
-        $staff = self::staff_of_rows($googlemeet, $rows);
-        foreach ($rows as $row) {
-            $userid = (int)$row->userid;
-            if (!isset($sessions[$row->eventid])) {
-                continue;
-            }
-            if (!isset($staff[$userid]) && !self::in_fence($userid, $fence, $seeunmatched)) {
-                continue;
-            }
-            $sessions[$row->eventid]->participants++;
-            if ($userid) {
-                $sessions[$row->eventid]->matched++;
-            }
-        }
-        return $sessions;
-    }
-
-    /**
      * Whether a fenced viewer is shown the unmatched participants: only to link them, so only with
      * mod/googlemeet:manageattendance.
      *
@@ -623,8 +562,7 @@ class report {
     }
 
     /**
-     * Whether a fenced viewer is shown an attendance row or a student: the one predicate behind both the
-     * rows ({@see self::session_rows()}) and the counts ({@see self::sessions()}) of such a viewer.
+     * Whether a fenced viewer is shown an attendance row or a student ({@see self::session_rows()}).
      *
      * @param int $userid Matched or absent user; 0 for an unmatched participant.
      * @param array $fence User id => true, from {@see self::fenced_userids()}.

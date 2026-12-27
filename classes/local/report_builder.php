@@ -24,22 +24,16 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
 
 /**
- * Data builder for the teacher viewing report: students x recordings.
+ * Who the students of an activity are for the current user, and which recordings are its classes.
  *
- * The columns and totals are the class recordings students can see ({@see class_recordings}); the ones
- * a teacher hid are built apart, so they lower nobody's figures.
- *
- * The states mirror the student UI, {@see recording_progress::recording_progress_state()}; keep in step. One
- * thing differs: what the student marked as viewed is "Viewed" to them, and here a mark that counts for nothing.
+ * Every page that says what students did starts here: {@see \mod_googlemeet\local\participation\facts} and the counts
+ * shown outside it.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class report_builder {
-    /** @var int Days without activity for the "inactive" filter. */
-    public const INACTIVE_DAYS = 14;
-
     /** @var stdClass Activity record. */
     protected $googlemeet;
 
@@ -74,7 +68,7 @@ class report_builder {
             'googlemeet_recordings',
             class_recordings::conditions((int)$this->googlemeet->id, true),
             'createdtime ASC, id ASC',
-            'id, name, duration, visible, createdtime, deleted, placement'
+            'id, name, duration, visible, createdtime, deleted, placement, sessionid'
         );
     }
 
@@ -171,7 +165,7 @@ class report_builder {
     }
 
     /**
-     * Ids of the students the counts shown outside the report are made of.
+     * Ids of the students the counts shown outside the participation page are made of.
      *
      * @return int[]|null Null when everybody counts: the activity is for no group and the user is not fenced
      *     ({@see self::is_fenced()}). An empty array means nobody.
@@ -181,120 +175,6 @@ class report_builder {
             return null;
         }
         return array_map('intval', array_keys($this->get_students()));
-    }
-
-    /**
-     * Build the matrix.
-     *
-     * 'recordings' are the class recordings students can see: every total and the export read those.
-     * 'hiddenrecordings' and each row's 'hiddencells' are the ones hidden from students, for display only.
-     * 'studentids' are the students of the chosen groups, whatever the inactivity filter.
-     *
-     * @param int $groupid Group id, 0 for all (for a user fenced to their own groups: all of their groups).
-     * @param bool $inactiveonly Only students without activity in INACTIVE_DAYS.
-     * @param int|null $now Reference time.
-     * @return array ['recordings' => stdClass[], 'hiddenrecordings' => stdClass[], 'rows' => array[],
-     *     'recordingstats' => array, 'totalstudents' => int, 'studentids' => int[]]
-     */
-    public function build(int $groupid = 0, bool $inactiveonly = false, ?int $now = null): array {
-        global $DB;
-
-        $now = $now ?? time();
-        $columns = $this->get_recordings();
-        $students = $this->get_students($groupid);
-
-        $progress = [];
-        $lastaccess = [];
-        if ($students) {
-            [$uinsql, $uparams] = $DB->get_in_or_equal(array_keys($students), SQL_PARAMS_NAMED, 'usr');
-            // Every recording out of the trash: watching an extra is no class, but it is activity.
-            $rs = $DB->get_recordset_sql(
-                "SELECT p.id, p.recordingid, p.userid, p.watchedseconds, p.completed, p.markedviewed,
-                        p.timemodified
-                   FROM {googlemeet_recording_progress} p
-                   JOIN {googlemeet_recordings} r ON r.id = p.recordingid
-                  WHERE r.googlemeetid = :googlemeetid AND r.deleted = 0 AND p.userid {$uinsql}",
-                ['googlemeetid' => $this->googlemeet->id] + $uparams
-            );
-            foreach ($rs as $row) {
-                $progress[(int)$row->userid][(int)$row->recordingid] = $row;
-                $lastaccess[(int)$row->userid] = max($lastaccess[(int)$row->userid] ?? 0, (int)$row->timemodified);
-            }
-            $rs->close();
-
-            $sql = "SELECT userid, MAX(timecreated) AS lasttime
-                      FROM {googlemeet_practice_attempts}
-                     WHERE googlemeetid = :googlemeetid AND userid {$uinsql}
-                  GROUP BY userid";
-            foreach ($DB->get_records_sql($sql, ['googlemeetid' => $this->googlemeet->id] + $uparams) as $row) {
-                $lastaccess[(int)$row->userid] = max($lastaccess[(int)$row->userid] ?? 0, (int)$row->lasttime);
-            }
-        }
-
-        $thresholds = [];
-        foreach ($columns as $recording) {
-            $thresholds[(int)$recording->id] = recording_progress::recording_completion_threshold($recording->duration ?? '');
-        }
-
-        $cutoff = $now - self::INACTIVE_DAYS * DAYSECS;
-        $rows = [];
-        $recordingstats = [];
-        foreach ($columns as $recording) {
-            $recordingstats[(int)$recording->id] = ['opened' => 0, 'completed' => 0];
-        }
-
-        foreach ($students as $userid => $user) {
-            $last = $lastaccess[$userid] ?? 0;
-            $inactive = $last < $cutoff;
-            if ($inactiveonly && !$inactive) {
-                continue;
-            }
-            $cells = [];
-            $hiddencells = [];
-            $completedcount = 0;
-            $openedcount = 0;
-            foreach ($columns as $recordingid => $recording) {
-                $p = $progress[$userid][$recordingid] ?? null;
-                $watched = $p ? max(0, (int)$p->watchedseconds) : 0;
-                $completed = $p && !empty($p->completed);
-                $opened = $completed || $watched > 0;
-                $cell = [
-                    'opened' => $opened,
-                    'completed' => $completed,
-                    'marked' => !empty($p->markedviewed),
-                    'leftseconds' => $completed ? 0 : max(0, $thresholds[$recordingid] - $watched),
-                    'timemodified' => $p ? (int)$p->timemodified : 0,
-                ];
-                $recordingstats[$recordingid]['opened'] += $opened ? 1 : 0;
-                $recordingstats[$recordingid]['completed'] += $completed ? 1 : 0;
-                if (!class_recordings::is_class($recording)) {
-                    $hiddencells[$recordingid] = $cell;
-                    continue;
-                }
-                $cells[$recordingid] = $cell;
-                $openedcount += $opened ? 1 : 0;
-                $completedcount += $completed ? 1 : 0;
-            }
-            $rows[$userid] = [
-                'user' => $user,
-                'cells' => $cells,
-                'hiddencells' => $hiddencells,
-                'completed' => $completedcount,
-                'opened' => $openedcount,
-                'lastaccess' => $last,
-                'inactive' => $inactive,
-            ];
-        }
-
-        $shown = array_filter($columns, static fn(stdClass $recording) => class_recordings::is_class($recording));
-        return [
-            'recordings' => $shown,
-            'hiddenrecordings' => array_diff_key($columns, $shown),
-            'rows' => $rows,
-            'recordingstats' => $recordingstats,
-            'totalstudents' => count($rows),
-            'studentids' => array_map('intval', array_keys($students)),
-        ];
     }
 
     /**
@@ -318,63 +198,5 @@ class report_builder {
             $out[(int)$group->id] = format_string($group->name, true, ['context' => $this->context, 'escape' => false]);
         }
         return $out;
-    }
-
-    /**
-     * What a cell of the matrix says, on the page and in the file.
-     *
-     * @param array $cell A cell of build().
-     * @return string Plain text: the state, what is left of a started one, and the student's own mark.
-     */
-    public static function cell_label(array $cell): string {
-        if ($cell['completed']) {
-            return get_string('recording_progress_completed', 'googlemeet');
-        }
-        $parts = $cell['opened']
-            ? [get_string('recording_progress_partial', 'googlemeet'), recording_progress::left_label($cell['leftseconds'])]
-            : [get_string('recording_progress_unseen', 'googlemeet')];
-        if ($cell['marked']) {
-            $parts[] = get_string('report_cell_marked', 'googlemeet');
-        }
-        return implode(' · ', $parts);
-    }
-
-    /**
-     * Plain text rows for {@see table_export::download()}, which escapes them where the format needs it.
-     *
-     * @param array $data Result of build().
-     * @param string[] $identityfields Extra identity fields (e.g. email) to export.
-     * @return array ['columns' => array, 'rows' => array[]]
-     */
-    public static function export_table(array $data, array $identityfields = []): array {
-        $columns = ['fullname' => get_string('fullnameuser')];
-        foreach ($identityfields as $field) {
-            $columns[$field] = \core_user\fields::get_display_name($field);
-        }
-        $columns['completed'] = get_string('report_col_completed', 'googlemeet');
-        $columns['lastaccess'] = get_string('report_col_lastaccess', 'googlemeet');
-        foreach ($data['recordings'] as $recording) {
-            $columns['rec' . $recording->id] = recordings::display_name((string)$recording->name)
-                . ' (' . userdate($recording->createdtime, get_string('strftimedatefullshort', 'langconfig')) . ')';
-        }
-
-        $total = count($data['recordings']);
-        $rows = [];
-        foreach ($data['rows'] as $row) {
-            $out = ['fullname' => fullname($row['user'])];
-            foreach ($identityfields as $field) {
-                $out[$field] = (string)($row['user']->$field ?? '');
-            }
-            $out['completed'] = $row['completed'] . '/' . $total;
-            $out['lastaccess'] = $row['lastaccess'] ? userdate($row['lastaccess'], get_string(
-                'strftimedatetimeshort',
-                'langconfig'
-            )) : get_string('never');
-            foreach ($row['cells'] as $recordingid => $cell) {
-                $out['rec' . $recordingid] = self::cell_label($cell);
-            }
-            $rows[] = $out;
-        }
-        return ['columns' => $columns, 'rows' => $rows];
     }
 }

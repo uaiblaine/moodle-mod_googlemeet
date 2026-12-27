@@ -26,8 +26,9 @@ Feature: Pair a Meet participant with an absent student
   Scenario: A teacher pairs an unmatched participant with an absent student
     Given the googlemeet "Live class" has a read session with the unmatched participant "Visitante Gmail"
     And I am on the "Live class" "googlemeet activity" page logged in as teacher1
-    And I navigate to "Attendance" in current page administration
-    And I click on "View" "link" in the ".googlemeet-attendance-sessions" "css_element"
+    And I navigate to "Participation" in current page administration
+    And I click on "Classes" "link" in the ".googlemeet-part-tabs" "css_element"
+    And I click on "Open" "link" in the ".googlemeet-part-grid" "css_element"
     And I should see "Visitante Gmail" in the ".googlemeet-attendance-table" "css_element"
     When I click on "Pair participants" "link"
     And I click on "Sofia Ausente" "radio"
@@ -49,8 +50,9 @@ Feature: Pair a Meet participant with an absent student
       | student2 | C1     | student |
     And the googlemeet "Live class" has a read session with the participant "Sofia Ausente" matched by name with "student1"
     And I am on the "Live class" "googlemeet activity" page logged in as teacher1
-    And I navigate to "Attendance" in current page administration
-    And I click on "View" "link" in the ".googlemeet-attendance-sessions" "css_element"
+    And I navigate to "Participation" in current page administration
+    And I click on "Classes" "link" in the ".googlemeet-part-tabs" "css_element"
+    And I click on "Open" "link" in the ".googlemeet-part-grid" "css_element"
     When I click on "Pair participants" "link"
     And I should see "by name" in the ".googlemeet-attendance-matched" "css_element"
     And I should see "student2@example.com"

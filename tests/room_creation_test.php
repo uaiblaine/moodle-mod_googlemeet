@@ -790,13 +790,19 @@ final class room_creation_test extends \advanced_testcase {
         $DB->set_field('googlemeet', 'organisersince', 1000, ['id' => $this->googlemeet->id]);
         $this->assert_room();
         $this->assertSame('', room_creation::need($this->stored()));
-        foreach ([1000 => 1000, time() + YEARSECS => time()] as $since => $most) {
+        $duplicate = function (int $since) use ($DB): int {
             $DB->set_field('googlemeet', 'organisersince', $since, ['id' => $this->googlemeet->id]);
             $copy = \core_courseformat\formatactions::cm((int)$this->course->id)->duplicate($this->googlemeet->cmid);
             $record = $DB->get_record('googlemeet', ['id' => $copy->instance], '*', MUST_EXIST);
             $this->assertSame(room_creation::NEED_COPY, room_creation::need($record));
-            $this->assertEqualsWithDelta($most, (int)$record->organisersince, $most === 1000 ? 0 : 5);
-        }
+            return (int)$record->organisersince;
+        };
+        $this->assertSame(1000, $duplicate(1000));
+        // A time to come is the time of the copy, however long the copy takes.
+        $before = time();
+        $since = $duplicate($before + YEARSECS);
+        $this->assertGreaterThanOrEqual($before, $since);
+        $this->assertLessThanOrEqual(time(), $since);
     }
 
     /**

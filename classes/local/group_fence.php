@@ -199,7 +199,7 @@ final class group_fence {
      * @param int $userid User id.
      * @return bool
      */
-    private static function has_place(\context_module $context, int $userid): bool {
+    public static function has_place(\context_module $context, int $userid): bool {
         return is_enrolled($context, $userid, '', true) || has_capability('moodle/course:view', $context, $userid);
     }
 

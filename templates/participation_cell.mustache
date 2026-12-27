@@ -1,0 +1,42 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/participation_cell
+
+    What a cell of the participation page shows (mod_googlemeet\output\participation_page::export_cell()). Every value is
+    plain text.
+
+    Example context (json):
+    {
+        "hasvalue": true, "value": "Ana Pérez", "url": "#", "strong": true, "sub": "yesterday", "below": false,
+        "labels": [{"label": "Missed the last 3", "tone": "warning"}],
+        "hasmeter": true, "percent": 40, "none": "", "hasstrip": true, "striptext": "Live: 1. Neither: 1",
+        "strip": [{"state": "live", "icon": "fa-video"}, {"state": "none", "icon": "fa-minus"}],
+        "hasaction": true, "action": {"label": "See classes", "of": "Ana Pérez", "url": "#"}
+    }
+}}
+<div class="googlemeet-part-cell">
+  <div class="googlemeet-part-cellmain">
+    {{#hasvalue}}{{#url}}<a href="{{url}}" class="googlemeet-part-link{{#strong}} googlemeet-part-strong{{/strong}}">{{value}}</a>{{/url}}{{^url}}<span{{#strong}} class="googlemeet-part-strong"{{/strong}}>{{value}}</span>{{/url}}{{/hasvalue}}
+    {{#labels}}<span class="googlemeet-status{{#tone}} googlemeet-status--{{tone}}{{/tone}}">{{label}}</span>{{/labels}}
+    {{#sub}}<span class="googlemeet-part-sub">{{sub}}</span>{{/sub}}
+    {{#hasmeter}}<span class="googlemeet-part-meter" aria-hidden="true"><span style="width: {{percent}}%"></span></span>{{/hasmeter}}
+    {{#hasstrip}}<span class="googlemeet-part-strip" title="{{striptext}}"><span class="googlemeet-part-marks" aria-hidden="true">{{#strip}}<span class="googlemeet-part-mark googlemeet-part-mark--{{state}}">{{#icon}}<i class="fa {{icon}}"></i>{{/icon}}</span>{{/strip}}</span><span class="visually-hidden">{{striptext}}</span></span>{{/hasstrip}}
+    {{#none}}<span aria-hidden="true">&ndash;</span><span class="visually-hidden">{{none}}</span>{{/none}}
+  </div>
+  {{#hasaction}}{{#action}}<a href="{{url}}" class="btn btn-sm btn-outline-secondary googlemeet-part-action">{{label}}<span class="visually-hidden"> {{of}}</span></a>{{/action}}{{/hasaction}}
+</div>

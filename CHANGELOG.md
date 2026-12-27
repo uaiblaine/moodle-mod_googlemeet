@@ -34,6 +34,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- "Participation", one page in place of "Viewing report" and of the list of sessions of "Attendance". It says of each student how
+  many classes they followed, live or by the recording, and who is falling behind; shows a map of students by classes, one student
+  class by class, the classes with what is left to resolve, the practice questions most got wrong and the staff. Its tables are
+  filtered, searched and sorted on the server, have columns to choose (kept in the new user preference
+  `mod_googlemeet_participation_columns`), show 30 rows at a time and download what they show. The e-mail is a column to choose, and
+  no longer always there. The old addresses lead to the new page.
+- Each download of the participation is in the log: new event "Participation downloaded".
 - A person whose Google account is not the one of their Moodle e-mail connects it, once, and the attendance recognises them by its id
   in every activity. The link is under the join button and in the profile; the page `accounts.php` shows each account, how it was learnt,
   and removes it. Logging in to Moodle with Google teaches the account as well, unless `auth_loginsteps` keeps that record. An
@@ -167,6 +174,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A class before the enrolment of a student no longer counts as one they missed, unless they were in a class before it. Coming to a
+  live class counts as activity of the student, as watching and practising do.
+- The participation and the attendance of a session ask for an active place in the course besides the capability: a teacher whose
+  enrolment was suspended no longer reads them in a course open to guests.
+- The file of the viewing report writes "3 of 5" and not "3/5", which spreadsheets read as a date. For one column per class,
+  download it from the map.
 - README: "Google Cloud setup" is a step-by-step guide for a new administrator, followed on a new Google Cloud
   project with a real account. One link turns on the three APIs, and no permission has to be entered in Google.
 - When an activity changes organiser, its older recordings stay listed. They went to the trash at the next sync,

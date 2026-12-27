@@ -336,9 +336,9 @@ final class practice_attempts_test extends \advanced_testcase {
     }
 
     /**
-     * Teachers get per-question stats and the most failed questions per recording.
+     * Teachers get per-question stats, and the text of each question.
      */
-    public function test_question_stats_and_most_failed(): void {
+    public function test_question_stats_and_names(): void {
         $rec = $this->create_recording();
         $q1 = $this->create_question($rec);
         $q2 = $this->create_question($rec);
@@ -361,8 +361,8 @@ final class practice_attempts_test extends \advanced_testcase {
         $this->assertEquals(33, $stats[$q1]['correctpct']);
         $this->assertEquals(75, $stats[$q2]['correctpct']);
 
-        $failed = practice_attempts::get_most_failed_by_recording($gid, 5);
-        $this->assertEquals([$q1, $q2], array_column($failed[$rec], 'questionid'));
-        $this->assertStringStartsWith('Question', $failed[$rec][0]['name']);
+        $names = practice_attempts::question_names([$q1, 999999]);
+        $this->assertStringStartsWith('Question', $names[$q1]);
+        $this->assertSame(get_string('report_question_deleted', 'googlemeet'), $names[999999]);
     }
 }

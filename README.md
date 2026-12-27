@@ -191,7 +191,7 @@ file name only, and attendance is not read.
   student or has a restriction that is no list of people (role, cohort, another plugin, alternatives with
   dates), when the organiser leaves the course, when the event is gone and a week after the last class.
 - Optional attendance read from the Google Meet REST API (`attendanceenabled`, off by default),
-  with a per-session report and CSV/XLSX export.
+  with the attendance of each session and its CSV/XLSX export.
   Beside it, when each person listed first clicked to join in Moodle, read from the site's log: it helps to see who tried
   and is not in the meeting. The plugin stores nothing for it, so it lasts as long as the log.
   Google Meet names whoever joined by a name and by the id of their Google account, never by an e-mail, and the page says how
@@ -224,7 +224,7 @@ this record of whoever logs in or links an account there, and is asked for it.
 
 ### One activity per group
 
-An activity for a group is closed to everybody else: the page, the room, the recordings, the practice, the report, the
+An activity for a group is closed to everybody else: the page, the room, the recordings, the practice, the participation, the
 attendance, the notices, the app and the services. Only the members of the group enter, and whoever sees all groups
 (`moodle/site:accessallgroups`). An access restriction does not do this, because core lets every teacher of the course past
 restrictions.
@@ -332,12 +332,18 @@ Known limits:
 - Per-recording page: embedded Drive player, chapters and clickable timestamps, summary, key-points
   checklist, transcript, notes, materials (file attachments) and practice questions, with
   previous and next navigation.
-- Per-student viewing progress, a teacher report on viewing and practice per student (CSV/XLSX; like the
-  attendance, it lists the students whom the access restrictions of the activity let in),
-  and custom completion rules (watch N recordings, watch X % of the recordings, answer N practice
+- "Participation" (`participation.php`), what each student did live and in the recordings, for teachers. The students, with
+  the classes each one followed "live or by the recording", who missed the last three and who did nothing for 14 days; a map of
+  students by classes; one student class by class; the classes, with who came and what is left to resolve; the practice
+  questions most got wrong; and the staff. Every table is filtered, searched and sorted on the server, has columns to choose,
+  and downloads what it shows (CSV, XLSX and the other data formats of the site; each download is in the log). A class whose
+  attendance was not read is nobody's absence, and neither is one before the student's enrolment. Less than half of a class
+  counts and is drawn "In part". It lists the students whom the access restrictions of the activity let in, and in separate
+  groups a teacher has only their own.
+- Per-student viewing progress, and custom completion rules (watch N recordings, watch X % of the recordings, answer N practice
   questions). A class counts as watched after its page was open and in view for 8 minutes, or for 60 %
   of the recording when that is less. "Mark as viewed" shows a recording as viewed to the student but
-  never counts towards completion; only measured viewing time does. The report says which recordings a
+  never counts towards completion; only measured viewing time does. The participation says which recordings a
   student marked, outside its figures.
 - Optional "new recording available" notifications that learners subscribe to.
 
@@ -465,14 +471,15 @@ Capabilities
 - `mod/googlemeet:subscriberecordings` (student, teacher, editing teacher, manager): subscribe to
   "new recording available" notifications.
 - `mod/googlemeet:viewreports` (teacher, editing teacher, manager; `RISK_PERSONAL`): view and
-  download the viewing and practice report and the attendance report.
+  download the participation of the students and the attendance of each session. Whoever holds it by a role in the course also
+  needs an active enrolment.
 - `mod/googlemeet:manageattendance` (editing teacher, manager; `RISK_PERSONAL`): link and unlink
   Meet participants to Moodle users, move one to another student (also through a session's "Pair
   participants" view) and refetch a session's attendance.
 - `mod/googlemeet:viewstaffattendance` (editing teacher, manager; `RISK_PERSONAL`): see the absent
-  staff of each session and the per-staff summary of the attendance report. Staff are the enrolled
+  staff of each session and the "Staff" tab of the participation. Staff are the enrolled
   users holding `mod/googlemeet:viewreports` or core's `moodle/grade:edit`; the ones who attended a
-  session are shown to every viewer of the report.
+  session are shown to every viewer of its attendance.
 
 
 Settings
@@ -551,7 +558,8 @@ people and not to activities: no backup, course reset or deleted activity touche
 
 User preferences: `mod_googlemeet_lastjump_<recordingid>` (last jump point),
 `mod_googlemeet_kp_<recordingid>` (key-points checklist), `mod_googlemeet_recordings_view` (cards
-or list), `mod_googlemeet_meetscope` and
+or list), `mod_googlemeet_participation_columns` (the columns chosen for each table of the participation),
+`mod_googlemeet_meetscope` and
 `mod_googlemeet_settingsscope` (when the user linked Google with the Meet scopes).
 
 ### Data requests
@@ -569,7 +577,8 @@ handles:
   organiser's account cannot be used.
 - **Google accounts of a person** (`googlemeet_account`), exported and deleted in the context of the user, the marks of
   removed accounts included.
-- **User preferences**: the last jump point and the key-points checklist of each recording.
+- **User preferences**: the last jump point and the key-points checklist of each recording, the layout of the recordings and
+  the columns of the participation.
 - **Activity data that names a user**: the organiser's e-mail and Moodle user
   (`googlemeet.creatoremail`, `creatoruserid`) and the teacher who published an AI analysis
   (`googlemeet_ai_analysis.reviewedby`).
@@ -615,7 +624,7 @@ Troubleshooting
   explicit Drive access can play it, or the Google Workspace domain forbids sharing outside it.
 - **Students do not see the AI summary, the chapters or the Gemini notes**: with `requireaireview`
   on, they stay hidden until a teacher publishes or releases them from the recording page.
-- **The attendance report is empty**: the organiser must unlink and link the Google account again
+- **The attendance is empty**: the organiser must unlink and link the Google account again
   if it was linked before the Meet scope was requested, the account type must expose
   conference records (consumer Gmail accounts may not), and Google keeps them for about 30 days.
   Matching participants to Moodle users by name is heuristic; people can connect their Google account, and teachers can link
