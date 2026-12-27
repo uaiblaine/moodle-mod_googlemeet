@@ -17,8 +17,8 @@
 namespace mod_googlemeet\output;
 
 use mod_googlemeet\local\practice_attempts;
-use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\recordings;
+use mod_googlemeet\local\report_builder;
 use moodle_url;
 use renderer_base;
 
@@ -124,23 +124,21 @@ class report_page implements \renderable, \templatable {
             $cells = [];
             foreach ($recordings as $recording) {
                 $cell = $row['cells'][$recording->id] ?? $row['hiddencells'][$recording->id];
-                $state = $cell['completed'] ? 'completed' : ($cell['opened'] ? 'partial' : 'unseen');
-                $status = [match ($state) {
-                    'completed' => get_string('recording_progress_completed', 'googlemeet'),
-                    'partial' => get_string('recording_progress_partial', 'googlemeet'),
-                    default => get_string('recording_progress_unseen', 'googlemeet'),
-                }];
-                if ($state === 'partial') {
-                    $status[] = recording_progress::left_label($cell['leftseconds']);
-                }
+                $state = match (true) {
+                    $cell['completed'] => 'completed',
+                    $cell['marked'] => 'marked',
+                    $cell['opened'] => 'partial',
+                    default => 'unseen',
+                };
                 $cells[] = [
                     'minutesleft' => (int)ceil($cell['leftseconds'] / MINSECS),
                     'state' => $state,
                     'iscompleted' => $state === 'completed',
+                    'ismarked' => $state === 'marked',
                     'ispartial' => $state === 'partial',
                     'isunseen' => $state === 'unseen',
                     'title' => get_string('report_cell_status', 'googlemeet', [
-                        'status' => implode(', ', $status),
+                        'status' => report_builder::cell_label($cell),
                         'date' => $cell['timemodified'] ? userdate(
                             $cell['timemodified'],
                             get_string('strftimedatetimeshort', 'langconfig')
@@ -233,7 +231,7 @@ class report_page implements \renderable, \templatable {
             'groups' => $groups,
             'allgroupsselected' => empty($this->filters['groupid']),
             'inactive' => !empty($this->filters['inactive']),
-            'inactivedays' => \mod_googlemeet\local\report_builder::INACTIVE_DAYS,
+            'inactivedays' => report_builder::INACTIVE_DAYS,
             'studentcount' => $students,
             'recordingcount' => $totalrec,
             'avgpct' => $avgpct,

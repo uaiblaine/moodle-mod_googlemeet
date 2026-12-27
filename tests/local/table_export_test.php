@@ -61,7 +61,9 @@ final class table_export_test extends \advanced_testcase {
         $user->firstname = $user->department = self::HOSTILE;
         return report_builder::export_table([
             'recordings' => [7 => (object)['id' => 7, 'name' => self::HOSTILE, 'createdtime' => 86400]],
-            'rows' => [['user' => $user, 'completed' => 0, 'lastaccess' => 0, 'cells' => [7 => ['pct' => 50]]]],
+            'rows' => [['user' => $user, 'completed' => 0, 'lastaccess' => 0, 'cells' => [7 => [
+                'opened' => true, 'completed' => false, 'marked' => false, 'leftseconds' => 180, 'timemodified' => 0,
+            ]]]],
         ], ['department']);
     }
 

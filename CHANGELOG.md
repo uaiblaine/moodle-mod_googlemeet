@@ -211,6 +211,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A recording a student marked as viewed read "Viewed" to them and "Not viewed" in the viewing report. The report and
+  its download now say that the student marked it, and still count only measured viewing time.
+- The download of the viewing report printed a started recording as a number that looked like a percentage of the video.
+  It now says, like the page, "Started" and the minutes left to count as viewed.
+- The times of the attendance read "19:00 PM" in Brazilian Portuguese. They are now written as in the rest of the plugin.
+- The sync status page printed the status of a stuck AI analysis in English, as it is stored.
 - Reading the attendance of a class again about 30 days later could delete people from it: Google deletes the meetings of a class
   one by one, and whoever was only in the first one was dropped. The attendance read before is kept, and the page says so.
 - A course reset that moves the dates and keeps the attendance left the join and leave times on the old days, so the

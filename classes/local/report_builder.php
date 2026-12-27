@@ -29,9 +29,8 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
  * The columns and totals are the class recordings students can see ({@see class_recordings}); the ones
  * a teacher hid are built apart, so they lower nobody's figures.
  *
- * The states mirror the student UI, {@see recording_progress::recording_progress_state()}; keep in step.
- * A cell's pct is the part of the completion threshold reached, not of the video: 100 when completed,
- * 0 when nothing was watched, otherwise watchedseconds / threshold clamped to 1-99.
+ * The states mirror the student UI, {@see recording_progress::recording_progress_state()}; keep in step. One
+ * thing differs: what the student marked as viewed is "Viewed" to them, and here a mark that counts for nothing.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -210,7 +209,8 @@ class report_builder {
             [$uinsql, $uparams] = $DB->get_in_or_equal(array_keys($students), SQL_PARAMS_NAMED, 'usr');
             // Every recording out of the trash: watching an extra is no class, but it is activity.
             $rs = $DB->get_recordset_sql(
-                "SELECT p.id, p.recordingid, p.userid, p.watchedseconds, p.completed, p.timemodified
+                "SELECT p.id, p.recordingid, p.userid, p.watchedseconds, p.completed, p.markedviewed,
+                        p.timemodified
                    FROM {googlemeet_recording_progress} p
                    JOIN {googlemeet_recordings} r ON r.id = p.recordingid
                   WHERE r.googlemeetid = :googlemeetid AND r.deleted = 0 AND p.userid {$uinsql}",
@@ -258,16 +258,10 @@ class report_builder {
                 $watched = $p ? max(0, (int)$p->watchedseconds) : 0;
                 $completed = $p && !empty($p->completed);
                 $opened = $completed || $watched > 0;
-                $pct = 0;
-                if ($completed) {
-                    $pct = 100;
-                } else if ($watched > 0 && $thresholds[$recordingid] > 0) {
-                    $pct = min(99, max(1, (int)floor(($watched / $thresholds[$recordingid]) * 100)));
-                }
                 $cell = [
                     'opened' => $opened,
                     'completed' => $completed,
-                    'pct' => $pct,
+                    'marked' => !empty($p->markedviewed),
                     'leftseconds' => $completed ? 0 : max(0, $thresholds[$recordingid] - $watched),
                     'timemodified' => $p ? (int)$p->timemodified : 0,
                 ];
@@ -327,6 +321,25 @@ class report_builder {
     }
 
     /**
+     * What a cell of the matrix says, on the page and in the file.
+     *
+     * @param array $cell A cell of build().
+     * @return string Plain text: the state, what is left of a started one, and the student's own mark.
+     */
+    public static function cell_label(array $cell): string {
+        if ($cell['completed']) {
+            return get_string('recording_progress_completed', 'googlemeet');
+        }
+        $parts = $cell['opened']
+            ? [get_string('recording_progress_partial', 'googlemeet'), recording_progress::left_label($cell['leftseconds'])]
+            : [get_string('recording_progress_unseen', 'googlemeet')];
+        if ($cell['marked']) {
+            $parts[] = get_string('report_cell_marked', 'googlemeet');
+        }
+        return implode(' · ', $parts);
+    }
+
+    /**
      * Plain text rows for {@see table_export::download()}, which escapes them where the format needs it.
      *
      * @param array $data Result of build().
@@ -358,7 +371,7 @@ class report_builder {
                 'langconfig'
             )) : get_string('never');
             foreach ($row['cells'] as $recordingid => $cell) {
-                $out['rec' . $recordingid] = $cell['pct'];
+                $out['rec' . $recordingid] = self::cell_label($cell);
             }
             $rows[] = $out;
         }

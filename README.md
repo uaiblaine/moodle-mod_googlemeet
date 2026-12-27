@@ -308,7 +308,8 @@ Known limits:
   and custom completion rules (watch N recordings, watch X % of the recordings, answer N practice
   questions). A class counts as watched after its page was open and in view for 8 minutes, or for 60 %
   of the recording when that is less. "Mark as viewed" shows a recording as viewed to the student but
-  never counts towards completion; only measured viewing time does.
+  never counts towards completion; only measured viewing time does. The report says which recordings a
+  student marked, outside its figures.
 - Optional "new recording available" notifications that learners subscribe to.
 
 **Recording sharing.** With `makerecordingspublic` on (default), a recording is shared on Drive as

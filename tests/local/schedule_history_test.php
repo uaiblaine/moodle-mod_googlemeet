@@ -58,7 +58,10 @@ final class schedule_history_test extends \advanced_testcase {
     }
 
     /**
-     * An activity with a class every day from three weeks ago to a week from now, at 00:00 to 00:01 UTC.
+     * An activity with a class every day from three weeks ago to two weeks from now, at 00:00 to 00:01 UTC.
+     *
+     * Two weeks, so that an edit to every second week drops a class on any weekday: one week from now can be
+     * a week with classes from end to end.
      *
      * @param array $changes Settings that replace the defaults.
      * @return int Activity id.
@@ -66,7 +69,7 @@ final class schedule_history_test extends \advanced_testcase {
     private function create_series(array $changes = []): int {
         $every = array_fill_keys(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], 1);
         $record = $changes + [
-            'course' => $this->course->id, 'eventdate' => self::day(-21), 'eventenddate' => self::day(7),
+            'course' => $this->course->id, 'eventdate' => self::day(-21), 'eventenddate' => self::day(14),
             'starthour' => 0, 'startminute' => 0, 'endhour' => 0, 'endminute' => 1,
             'addmultiply' => 1, 'days' => $every, 'period' => 1,
         ];

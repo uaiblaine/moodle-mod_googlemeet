@@ -338,7 +338,7 @@ final class attendance_access_test extends \advanced_testcase {
         $click($this->students['b'], 7);
         $this->assertStringNotContainsString($column, $page($this->teacher));
         $start = (int)$DB->get_field('googlemeet_events', 'eventdate', ['id' => $this->eventid]);
-        $format = get_string('strftimetime', 'langconfig');
+        $format = get_string('strftimehm', 'googlemeet');
         $time = static fn(int $minutes): string => '>' . userdate($start + $minutes * MINSECS, $format) . '<';
         $this->assertStringContainsString($column, $page($this->editor));
         $this->assertStringContainsString($time(7), $page($this->editor));
