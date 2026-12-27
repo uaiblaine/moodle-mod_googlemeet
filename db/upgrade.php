@@ -241,5 +241,43 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026042013, 'googlemeet');
     }
 
+    if ($oldversion < 2026042019) {
+        // Each pass in the room, and who ran the class: what a rule about the time in a class is computed from.
+        $table = new xmldb_table('googlemeet_attendance');
+        $fields = [
+            new xmldb_field('spans', XMLDB_TYPE_TEXT, null, null, null, null, null, 'sessions'),
+            new xmldb_field('isstaff', XMLDB_TYPE_INTEGER, '1', null, null, null, null, 'spans'),
+        ];
+        foreach ($fields as $field) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        // Google keeps a meeting for 30 days: the sessions it still has are read once more, the oldest first and within
+        // a day, a part at each run of the task (every 30 minutes). They stay "read" meanwhile.
+        $now = time();
+        $ids = $DB->get_fieldset_sql(
+            "SELECT s.id
+               FROM {googlemeet_attendance_sync} s
+               JOIN {googlemeet_events} ge ON ge.id = s.eventid
+               JOIN {googlemeet} gm ON gm.id = s.googlemeetid
+              WHERE gm.attendanceenabled = 1 AND s.participants > 0 AND ge.eventdate >= :earliest
+           ORDER BY ge.eventdate, s.id",
+            ['earliest' => $now - 28 * DAYSECS]
+        );
+        foreach (array_chunk($ids, max(50, (int)ceil(count($ids) / 48))) as $run => $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED);
+            $DB->execute(
+                "UPDATE {googlemeet_attendance_sync}
+                    SET attempts = 0, nextattempt = :nextattempt
+                  WHERE status = :done AND id $insql",
+                ['nextattempt' => $now + $run * 30 * MINSECS, 'done' => 'done'] + $params
+            );
+        }
+
+        upgrade_mod_savepoint(true, 2026042019, 'googlemeet');
+    }
+
     return true;
 }

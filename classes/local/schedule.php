@@ -862,12 +862,12 @@ class schedule {
 
     /**
      * Move the schedule of activities by a course reset's shift: their dates, sessions, holiday periods, cancelled
-     * dates and calendar mirrors, and the recorded span of the recordings that belong to a session.
+     * dates and calendar mirrors, and what is only ever shown and judged beside a session: the recorded span of its
+     * recordings and the join and leave times of its attendance.
      *
      * The dates are the ones the restore step moves ({@see \restore_googlemeet_activity_structure_step}): the two
-     * lists must stay in step. Restore also offsets bookkeeping stamps (timecreated, timemodified) and the attendance
-     * join and leave times; reset leaves those, as core modules do: they record when something happened. The recorded
-     * span moves because it is only ever shown and judged beside its session.
+     * lists must stay in step. Restore also offsets bookkeeping stamps (timecreated, timemodified); reset leaves those,
+     * as core modules do: they record when something happened.
      *
      * Core moves no activity calendar event on reset, so the mirrors are moved here. As in restore, a session moved
      * into the future is opened again, and one moved into the past before it took place is closed.
@@ -934,6 +934,25 @@ class schedule {
         }
         self::reopen_sessions($reopened);
 
+        $delta = static fn(int $sessionid): int => schedule_zone::shift(
+            (int)$sessions[$sessionid]->eventdate,
+            $timeshift,
+            $googlemeet->timezone
+        ) - (int)$sessions[$sessionid]->eventdate;
+
+        // Relative and in one statement, so it needs no lock of the attendance: a reset moves the dates also while
+        // somebody else holds it.
+        $attended = $DB->get_fieldset_select('googlemeet_attendance', 'DISTINCT eventid', 'googlemeetid = ?', [$googlemeet->id]);
+        foreach (array_intersect($attended, array_keys($sessions)) as $sessionid) {
+            $moved = $delta((int)$sessionid);
+            $DB->execute(
+                "UPDATE {googlemeet_attendance}
+                    SET timejoined = timejoined + :joinmoved, timeleft = timeleft + :leavemoved
+                  WHERE eventid = :eventid AND timejoined > 0",
+                ['joinmoved' => $moved, 'leavemoved' => $moved, 'eventid' => (int)$sessionid]
+            );
+        }
+
         $recordings = $DB->get_records_select(
             'googlemeet_recordings',
             'googlemeetid = ? AND sessionid IS NOT NULL AND recordingstart > 0',
@@ -943,12 +962,11 @@ class schedule {
         );
         foreach ($recordings as $recording) {
             if (isset($sessions[$recording->sessionid])) {
-                $start = (int)$sessions[$recording->sessionid]->eventdate;
-                $delta = schedule_zone::shift($start, $timeshift, $googlemeet->timezone) - $start;
+                $moved = $delta((int)$recording->sessionid);
                 $DB->update_record('googlemeet_recordings', (object)[
                     'id' => $recording->id,
-                    'recordingstart' => (int)$recording->recordingstart + $delta,
-                    'recordingend' => (int)$recording->recordingend > 0 ? (int)$recording->recordingend + $delta : 0,
+                    'recordingstart' => (int)$recording->recordingstart + $moved,
+                    'recordingend' => (int)$recording->recordingend > 0 ? (int)$recording->recordingend + $moved : 0,
                 ]);
             }
         }
