@@ -298,6 +298,20 @@ class ops_status {
     }
 
     /**
+     * Label of the two statuses stuck_ai_analyses() returns, safe to print as HTML.
+     *
+     * @param string $status Status of an analysis: pending or processing.
+     * @return string The localised label; an unknown value cleaned to PARAM_ALPHANUMEXT.
+     */
+    public static function analysis_label(string $status): string {
+        return match ($status) {
+            'pending' => get_string('ai_status_pending', 'googlemeet'),
+            'processing' => get_string('ai_status_processing', 'googlemeet'),
+            default => clean_param($status, PARAM_ALPHANUMEXT),
+        };
+    }
+
+    /**
      * Label of the sync_log kinds calendar_failures() returns, safe to print as HTML.
      *
      * @param string $kind sync_log::KIND_CALENDAR_*, KIND_RULES or KIND_GUESTS value.

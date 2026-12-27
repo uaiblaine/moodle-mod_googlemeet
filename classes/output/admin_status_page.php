@@ -90,7 +90,7 @@ class admin_status_page implements \renderable, \templatable {
                 'course' => self::plain_name((string)$row->coursename),
                 'activity' => self::activity($row),
                 'recording' => (string)$row->recordingname,
-                'status' => (string)$row->status,
+                'status' => ops_status::analysis_label((string)$row->status),
                 'since' => self::date((int)$row->timemodified),
                 'retries' => (int)$row->retrycount,
                 'error' => shorten_text((string)$row->error, 200),

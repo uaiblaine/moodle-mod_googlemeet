@@ -16,7 +16,9 @@
 
 namespace mod_googlemeet;
 
+use core_external\external_api;
 use mod_googlemeet\local\practice_attempts;
+use mod_googlemeet\local\recording_progress;
 use mod_googlemeet\local\report_builder;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -125,13 +127,13 @@ final class report_builder_test extends \advanced_testcase {
         $row1 = $data['rows'][$s1->id];
         $this->assertEquals(2, $row1['opened']);
         $this->assertEquals(1, $row1['completed']);
-        $this->assertEquals(100, $row1['cells'][$r1]['pct']);
-        $this->assertEquals(50, $row1['cells'][$r2]['pct']);
+        $this->assertSame(0, $row1['cells'][$r1]['leftseconds']);
+        $this->assertSame(180, $row1['cells'][$r2]['leftseconds']);
         $this->assertEquals($now - DAYSECS, $row1['lastaccess']);
         $this->assertFalse($row1['inactive']);
 
         $row2 = $data['rows'][$s2->id];
-        $this->assertEquals(10, $row2['cells'][$r1]['pct']);
+        $this->assertSame(324, $row2['cells'][$r1]['leftseconds']);
         $this->assertTrue($row2['cells'][$r1]['opened']);
         $this->assertFalse($row2['cells'][$r2]['opened']);
         $this->assertTrue($row2['inactive']);
@@ -153,12 +155,20 @@ final class report_builder_test extends \advanced_testcase {
         $data = $builder->build((int)$group->id, false, $now);
         $this->assertEquals([$s1->id], array_keys($data['rows']));
 
-        // Export table: one row per student, one column per recording with the percentage.
+        // Export table: one row per student, one column per recording, in words.
         $table = report_builder::export_table($builder->build(0, false, $now), ['email']);
         $this->assertCount(3, $table['rows']);
         $this->assertArrayHasKey('rec' . $r2, $table['columns']);
         $this->assertEquals('1/2', $table['rows'][0]['completed']);
-        $this->assertEquals(50, $table['rows'][0]['rec' . $r2]);
+        $this->assertSame(
+            [
+                get_string('recording_progress_completed', 'googlemeet'),
+                get_string('recording_progress_partial', 'googlemeet') . ' · '
+                    . get_string('recording_progress_left', 'googlemeet', 3),
+                get_string('recording_progress_unseen', 'googlemeet'),
+            ],
+            [$table['rows'][0]['rec' . $r1], $table['rows'][0]['rec' . $r2], $table['rows'][1]['rec' . $r2]]
+        );
         $this->assertEquals($s1->email, $table['rows'][0]['email']);
 
         // The template context renders without errors.
@@ -174,6 +184,85 @@ final class report_builder_test extends \advanced_testcase {
         $this->assertCount(3, $ctx['rows']);
         // 1 completed cell out of 3 students x 2 recordings.
         $this->assertEquals(17, $ctx['avgpct']);
+    }
+
+    /**
+     * A recording the student marked as viewed is "Viewed" to them: the report and its file say who marked it, and
+     * count measured viewing time only.
+     */
+    public function test_a_mark_is_told_and_not_counted(): void {
+        global $DB, $PAGE;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $googlemeet = $gen->create_module('googlemeet', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, $course->id, false, MUST_EXIST);
+        $context = \context_module::instance($cm->id);
+        $recordingid = $this->create_recording((int)$googlemeet->id, '00:10:00');
+
+        // What each student watched, of the 360 seconds that count, and whether they used "Mark as viewed".
+        $cases = [
+            'A marked' => [0, true], 'B started and marked' => [120, true], 'C viewed and marked' => [360, true],
+            'D started' => [120, false], 'E nothing' => [0, false],
+        ];
+        foreach ($cases as $name => [$watched, $marks]) {
+            $student = $gen->create_and_enrol($course, 'student', ['firstname' => 'Student', 'lastname' => $name]);
+            if ($watched) {
+                $this->progress($recordingid, (int)$student->id, $watched, (int)($watched >= 360), time() - HOURSECS);
+            }
+            if ($marks) {
+                $this->setUser($student);
+                $_POST['sesskey'] = sesskey();
+                $result = external_api::call_external_function('mod_googlemeet_mark_recording_progress', [
+                    'recordingid' => $recordingid, 'coursemoduleid' => $cm->id, 'watchedsecondsdelta' => 0, 'completed' => true,
+                ]);
+                $this->assertFalse($result['error'], json_encode($result));
+                $progress = $DB->get_record(
+                    'googlemeet_recording_progress',
+                    ['recordingid' => $recordingid, 'userid' => $student->id],
+                    '*',
+                    MUST_EXIST
+                );
+                $state = recording_progress::recording_progress_state((object)['duration' => '00:10:00'], $progress);
+                $this->assertTrue($state['progresscompleted'], 'The student reads "Viewed".');
+            }
+        }
+
+        $this->setAdminUser();
+        $data = (new report_builder($googlemeet, $cm, $context))->build();
+        $page = new output\report_page($data, $googlemeet, $cm, $context, [
+            'groupid' => 0, 'groups' => [], 'inactive' => 0, 'page' => 0, 'perpage' => 50,
+        ], []);
+        $output = $PAGE->get_renderer('core');
+        $exported = $page->export_for_template($output);
+
+        $string = static fn(string $id, $a = null): string => get_string($id, 'googlemeet', $a);
+        $left = $string('recording_progress_partial') . ' · ' . $string('recording_progress_left', 4);
+        $expected = [
+            ['marked', $string('recording_progress_unseen') . ' · ' . $string('report_cell_marked')],
+            ['marked', $left . ' · ' . $string('report_cell_marked')],
+            ['completed', $string('recording_progress_completed')],
+            ['partial', $left],
+            ['unseen', $string('recording_progress_unseen')],
+        ];
+        $this->assertSame(array_column($expected, 0), array_map(
+            static fn(array $row): string => $row['cells'][0]['state'],
+            $exported['rows']
+        ));
+        $file = array_column(report_builder::export_table($data)['rows'], 'rec' . $recordingid);
+        $this->assertSame(array_column($expected, 1), $file);
+        foreach ($exported['rows'] as $i => $row) {
+            $this->assertStringStartsWith($expected[$i][1] . ' · ', $row['cells'][0]['title']);
+        }
+
+        // One of the five counts, on the page and in the file.
+        $this->assertSame(['opened' => 3, 'completed' => 1], $data['recordingstats'][$recordingid]);
+        $this->assertSame(20, $exported['avgpct']);
+        $this->assertSame(['0/1', '0/1', '1/1', '0/1', '0/1'], array_column($exported['rows'], 'completedlabel'));
+
+        $html = $output->render_from_template('mod_googlemeet/report_page', $exported);
+        $table = substr($html, strpos($html, '<tbody>'));
+        $this->assertSame(2, substr_count($table, '>' . $string('report_marked') . '</span>'));
     }
 
     /**
