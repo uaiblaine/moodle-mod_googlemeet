@@ -1,0 +1,116 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/accounts_page
+
+    The Google accounts the attendance recognises a person by, below the heading of accounts.php.
+
+    pending is the account Google just named, waiting for the person to say it is theirs alone; null for none. userid is 0 on
+    the person's own page, where others is always empty. An account of id 0 is known by the login of the site and is not removed
+    here. removequestion is
+    HTML that core/utility puts in the dialogue; every other value is plain text.
+
+    Example context (json):
+    {
+        "formaction": "https://example.com/mod/googlemeet/accounts.php",
+        "sesskey": "abc123",
+        "cmid": 12,
+        "userid": 0,
+        "intro": "The attendance of the live classes knows people by their Google account.",
+        "pending": {"question": "You are using pat@example.com at Google.", "key": "k3y"},
+        "hasaccounts": true,
+        "accounts": [
+            {"id": 7, "address": "pat.home@example.com", "how": "Connected here on 26 December 2026", "warning": "",
+             "others": [], "removequestion": "The attendance will no longer use pat.home@example.com."},
+            {"id": 0, "address": "pat@example.com", "how": "Linked in the login of the site",
+             "warning": "Somebody else here has this account too.",
+             "others": [{"name": "Sam Student", "url": "#"}], "removequestion": ""}
+        ],
+        "canremove": true,
+        "none": "You have not connected a Google account.",
+        "canconnect": true,
+        "connectlabel": "Connect another Google account",
+        "unavailable": false,
+        "backlabel": "Back to Live class",
+        "backurl": "https://example.com/mod/googlemeet/view.php?id=12"
+    }
+}}
+<div class="googlemeet-accounts">
+    {{#intro}}<p>{{intro}}</p>{{/intro}}
+    {{#pending}}
+    <section class="googlemeet-accounts-pending" aria-labelledby="googlemeet-accounts-pending-title">
+        <h3 class="h5" id="googlemeet-accounts-pending-title">{{#str}} googleaccount_confirm_title, mod_googlemeet {{/str}}</h3>
+        <p class="googlemeet-accounts-address">{{question}}</p>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" action="{{formaction}}">
+                <input type="hidden" name="cmid" value="{{cmid}}">
+                <input type="hidden" name="action" value="confirm">
+                <input type="hidden" name="proof" value="{{key}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <button type="submit" class="btn btn-primary">{{#str}} googleaccount_confirm_yes, mod_googlemeet {{/str}}</button>
+            </form>
+            <form method="post" action="{{formaction}}">
+                <input type="hidden" name="cmid" value="{{cmid}}">
+                <input type="hidden" name="action" value="cancel">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <button type="submit" class="btn btn-outline-secondary">{{#str}} googleaccount_confirm_no, mod_googlemeet {{/str}}</button>
+            </form>
+        </div>
+    </section>
+    {{/pending}}
+    {{#hasaccounts}}
+    <ul class="list-group mb-3">
+        {{#accounts}}
+        <li class="list-group-item googlemeet-accounts-item">
+            <div class="googlemeet-accounts-text">
+                <strong class="googlemeet-accounts-address">{{address}}</strong>
+                <span class="d-block text-muted small">{{how}}</span>
+                {{#warning}}<span class="d-block small googlemeet-accounts-warning">{{warning}}</span>{{/warning}}
+                {{#others}}<a class="d-block small" href="{{url}}">{{name}}</a>{{/others}}
+            </div>
+            {{#id}}
+            <form method="post" action="{{formaction}}">
+                <input type="hidden" name="cmid" value="{{cmid}}">
+                <input type="hidden" name="userid" value="{{userid}}">
+                <input type="hidden" name="action" value="remove">
+                <input type="hidden" name="account" value="{{id}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <button type="submit" class="btn btn-outline-secondary btn-sm"
+                    data-modal="confirmation" data-modal-type="delete"
+                    data-modal-title-str='["googleaccount_remove_title", "mod_googlemeet"]'
+                    data-modal-content="{{removequestion}}"
+                    data-modal-yes-button-str='["remove", "core"]'>{{#str}} remove {{/str}}<span class="visually-hidden"> {{address}}</span></button>
+            </form>
+            {{/id}}
+        </li>
+        {{/accounts}}
+    </ul>
+    {{/hasaccounts}}
+    {{^hasaccounts}}{{#none}}<p>{{none}}</p>{{/none}}{{/hasaccounts}}
+    {{#canremove}}<p class="text-muted small">{{#str}} googleaccount_remove_effect, mod_googlemeet {{/str}}</p>{{/canremove}}
+    {{#canconnect}}
+    <form method="post" action="{{formaction}}" class="mb-3">
+        <input type="hidden" name="cmid" value="{{cmid}}">
+        <input type="hidden" name="action" value="connect">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <button type="submit" class="btn btn-primary" aria-describedby="googlemeet-accounts-connect-note">{{connectlabel}}</button>
+        <p class="text-muted small mt-2" id="googlemeet-accounts-connect-note">{{#str}} googleaccount_connect_note, mod_googlemeet {{/str}}</p>
+    </form>
+    {{/canconnect}}
+    {{#unavailable}}<p>{{#str}} googleaccount_unavailable, mod_googlemeet {{/str}}</p>{{/unavailable}}
+    {{#backurl}}<p><a href="{{backurl}}">{{backlabel}}</a></p>{{/backurl}}
+</div>

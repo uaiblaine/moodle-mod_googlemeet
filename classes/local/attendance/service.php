@@ -1197,6 +1197,114 @@ class service {
     }
 
     /**
+     * The activities whose attendance has a Google account nobody was matched to.
+     *
+     * @param string $googleid Id of the account as Meet writes it.
+     * @return \stdClass[] Activity records; none while the site or the activity takes no attendance.
+     */
+    public static function activities_without(string $googleid): array {
+        global $DB;
+
+        if (!scope::site_enabled()) {
+            return [];
+        }
+        return $DB->get_records_sql(
+            "SELECT gm.*
+               FROM {googlemeet} gm
+               JOIN {course_modules} cm ON cm.instance = gm.id AND cm.deletioninprogress = 0
+               JOIN {modules} m ON m.id = cm.module AND m.name = :modname
+              WHERE gm.attendanceenabled = 1
+                    AND EXISTS (SELECT 1
+                                  FROM {googlemeet_attendance} a
+                                 WHERE a.googlemeetid = gm.id AND a.googleuserid = :googleid AND a.userid = 0
+                                       AND a.matchedby = :nobody)
+           ORDER BY gm.id",
+            ['modname' => 'googlemeet', 'googleid' => $googleid, 'nobody' => '']
+        );
+    }
+
+    /**
+     * Look in the classes already read of an activity for a person whose Google account the site knows now.
+     *
+     * Only the rows nobody was matched to change, and only as {@see self::match()} says, so what a teacher decided about the
+     * account in one class of the activity holds for all of them. Google is not asked again: a new read would match
+     * everybody anew, and lose who left the course since.
+     *
+     * When the person is already in the class with another account, this one adds the time the other was out of the room,
+     * as {@see self::store()} counts it. Where the passes are not known that time cannot be told, and the row is left to
+     * the teacher.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param string $googleid Id of the account as Meet writes it.
+     * @return int Rows that are its person's now.
+     * @throws \moodle_exception attendance_busy.
+     */
+    public static function recognise(\stdClass $googlemeet, string $googleid): int {
+        return self::with_lock((int)$googlemeet->id, static function () use ($googlemeet, $googleid): int {
+            global $DB;
+
+            $rows = array_values($DB->get_records('googlemeet_attendance', ['googlemeetid' => $googlemeet->id,
+                'googleuserid' => $googleid, 'userid' => 0, 'matchedby' => ''], 'id'));
+            $matched = self::match($googlemeet, array_map(static fn(\stdClass $row): array => [
+                'type' => $row->participanttype,
+                'displayname' => (string)$row->displayname,
+                'googleuserid' => $row->googleuserid,
+                'email' => (string)$row->email,
+            ], $rows));
+            $changed = 0;
+            foreach ($rows as $i => $row) {
+                // By the account only: one that two people claim falls to the name, which was asked when the class was read.
+                if ($matched[$i]['matchedby'] !== self::MATCH_ACCOUNT) {
+                    continue;
+                }
+                $userid = (int)$matched[$i]['userid'];
+                $seconds = self::seconds_added($row, $userid);
+                if ($seconds === null) {
+                    continue;
+                }
+                $row->userid = $userid;
+                $row->matchedby = self::MATCH_ACCOUNT;
+                $row->isstaff = (int)isset(report::staff_of_rows($googlemeet, [$row])[$userid]);
+                $row->durationseconds = $seconds;
+                $row->timemodified = time();
+                $DB->update_record('googlemeet_attendance', $row);
+                $changed++;
+            }
+            if ($changed) {
+                self::recount((int)$googlemeet->id);
+            }
+            return $changed;
+        });
+    }
+
+    /**
+     * The time in the class a row adds to what the person's other rows of the session already count.
+     *
+     * @param \stdClass $row Attendance row.
+     * @param int $userid The person.
+     * @return int|null Null when the person has another row there and the passes of one of them are not known.
+     */
+    private static function seconds_added(\stdClass $row, int $userid): ?int {
+        global $DB;
+
+        $counted = [];
+        $others = $DB->get_records('googlemeet_attendance', ['eventid' => $row->eventid, 'userid' => $userid], 'id');
+        if (!$others) {
+            return (int)$row->durationseconds;
+        }
+        foreach ($others as $other) {
+            $passes = passes::decode($other->spans, (int)$other->timejoined);
+            if ($passes === null) {
+                return null;
+            }
+            $counted = array_merge($counted, $passes);
+        }
+        $passes = passes::decode($row->spans, (int)$row->timejoined);
+        return $passes === null ? null
+            : self::union_seconds(array_merge($counted, $passes)) - self::union_seconds($counted);
+    }
+
+    /**
      * Identity key of a participant across fetches.
      *
      * @param array $p Participant or attendance row.

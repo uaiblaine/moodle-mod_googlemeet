@@ -246,6 +246,7 @@ class hero {
             'roomnote' => $roomnote,
             'roomaccess' => $access['text'],
             'roomaccesslinkurl' => $access['linkurl'],
+            'roomaccount' => google_account_line::context($googlemeet, (int)$context->instanceid, $access['address']),
             'roomhascountdown' => $roomhascountdown,
             'roomtargetts' => $nextevent ? $nextevent->timestamp : 0,
             'roomcountdownprefix' => get_string('event_countdown_starts_in_prefix', 'googlemeet'),

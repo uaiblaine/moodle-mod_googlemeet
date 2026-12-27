@@ -116,4 +116,12 @@ $observers = [
         'eventname' => '\core\event\course_completion_updated',
         'callback' => '\mod_googlemeet\local\group_criteria::saved',
     ],
+    [
+        'eventname' => '\core\event\user_loggedin',
+        'callback' => '\mod_googlemeet\local\google_account_observer::user_loggedin',
+    ],
+    [
+        'eventname' => '\core\event\user_deleted',
+        'callback' => '\mod_googlemeet\local\google_account_observer::user_deleted',
+    ],
 ];

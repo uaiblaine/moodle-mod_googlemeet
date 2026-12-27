@@ -1,0 +1,1 @@
+s/isloggedin\(\) && !isguestuser\(\)/isloggedin()/;

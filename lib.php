@@ -678,6 +678,19 @@ function googlemeet_extend_settings_navigation(settings_navigation $settingsnav,
 }
 
 /**
+ * Lead from a profile to the Google accounts the attendance recognises the person by.
+ *
+ * @param \core_user\output\myprofile\tree $tree Profile.
+ * @param stdClass $user Whose profile it is.
+ * @param bool $iscurrentuser Whether it is the viewer's own.
+ * @param stdClass|null $course Course the profile is seen in.
+ * @return void
+ */
+function mod_googlemeet_myprofile_navigation(\core_user\output\myprofile\tree $tree, $user, $iscurrentuser, $course): void {
+    \mod_googlemeet\local\google_account_access::add_to_profile($tree, $user);
+}
+
+/**
  * Course reset form elements.
  *
  * @param MoodleQuickForm $mform Reset form.

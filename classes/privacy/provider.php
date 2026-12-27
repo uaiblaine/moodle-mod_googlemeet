@@ -31,6 +31,8 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\helper;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
+use mod_googlemeet\local\google_account_links;
+use mod_googlemeet\local\google_accounts;
 use mod_googlemeet\local\meeting_guests;
 use mod_googlemeet\local\recording_format;
 
@@ -252,6 +254,23 @@ class provider implements
             'privacy:metadata:googlemeet_guestlists'
         );
 
+        // The one table of the user context: an account tells who somebody is in every activity of the site.
+        $collection->add_database_table(
+            google_accounts::TABLE,
+            [
+                'userid' => 'privacy:metadata:googlemeet_account:userid',
+                'googleid' => 'privacy:metadata:googlemeet_account:googleid',
+                'email' => 'privacy:metadata:googlemeet_account:email',
+                'source' => 'privacy:metadata:googlemeet_account:source',
+                'issuerid' => 'privacy:metadata:googlemeet_account:issuerid',
+                'linkedloginid' => 'privacy:metadata:googlemeet_account:linkedloginid',
+                'timecreated' => 'privacy:metadata:googlemeet_account:timecreated',
+                'timemodified' => 'privacy:metadata:googlemeet_account:timemodified',
+                'timeremoved' => 'privacy:metadata:googlemeet_account:timeremoved',
+            ],
+            'privacy:metadata:googlemeet_account'
+        );
+
         $collection->add_user_preference(
             self::LASTJUMP_PREFIX . '<recordingid>',
             'privacy:metadata:preference:lastjump'
@@ -353,6 +372,13 @@ class provider implements
         $contextlist->add_from_sql($sql, $params);
         self::add_preference_contexts($contextlist, $userid);
         \mod_googlemeet\local\attendance\privacy::add_contexts($contextlist, $userid);
+        $contextlist->add_from_sql(
+            "SELECT c.id
+               FROM {context} c
+               JOIN {" . google_accounts::TABLE . "} a ON a.userid = c.instanceid AND c.contextlevel = :contextlevel
+              WHERE a.userid = :userid",
+            ['contextlevel' => CONTEXT_USER, 'userid' => $userid]
+        );
 
         return $contextlist;
     }
@@ -406,6 +432,11 @@ class provider implements
 
         $context = $userlist->get_context();
 
+        if ($context instanceof \context_user) {
+            $sql = "SELECT userid FROM {" . google_accounts::TABLE . "} WHERE userid = :userid";
+            $userlist->add_from_sql('userid', $sql, ['userid' => $context->instanceid]);
+            return;
+        }
         if (!$context instanceof \context_module) {
             return;
         }
@@ -539,6 +570,9 @@ class provider implements
         $notifications->close();
 
         foreach ($contextlist->get_contexts() as $context) {
+            if ($context instanceof \context_user && (int)$context->instanceid === (int)$user->id) {
+                self::export_google_accounts($context);
+            }
             if (!$context instanceof \context_module) {
                 continue;
             }
@@ -715,6 +749,34 @@ class provider implements
     }
 
     /**
+     * Export the Google accounts of a user, the ones they removed included.
+     *
+     * @param \context_user $context Context of the user.
+     * @return void
+     */
+    private static function export_google_accounts(\context_user $context): void {
+        global $DB;
+
+        $accounts = [];
+        foreach ($DB->get_records(google_accounts::TABLE, ['userid' => $context->instanceid], 'timecreated, id') as $row) {
+            $accounts[] = [
+                'googleid' => $row->googleid,
+                'email' => $row->email,
+                'source' => $row->source,
+                'timecreated' => \core_privacy\local\request\transform::datetime($row->timecreated),
+                'timemodified' => \core_privacy\local\request\transform::datetime($row->timemodified),
+                'timeremoved' => $row->timeremoved ? \core_privacy\local\request\transform::datetime($row->timeremoved) : '',
+            ];
+        }
+        if ($accounts) {
+            writer::with_context($context)->export_data(
+                [get_string('googleaccount_title', 'googlemeet')],
+                (object)['accounts' => $accounts]
+            );
+        }
+    }
+
+    /**
      * Name of a reminder kind as the activity settings call it.
      *
      * @param int $kind reminders::KIND_*.
@@ -736,6 +798,10 @@ class provider implements
     public static function delete_data_for_all_users_in_context(\context $context) {
         global $DB;
 
+        if ($context->contextlevel == CONTEXT_USER) {
+            google_account_links::erase([(int)$context->instanceid]);
+            return;
+        }
         if ($context->contextlevel != CONTEXT_MODULE) {
             return;
         }
@@ -818,6 +884,9 @@ class provider implements
         $userid = $contextlist->get_user()->id;
         $instanceids = [];
         foreach ($contextlist->get_contexts() as $context) {
+            if ($context instanceof \context_user && (int)$context->instanceid === (int)$userid) {
+                google_account_links::erase([(int)$userid]);
+            }
             if (!$context instanceof \context_module) {
                 continue;
             }
@@ -911,6 +980,11 @@ class provider implements
 
         $context = $userlist->get_context();
 
+        if ($context instanceof \context_user) {
+            // The accounts there are the ones of its own person, whoever else is on the list.
+            google_account_links::erase(array_intersect([(int)$context->instanceid], $userlist->get_userids()));
+            return;
+        }
         if (!$context instanceof \context_module) {
             return;
         }

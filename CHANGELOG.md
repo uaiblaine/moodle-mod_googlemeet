@@ -34,6 +34,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A person whose Google account is not the one of their Moodle e-mail connects it, once, and the attendance recognises them by its id
+  in every activity. The link is under the join button and in the profile; the page `accounts.php` shows each account, how it was learnt,
+  and removes it. Logging in to Moodle with Google teaches the account as well, unless `auth_loginsteps` keeps that record. An
+  account two people claim identifies neither, and whoever may edit accounts can remove one. A new account finds its person in the
+  classes already read where nobody was recognised, without asking Google again. New table `googlemeet_account`, events for an
+  account connected, removed and refused, a notification to whoever has an account connected, and ad hoc task "Look for a person in the classes already read".
 - The attendance keeps each time a person entered and left a class, and whether they ran it when it was read, for the rule of
   minimum time that comes next. No page shows them yet. They are deleted after `attendancepassdays` days (180 by default, 0 = always
   kept) by the new task "Delete old entries and exits from the attendance". The classes of the last 28 days are read once more after

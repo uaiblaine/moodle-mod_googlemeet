@@ -84,6 +84,11 @@
     "roomurl": "https://example.com/mod/googlemeet/enter.php?id=1",
     "roomlabel": "Join the class",
     "roomnote": "",
+    "roomaccount": {
+        "text": "The attendance recognises you by pat@example.com.",
+        "linktext": "Manage your Google accounts",
+        "url": "https://example.com/mod/googlemeet/accounts.php?cmid=1"
+    },
     "roomhascountdown": true,
     "roomtargetts": 1795424400,
     "roomcountdownprefix": "Starts in",
@@ -208,6 +213,9 @@
         {{#roomaccess}}
           <span class="googlemeet-room-note">{{roomaccess}}{{#roomaccesslinkurl}} <a href="{{roomaccesslinkurl}}">{{# str }} meetingaccess_you_link, mod_googlemeet {{/ str }}</a>{{/roomaccesslinkurl}}</span>
         {{/roomaccess}}
+        {{#roomaccount}}
+          <span class="googlemeet-room-note">{{text}} <a href="{{url}}">{{linktext}}</a></span>
+        {{/roomaccount}}
       </div>
     {{/hasroomcta}}
     {{#roomnotready}}
