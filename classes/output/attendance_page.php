@@ -16,10 +16,10 @@
 
 namespace mod_googlemeet\output;
 
-use core\output\notification;
 use mod_googlemeet\local\attendance\clicks;
 use mod_googlemeet\local\attendance\report;
 use mod_googlemeet\local\attendance\service;
+use mod_googlemeet\local\participation\page_url;
 use mod_googlemeet\local\recording_format;
 use moodle_url;
 use renderer_base;
@@ -39,10 +39,7 @@ class attendance_page implements \renderable, \templatable {
     /** @var \stdClass Course-module. */
     protected $cm;
 
-    /** @var \stdClass[] Past sessions, from report::sessions(). */
-    protected $sessions;
-
-    /** @var \stdClass|null Selected session (googlemeet_events row), null for the list alone. */
+    /** @var \stdClass The class (googlemeet_events row). */
     protected $session;
 
     /** @var \stdClass|null The selected session's googlemeet_attendance_sync row, null when never queued. */
@@ -57,7 +54,7 @@ class attendance_page implements \renderable, \templatable {
     /** @var \stdClass[] Users a participant can be linked to, from report::link_candidates(). */
     protected $candidates;
 
-    /** @var string[] Notifications printed above the sessions, already rendered by core. */
+    /** @var string[] Notifications printed above the class, already rendered by core. */
     protected $notices;
 
     /** @var string The organiser's Google login button from client::print_login_popup(), '' for none. */
@@ -68,9 +65,6 @@ class attendance_page implements \renderable, \templatable {
 
     /** @var array[] Staff section of the selected session, from report::staff_rows(). */
     protected $staffrows;
-
-    /** @var array[] Per-staff summary, from report::staff_summary(); empty when not shown. */
-    protected $staffsummary;
 
     /** @var bool Show the pairing view of the selected session instead of its participant table. */
     protected $pairview;
@@ -88,17 +82,15 @@ class attendance_page implements \renderable, \templatable {
      * Constructor.
      *
      * @param \stdClass $cm Course-module.
-     * @param \stdClass[] $sessions Past sessions, from report::sessions().
-     * @param \stdClass|null $session Selected session, or null.
+     * @param \stdClass $session The class.
      * @param \stdClass|null $sync Sync row of the selected session, or null.
      * @param array[] $rows Rows of the selected session, from report::session_rows().
      * @param bool $canmanage Whether the viewer may refetch, link and unlink.
      * @param \stdClass[] $candidates Users a participant can be linked to (empty unless $canmanage).
-     * @param string[] $notices Rendered notifications to show above the sessions, in order.
+     * @param string[] $notices Rendered notifications to show above the class, in order.
      * @param string $loginpopup Rendered Google login button, '' when the viewer needs none.
      * @param string $downloadselector Rendered dataformat selector, '' for none.
      * @param array[] $staffrows Staff rows of the selected session, from report::staff_rows().
-     * @param array[] $staffsummary Per-staff summary to show under the sessions, from report::staff_summary().
      * @param bool $pairview Show the pairing view (the caller grants it to managers of attendance only).
      * @param int $moveid Participant the pairing view moves to another student; one the viewer is not shown is ignored.
      * @param bool $showemail Whether the viewer is shown the e-mail of the students.
@@ -106,8 +98,7 @@ class attendance_page implements \renderable, \templatable {
      */
     public function __construct(
         \stdClass $cm,
-        array $sessions,
-        ?\stdClass $session,
+        \stdClass $session,
         ?\stdClass $sync,
         array $rows,
         bool $canmanage,
@@ -116,14 +107,12 @@ class attendance_page implements \renderable, \templatable {
         string $loginpopup,
         string $downloadselector,
         array $staffrows = [],
-        array $staffsummary = [],
         bool $pairview = false,
         int $moveid = 0,
         bool $showemail = false,
         array $visitors = []
     ) {
         $this->cm = $cm;
-        $this->sessions = $sessions;
         $this->session = $session;
         $this->sync = $sync;
         $this->rows = $rows;
@@ -133,7 +122,6 @@ class attendance_page implements \renderable, \templatable {
         $this->loginpopup = $loginpopup;
         $this->downloadselector = $downloadselector;
         $this->staffrows = $staffrows;
-        $this->staffsummary = $staffsummary;
         $this->pairview = $pairview && $canmanage;
         $this->moveid = $moveid;
         $this->showemail = $showemail;
@@ -156,46 +144,9 @@ class attendance_page implements \renderable, \templatable {
             'notices' => $notices,
             'hasloginpopup' => $this->loginpopup !== '',
             'loginpopup' => $this->loginpopup,
-            'hassessions' => !empty($this->sessions),
-            'nosessionshtml' => $this->sessions ? '' : $output->render(new notification(
-                get_string('attendance_no_sessions', 'googlemeet'),
-                notification::NOTIFY_INFO
-            )),
-            'sessions' => $this->export_sessions($baseurl),
-            'hasstaffsummary' => !empty($this->staffsummary),
-            'staffsummary' => $this->export_staff_summary(),
-            'hassession' => $this->session !== null,
-            'session' => $this->session ? $this->export_session($output, $baseurl) : null,
+            'listurl' => page_url::of($this->cm, ['tab' => 'classes'])->out(false),
+            'session' => $this->export_session($output, $baseurl),
         ];
-    }
-
-    /**
-     * Rows of the sessions table.
-     *
-     * @param moodle_url $baseurl The page URL with the course-module id.
-     * @return array[]
-     */
-    protected function export_sessions(moodle_url $baseurl): array {
-        $selectedid = $this->session ? (int)$this->session->id : 0;
-        $sessions = [];
-        foreach (array_values($this->sessions) as $s) {
-            $sessions[] = [
-                'label' => userdate($s->eventdate, get_string('strftimedatetimeshort', 'langconfig')),
-                'selected' => (int)$s->id === $selectedid,
-                'url' => (new moodle_url($baseurl, ['session' => $s->id]))->out(false),
-                'statuslabel' => report::status_label($s->status),
-                'counts' => $s->status === service::STATUS_DONE ? get_string(
-                    'attendance_counts',
-                    'googlemeet',
-                    (object)['matched' => (int)$s->matched, 'total' => (int)$s->participants]
-                ) : '',
-                'last' => false,
-            ];
-        }
-        if ($sessions) {
-            $sessions[count($sessions) - 1]['last'] = true;
-        }
-        return $sessions;
     }
 
     /**
@@ -311,34 +262,6 @@ class attendance_page implements \renderable, \templatable {
             'minuteslate' => $row['minuteslate'] === null ? '' : (string)(int)$row['minuteslate'],
             'last' => false,
         ];
-    }
-
-    /**
-     * Rows of the per-staff summary.
-     *
-     * @return array[]
-     */
-    protected function export_staff_summary(): array {
-        $summary = [];
-        foreach (array_values($this->staffsummary) as $row) {
-            $summary[] = [
-                'name' => (string)$row['name'],
-                'organiser' => (bool)$row['organiser'],
-                'roles' => (string)$row['roles'],
-                'attended' => get_string(
-                    'attendance_staff_attended',
-                    'googlemeet',
-                    (object)['attended' => (int)$row['attended'], 'held' => (int)$row['held']]
-                ),
-                'minutes' => (string)(int)$row['minutes'],
-                'avglate' => $row['avglate'] === null ? '' : format_float((float)$row['avglate'], 1),
-                'last' => false,
-            ];
-        }
-        if ($summary) {
-            $summary[count($summary) - 1]['last'] = true;
-        }
-        return $summary;
     }
 
     /**

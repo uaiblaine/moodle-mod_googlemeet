@@ -72,7 +72,7 @@
 {{/pairing}}
 {{/pairview}}
 {{^pairview}}
-<p class="googlemeet-attendance-status"><span class="googlemeet-status {{statusclass}}">{{statuslabel}}</span>{{#haserror}} {{errormessage}}{{/haserror}} <a href="#googlemeet-attendance-list">{{#str}} attendance_all_sessions, mod_googlemeet {{/str}}</a></p>
+<p class="googlemeet-attendance-status"><span class="googlemeet-status {{statusclass}}">{{statuslabel}}</span>{{#haserror}} {{errormessage}}{{/haserror}}</p>
 <div class="googlemeet-attendance-actions">
 {{#canpair}}
 <a class="btn btn-secondary googlemeet-attendance-pairlink" href="{{pairurl}}">{{#str}} attendance_pair, mod_googlemeet {{/str}}</a>

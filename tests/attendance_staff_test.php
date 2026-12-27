@@ -415,13 +415,11 @@ final class attendance_staff_test extends \advanced_testcase {
             [(int)$this->organiser->id],
             array_column(report::staff_rows($this->googlemeet, $this->eventid, $tutorid), 'userid')
         );
-        $session = report::sessions($this->googlemeet, time(), $tutorid)[$this->eventid];
-        $this->assertSame([2, 2], [$session->matched, $session->participants]);
     }
 
     /**
-     * The page shows the staff section to every viewer of the report, the absent staff and the summary
-     * only to a holder of viewstaffattendance.
+     * The page shows the staff section to every viewer of the report, and the absent staff only to a holder of
+     * viewstaffattendance.
      */
     public function test_page_follows_viewstaffattendance(): void {
         global $DB;
@@ -435,20 +433,12 @@ final class attendance_staff_test extends \advanced_testcase {
         $this->assertStringContainsString('googlemeet-attendance-staff', $html);
         $this->assertStringContainsString('Zelia Organizadora', $html);
         $this->assertStringNotContainsString('Maria Gestora', $html);
-        $html = $this->run_page([]);
-        $this->assertStringNotContainsString('googlemeet-attendance-staffsummary', $html);
 
-        // Control: the manager is shown the absent staff and the summary.
+        // Control: the manager is shown the absent staff.
         $this->setUser($this->manager);
         $html = $this->run_page(['session' => $this->eventid]);
         $this->assertStringContainsString('Maria Gestora', $html);
         $this->assertStringContainsString('Tiago Tutor', $html);
-        $html = $this->run_page([]);
-        $this->assertStringContainsString('googlemeet-attendance-staffsummary', $html);
-        $this->assertStringContainsString(
-            get_string('attendance_staff_attended', 'googlemeet', (object)['attended' => 1, 'held' => 1]),
-            $html
-        );
     }
 
     /**

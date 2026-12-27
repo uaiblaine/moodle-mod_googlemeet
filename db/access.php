@@ -125,7 +125,7 @@ $capabilities = [
         ],
     ],
 
-    // Viewing and practice report (report.php) and attendance report (attendance.php).
+    // What each student did, live and in the recordings (participation.php), and the attendance of a class (attendance.php).
     'mod/googlemeet:viewreports' => [
         'riskbitmask' => RISK_PERSONAL,
         'captype' => 'read',
@@ -148,7 +148,7 @@ $capabilities = [
         ],
     ],
 
-    // Staff attendance on attendance.php: absent staff and the per-staff summary (a productivity record).
+    // Staff attendance: absent staff of a class (attendance.php) and the staff tab of participation.php (a productivity record).
     'mod/googlemeet:viewstaffattendance' => [
         'riskbitmask' => RISK_PERSONAL,
         'captype' => 'read',

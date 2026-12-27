@@ -16,8 +16,6 @@
 
 namespace mod_googlemeet\output;
 
-use mod_googlemeet\local\practice_attempts;
-use mod_googlemeet\local\report_builder;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 defined('MOODLE_INTERNAL') || die();
@@ -36,7 +34,6 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
  * @copyright   2026 Anderson Blaine
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-#[CoversClass(report_page::class)]
 #[CoversClass(mobile::class)]
 final class plain_text_escaping_test extends \advanced_testcase {
     /** @var string A name with every character HTML escaping changes; "< " is not a tag, so it survives strip_tags(). */
@@ -101,42 +98,6 @@ final class plain_text_escaping_test extends \advanced_testcase {
         $this->assertStringNotContainsString('&amp;amp;', $html);
         $this->assertStringNotContainsString('&amp;lt;', $html);
         $this->assertStringNotContainsString('&amp;#', $html);
-    }
-
-    /**
-     * Report: recording names (column header and most-failed section) and identity values.
-     */
-    public function test_report_page_names_are_escaped_once(): void {
-        global $PAGE;
-        $output = $PAGE->get_renderer('core');
-        set_config('showuseridentity', 'department');
-        $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student', ['department' => 'R&D']);
-        $recordingid = $this->create_recording();
-        // A wrong answer puts the recording into the most-failed section.
-        practice_attempts::record((int)$this->googlemeet->id, $recordingid, 999, (int)$student->id, false);
-
-        $builder = new report_builder($this->googlemeet, $this->cm, $this->context);
-        $page = new report_page(
-            $builder->build(0, false, time()),
-            $this->googlemeet,
-            $this->cm,
-            $this->context,
-            ['groupid' => 0, 'groups' => [], 'inactive' => 0, 'page' => 0, 'perpage' => 50],
-            $builder->get_identity_fields()
-        );
-        $ctx = $page->export_for_template($output);
-
-        // The context holds the plain spelling.
-        $this->assertSame(self::NAME, $ctx['headers'][0]['name']);
-        $this->assertSame(self::NAME, $ctx['failedsections'][0]['name']);
-        $this->assertSame('R&D', $ctx['rows'][0]['identity'][0]['value']);
-
-        // The page shows it escaped exactly once.
-        $html = $output->render_from_template('mod_googlemeet/report_page', $ctx);
-        $this->assertStringContainsString('1. ' . self::ONCE . '</a>', $html);
-        $this->assertStringContainsString('">' . self::ONCE . '</a></h4>', $html);
-        $this->assertStringContainsString('<td>R&amp;D</td>', $html);
-        $this->assert_not_double_escaped($html);
     }
 
     /**

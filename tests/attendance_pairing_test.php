@@ -565,6 +565,7 @@ final class attendance_pairing_test extends \advanced_testcase {
      * counts kept, and the account followed in the next session.
      */
     public function test_move_to_another_student(): void {
+        global $DB;
         $s1 = $this->session(2);
         $s2 = $this->session(1);
         $ana = (int)$this->students['ana']->id;
@@ -572,7 +573,13 @@ final class attendance_pairing_test extends \advanced_testcase {
         $this->fetch($s1, null, 'Ana Pereira');
         $x = $this->row($s1, 'Ana Pereira');
         $this->assertSame([$ana, 'name'], [(int)$x->userid, $x->matchedby], 'The name must match, or nothing is moved.');
-        $counts = report::sessions($this->googlemeet, time(), (int)$this->teacher->id)[$s1];
+        $stored = fn(): array => (array)$DB->get_record(
+            'googlemeet_attendance_sync',
+            ['eventid' => $s1],
+            'matched, participants',
+            MUST_EXIST
+        );
+        $counts = $stored();
 
         $this->setUser($this->teacher);
         $sink = $this->redirectEvents();
@@ -590,8 +597,7 @@ final class attendance_pairing_test extends \advanced_testcase {
         $this->assertInstanceOf(attendance_participant_unlinked::class, $events[0]);
         $this->assertInstanceOf(attendance_participant_linked::class, $events[1]);
         $this->assertSame([$ana, $bruno], array_map(static fn($e): int => (int)$e->relateduserid, $events));
-        $after = report::sessions($this->googlemeet, time(), (int)$this->teacher->id)[$s1];
-        $this->assertEquals([$counts->matched, $counts->participants], [$after->matched, $after->participants]);
+        $this->assertEquals($counts, $stored());
 
         $this->fetch($s2, null, 'Ana Pereira');
         $this->assertSame([$bruno, 'googleuser'], [

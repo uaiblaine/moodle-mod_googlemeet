@@ -1,0 +1,166 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/participation_page
+
+    Participation of an activity (participation.php, below the page heading): the tabs, the figures, the filters and the
+    table or the map of the classes. It works without a script: the filters are a form that reads the page again.
+
+    The *html values and loginpopup are core renderer output and are printed raw; every other value is plain text.
+
+    Example context (json):
+    {
+        "cmid": 3, "formaction": "#", "sesskey": "abc123", "tab": "students",
+        "tabs": [{"name": "Students", "url": "#", "active": true}, {"name": "Classes", "url": "#", "active": false}],
+        "notices": [], "hasloginpopup": false, "loginpopup": "", "hasrows": true, "emptytext": "", "hastiles": true,
+        "tiles": [{"label": "Live", "value": "56%", "sub": "of 15 classes", "warning": false, "url": "", "hasmeter": false,
+                   "percent": 0}],
+        "counttext": "2 students", "hasfilters": true, "hassearch": true, "searchlabel": "Search by name", "search": "",
+        "facets": [{"key": "group", "title": "Group", "any": "Any group", "hasnote": false,
+                    "options": [{"value": "4", "label": "Morning (2)", "selected": false}]}],
+        "filtercount": 1, "orders": [{"value": "name-asc", "label": "Student (ascending)", "selected": true}],
+        "view": "", "haschips": true, "chips": [{"label": "Morning", "url": "#"}], "clearurl": "#",
+        "views": [{"name": "Table", "url": "#", "active": true}, {"name": "Map of classes", "url": "#", "active": false}],
+        "hascolumns": true, "columns": [{"key": "live", "title": "Live", "checked": true}],
+        "returnparams": [{"name": "group", "value": "4"}], "haslisted": true,
+        "legend": [{"state": "live", "icon": "fa-video", "name": "Live"}], "ismap": false, "map": null,
+        "grid": {
+            "headings": [{"title": "Student", "fixed": true, "numeric": false, "sorturl": "#", "ascending": true,
+                          "descending": false, "sorted": true, "helphtml": ""},
+                         {"title": "Live", "fixed": false, "numeric": false, "sorturl": "#", "ascending": false,
+                          "descending": false, "sorted": false, "helphtml": ""}],
+            "rows": [{"cells": [
+                {"title": "Student", "fixed": true, "class": "", "hasvalue": true, "value": "Ana Pérez", "url": "#",
+                 "strong": true, "sub": "", "labels": [], "hasmeter": false, "percent": 0, "none": "", "hasstrip": false,
+                 "strip": [], "striptext": "", "hasaction": false, "action": null},
+                {"title": "Live", "fixed": false, "class": "", "hasvalue": true, "value": "1 of 2", "url": "",
+                 "strong": true, "sub": "", "labels": [], "hasmeter": true, "percent": 50, "none": "", "hasstrip": false,
+                 "strip": [], "striptext": "", "hasaction": false, "action": null}]}]
+        },
+        "rangetext": "1 to 30 of 40", "paginghtml": "", "downloadhtml": ""
+    }
+}}
+<div class="googlemeet-part" id="googlemeet-participation">
+  <ul class="nav nav-tabs googlemeet-part-tabs">
+    {{#tabs}}<li class="nav-item"><a class="nav-link{{#active}} active{{/active}}" href="{{url}}"{{#active}} aria-current="page"{{/active}}>{{name}}</a></li>{{/tabs}}
+  </ul>
+  {{#notices}}{{{html}}}{{/notices}}
+  {{#hasloginpopup}}<div class="alert alert-info">{{#str}} attendance_login_needed, mod_googlemeet {{/str}}{{{loginpopup}}}</div>{{/hasloginpopup}}
+
+  {{^hasrows}}<div class="googlemeet-empty"><p class="googlemeet-empty-title">{{emptytext}}</p></div>{{/hasrows}}
+  {{#hasrows}}
+  {{#hastiles}}<div class="googlemeet-part-tiles">{{#tiles}}{{> mod_googlemeet/participation_tile }}{{/tiles}}</div>{{/hastiles}}
+
+  <div class="googlemeet-part-bar">
+    {{#hasfilters}}
+    <form method="get" action="{{formaction}}" class="googlemeet-part-filters" role="search">
+      <input type="hidden" name="id" value="{{cmid}}">
+      <input type="hidden" name="tab" value="{{tab}}">
+      {{#view}}<input type="hidden" name="view" value="{{view}}">{{/view}}
+      <div class="googlemeet-part-find">
+        <strong class="googlemeet-part-count" role="status">{{counttext}}</strong>
+        {{#hassearch}}
+        <div class="input-group googlemeet-part-search">
+          <input type="search" name="q" value="{{search}}" class="form-control" maxlength="100" aria-label="{{searchlabel}}" placeholder="{{searchlabel}}">
+          <button type="submit" class="btn btn-outline-secondary"><i class="fa fa-search" aria-hidden="true"></i><span class="visually-hidden">{{#str}} search {{/str}}</span></button>
+        </div>
+        {{/hassearch}}
+      </div>
+      <details class="googlemeet-part-details">
+        <summary class="btn btn-outline-secondary btn-sm">{{#str}} filters {{/str}}{{#filtercount}} ({{filtercount}}){{/filtercount}}</summary>
+        <div class="googlemeet-part-facets">
+          {{#facets}}
+          <div class="googlemeet-part-facet">
+            <label for="googlemeet-part-{{key}}">{{title}}</label>
+            <select class="form-select form-select-sm" id="googlemeet-part-{{key}}" name="{{key}}"{{#hasnote}} aria-describedby="googlemeet-part-{{key}}-note"{{/hasnote}}>
+              <option value="">{{any}}</option>
+              {{#options}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/options}}
+            </select>
+            {{#hasnote}}<span class="googlemeet-part-sub" id="googlemeet-part-{{key}}-note">{{#str}} participation_facet_note, mod_googlemeet {{/str}}</span>{{/hasnote}}
+          </div>
+          {{/facets}}
+          <div class="googlemeet-part-facet googlemeet-part-order">
+            <label for="googlemeet-part-order">{{#str}} sortby {{/str}}</label>
+            <select class="form-select form-select-sm" id="googlemeet-part-order" name="order">
+              {{#orders}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/orders}}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">{{#str}} applyfilters {{/str}}</button>
+        </div>
+      </details>
+    </form>
+    {{/hasfilters}}
+    {{^hasfilters}}<strong class="googlemeet-part-count">{{counttext}}</strong>{{/hasfilters}}
+    {{#hascolumns}}
+    <details class="googlemeet-part-details">
+      <summary class="btn btn-outline-secondary btn-sm">{{#str}} participation_columns, mod_googlemeet {{/str}}</summary>
+      <form method="post" action="{{formaction}}" class="googlemeet-part-columns">
+        <input type="hidden" name="id" value="{{cmid}}">
+        <input type="hidden" name="action" value="columns">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        {{#returnparams}}<input type="hidden" name="{{name}}" value="{{value}}">{{/returnparams}}
+        <fieldset>
+          <legend class="visually-hidden">{{#str}} participation_columns, mod_googlemeet {{/str}}</legend>
+          {{#columns}}
+          <div class="form-check">
+            <input type="checkbox" class="form-check-input" id="googlemeet-part-col-{{key}}" name="columns[]" value="{{key}}"{{#checked}} checked{{/checked}}>
+            <label class="form-check-label" for="googlemeet-part-col-{{key}}">{{title}}</label>
+          </div>
+          {{/columns}}
+        </fieldset>
+        <button type="submit" class="btn btn-primary btn-sm">{{#str}} participation_columns_apply, mod_googlemeet {{/str}}</button>
+        <button type="submit" name="reset" value="1" class="btn btn-outline-secondary btn-sm">{{#str}} participation_columns_default, mod_googlemeet {{/str}}</button>
+      </form>
+    </details>
+    {{/hascolumns}}
+    {{#views.0}}
+    <nav class="btn-group btn-group-sm googlemeet-part-views" aria-label="{{#str}} participation_view, mod_googlemeet {{/str}}">
+      {{#views}}<a href="{{url}}" class="btn btn-outline-secondary{{#active}} active{{/active}}"{{#active}} aria-current="true"{{/active}}>{{name}}</a>{{/views}}
+    </nav>
+    {{/views.0}}
+  </div>
+
+  {{#haschips}}
+  <ul class="googlemeet-part-chips" aria-label="{{#str}} participation_in_force, mod_googlemeet {{/str}}">
+    {{#chips}}<li><a href="{{url}}" class="googlemeet-part-chip">{{label}} <i class="fa fa-times" aria-hidden="true"></i><span class="visually-hidden">{{#str}} participation_remove_filter, mod_googlemeet {{/str}}</span></a></li>{{/chips}}
+    <li><a href="{{clearurl}}">{{#str}} clearfilters {{/str}}</a></li>
+  </ul>
+  {{/haschips}}
+
+  {{^haslisted}}
+  <div class="googlemeet-empty">
+    <p class="googlemeet-empty-title">{{#str}} participation_nothing_matches, mod_googlemeet {{/str}}</p>
+    <p class="googlemeet-empty-text">{{#str}} participation_nothing_matches_help, mod_googlemeet {{/str}}</p>
+  </div>
+  {{/haslisted}}
+  {{#haslisted}}
+  {{#legend.0}}
+  <p class="googlemeet-part-legend">
+    {{#legend}}<span class="googlemeet-part-legenditem"><span class="googlemeet-part-mark googlemeet-part-mark--{{state}}" aria-hidden="true">{{#icon}}<i class="fa {{icon}}"></i>{{/icon}}</span> {{name}}</span>{{/legend}}
+    <span class="googlemeet-part-sub">{{#str}} participation_newest_first, mod_googlemeet {{/str}}</span>
+  </p>
+  {{/legend.0}}
+  {{#map}}{{> mod_googlemeet/participation_map }}{{/map}}
+  {{#grid}}{{> mod_googlemeet/participation_grid }}{{/grid}}
+  <div class="googlemeet-part-foot">
+    {{#rangetext}}<span class="googlemeet-part-sub">{{rangetext}}</span>{{/rangetext}}
+    {{{paginghtml}}}
+    {{{downloadhtml}}}
+  </div>
+  {{/haslisted}}
+  {{/hasrows}}
+</div>

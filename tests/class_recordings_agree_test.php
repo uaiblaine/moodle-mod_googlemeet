@@ -20,11 +20,13 @@ use mod_googlemeet\completion\custom_completion;
 use mod_googlemeet\local\class_recordings;
 use mod_googlemeet\local\list_aggregates;
 use mod_googlemeet\local\practice_attempts;
-use mod_googlemeet\local\report_builder;
+use mod_googlemeet\local\participation\cell;
+use mod_googlemeet\local\participation\criteria;
+use mod_googlemeet\local\participation\facts;
+use mod_googlemeet\local\participation\table;
 use mod_googlemeet\output\hero;
 use mod_googlemeet\output\mobile;
 use mod_googlemeet\output\recordings_list;
-use mod_googlemeet\output\report_page;
 use mod_googlemeet\task\notify_new_recordings;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -44,8 +46,8 @@ require_once(__DIR__ . '/fixtures/offline_issuer.php');
 #[CoversClass(hero::class)]
 #[CoversClass(recordings_list::class)]
 #[CoversClass(custom_completion::class)]
-#[CoversClass(report_builder::class)]
-#[CoversClass(report_page::class)]
+#[CoversClass(facts::class)]
+#[CoversClass(table::class)]
 #[CoversClass(mobile::class)]
 #[CoversClass(practice_attempts::class)]
 #[CoversClass(notify_new_recordings::class)]
@@ -174,17 +176,13 @@ final class class_recordings_agree_test extends \advanced_testcase {
     }
 
     /**
-     * Names of the columns and cells of the viewing report for the student.
+     * The students of the participation page, as the current user reads them.
      *
-     * @return array [template context, export table]
+     * @param array $params Request parameters.
+     * @return table
      */
-    private function report(): array {
-        $builder = new report_builder($this->googlemeet, $this->cm, $this->context);
-        $data = $builder->build(0);
-        $page = new report_page($data, $this->googlemeet, $this->cm, $this->context, [
-            'groupid' => 0, 'groups' => [], 'inactive' => 0, 'page' => 0, 'perpage' => 50,
-        ], []);
-        return [$page->export_for_template($GLOBALS['PAGE']->get_renderer('core')), report_builder::export_table($data)];
+    private function report(array $params = []): table {
+        return table::of(new facts($this->googlemeet, $this->cm, $this->context), new criteria($params));
     }
 
     /**
@@ -215,22 +213,31 @@ final class class_recordings_agree_test extends \advanced_testcase {
         $this->assertFalse(custom_completion::watched_percent_met((int)$this->googlemeet->id, (int)$this->student->id, 51));
 
         $this->setUser($this->teacher);
-        [$page, $export] = $this->report();
-        $this->assertSame(2, $page['recordingcount']);
-        $this->assertSame(50, $page['avgpct']);
-        $this->assertSame('1/2', $page['rows'][0]['completedlabel']);
-        $this->assertSame('1/2', $export['rows'][0]['completed']);
-        $this->assertArrayHasKey('rec' . $this->ids['viewed'], $export['columns']);
-        foreach (['hidden', 'extra', 'hiddenextra', 'trashed', 'purged'] as $name) {
-            $this->assertArrayNotHasKey('rec' . $this->ids[$name], $export['columns']);
-        }
-        $this->assertSame(array_keys($export['columns']), array_keys($export['rows'][0]));
-        // The page still shows the class the teacher hid, marked, and no extra.
+        $figures = $this->report()->rows()[$this->student->id]->figures;
+        $this->assertSame([1, 2], [$figures->recordings, $figures->recordingstotal]);
+        $map = $this->report(['view' => 'map'])->file();
+        $this->assertSame(cell::of(1, 2), $map['rows'][0]['total']);
+        // The map has the two classes students can see, and no recording of any other kind.
         $this->assertSame(
-            ['viewed' => false, 'unviewed' => false, 'hidden' => true],
-            array_column($page['headers'], 'hidden', 'name')
+            ['name', 'total', 'r' . $this->ids['unviewed'], 'r' . $this->ids['viewed']],
+            array_keys($map['columns'])
         );
-        $this->assertCount(3, $page['rows'][0]['cells']);
+        $this->assertSame(array_keys($map['columns']), array_keys($map['rows'][0]));
+        // The classes still have the one the teacher hid, marked, and no extra.
+        $hidden = array_map(
+            static fn(\stdClass $row): bool => (bool)$row->class->hidden,
+            $this->report(['tab' => 'classes'])->rows()
+        );
+        // The session the generator made has no recording.
+        $hidden = array_filter($hidden, static fn(string $key): bool => $key[0] === 'r', ARRAY_FILTER_USE_KEY);
+        ksort($hidden);
+        $expected = [
+            'r' . $this->ids['viewed'] => false,
+            'r' . $this->ids['unviewed'] => false,
+            'r' . $this->ids['hidden'] => true,
+        ];
+        ksort($expected);
+        $this->assertSame($expected, $hidden);
     }
 
     /**

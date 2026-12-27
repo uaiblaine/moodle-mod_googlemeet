@@ -335,7 +335,7 @@ class practice_attempts {
      * Per-question answer statistics for the teacher.
      *
      * The callers pass the students the viewer may see, so a count never describes another group:
-     * {@see report_builder::build()} and {@see report_builder::get_fenced_student_ids()}.
+     * {@see \mod_googlemeet\local\participation\facts::students()} and {@see report_builder::get_fenced_student_ids()}.
      *
      * @param int $googlemeetid Activity instance id.
      * @param int|null $recordingid Restrict to one recording.
@@ -390,46 +390,25 @@ class practice_attempts {
     }
 
     /**
-     * Most failed questions per recording, worst first.
+     * The text of each question, short and plain.
      *
-     * @param int $googlemeetid Activity instance id.
-     * @param int $limit Questions per recording.
-     * @param int[]|null $userids As in {@see self::get_question_stats()}.
-     * @return array recordingid => list of stats rows (see get_question_stats()) with 'name' added.
+     * @param int[] $questionids Question ids.
+     * @return string[] Question id => its text, its name when it has none, or that it was deleted.
      */
-    public static function get_most_failed_by_recording(int $googlemeetid, int $limit = 5, ?array $userids = null): array {
+    public static function question_names(array $questionids): array {
         global $DB;
 
-        $byrecording = [];
-        foreach (self::get_question_stats($googlemeetid, null, $userids) as $row) {
-            if ($row['wrong'] > 0) {
-                $byrecording[$row['recordingid']][] = $row;
+        $questions = $DB->get_records_list('question', 'id', $questionids, '', 'id, name, questiontext');
+        $names = [];
+        foreach ($questionids as $questionid) {
+            $question = $questions[$questionid] ?? null;
+            $text = $question ? trim(html_to_text((string)$question->questiontext, 0, false)) : '';
+            if ($text === '' && $question) {
+                $text = (string)$question->name;
             }
+            $names[$questionid] = $text !== '' ? shorten_text($text, 140) : get_string('report_question_deleted', 'googlemeet');
         }
-        $questionids = [];
-        foreach ($byrecording as $recordingid => $rows) {
-            usort($rows, static function ($a, $b) {
-                return [$b['wrong'] / $b['attempts'], $b['wrong'], $a['questionid']]
-                    <=> [$a['wrong'] / $a['attempts'], $a['wrong'], $b['questionid']];
-            });
-            $byrecording[$recordingid] = array_slice($rows, 0, $limit);
-            foreach ($byrecording[$recordingid] as $row) {
-                $questionids[] = $row['questionid'];
-            }
-        }
-        $texts = $questionids ? $DB->get_records_list('question', 'id', $questionids, '', 'id, name, questiontext') : [];
-        foreach ($byrecording as $recordingid => $rows) {
-            foreach ($rows as $i => $row) {
-                $q = $texts[$row['questionid']] ?? null;
-                $text = $q ? trim(html_to_text((string)$q->questiontext, 0, false)) : '';
-                if ($text === '' && $q) {
-                    $text = (string)$q->name;
-                }
-                $byrecording[$recordingid][$i]['name'] = $text !== '' ? shorten_text($text, 140)
-                    : get_string('report_question_deleted', 'googlemeet');
-            }
-        }
-        return $byrecording;
+        return $names;
     }
 
     /**

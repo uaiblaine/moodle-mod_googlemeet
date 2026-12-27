@@ -70,7 +70,6 @@ final class attendance_page_test extends \advanced_testcase {
     private function page(bool $canmanage, array $rows, ?\stdClass $sync = null): attendance_page {
         return new attendance_page(
             $this->cm,
-            [$this->session->id => $this->session],
             $this->session,
             $sync,
             $rows,
@@ -161,25 +160,23 @@ final class attendance_page_test extends \advanced_testcase {
     }
 
     /**
-     * The page of a session leads with it and its students have a title; the list to choose another session comes after.
+     * The page of a session leads with it, after the way back to the list of classes, and its students have a title.
      */
     public function test_the_session_leads(): void {
         global $PAGE;
         $html = $PAGE->get_renderer('core')->render($this->page(true, $this->rows()));
         $order = [
+            '/mod/googlemeet/participation.php?id=77&amp;tab=classes"',
             '<h3>' . $this->page(true, $this->rows())->export_for_template($PAGE->get_renderer('core'))['session']['heading'],
             'class="googlemeet-attendance-actions"',
             '>' . get_string('attendance_students', 'googlemeet') . '</h4>',
             'googlemeet-attendance-table',
-            'id="googlemeet-attendance-list"',
-            'googlemeet-attendance-sessions',
         ];
         $positions = array_map(static fn($text) => strpos($html, $text), $order);
         $this->assertNotContains(false, $positions);
         $sorted = $positions;
         sort($sorted);
         $this->assertSame($sorted, $positions);
-        $this->assertStringContainsString('href="#googlemeet-attendance-list"', $html);
     }
 
     /**
@@ -189,7 +186,6 @@ final class attendance_page_test extends \advanced_testcase {
         global $PAGE;
         $page = new attendance_page(
             $this->cm,
-            [$this->session->id => $this->session],
             $this->session,
             null,
             $this->rows(),
@@ -199,7 +195,6 @@ final class attendance_page_test extends \advanced_testcase {
             '',
             '',
             [],
-            [],
             true
         );
         $html = $PAGE->get_renderer('core')->render($page);
@@ -208,7 +203,6 @@ final class attendance_page_test extends \advanced_testcase {
             $html
         );
         $this->assertStringNotContainsString('googlemeet-attendance-actions', $html);
-        $this->assertGreaterThan(strpos($html, 'googlemeet-attendance-pair"'), strpos($html, 'googlemeet-attendance-sessions'));
     }
 
     /**
@@ -315,7 +309,6 @@ final class attendance_page_test extends \advanced_testcase {
         foreach ([false, true] as $pairview) {
             $page = new attendance_page(
                 $this->cm,
-                [$this->session->id => $this->session],
                 $this->session,
                 null,
                 $rows,
@@ -325,7 +318,6 @@ final class attendance_page_test extends \advanced_testcase {
                 '',
                 '',
                 $staff,
-                [],
                 $pairview
             );
             $html = $PAGE->get_renderer('core')->render($page);
@@ -337,29 +329,18 @@ final class attendance_page_test extends \advanced_testcase {
     }
 
     /**
-     * Empty states: no past session shows the notice and no table; a session without rows shows its status
-     * (with the error message) but no table and no export.
+     * With nobody to show, the page still says how the reading went, in plain text.
      */
-    public function test_empty_states(): void {
+    public function test_nobody_to_show(): void {
         global $PAGE;
         $output = $PAGE->get_renderer('core');
-        $page = new attendance_page($this->cm, [], null, null, [], true, [], [], '', '');
-        $data = $page->export_for_template($output);
-        $this->assertFalse($data['hassessions']);
-        $this->assertStringContainsString(get_string('attendance_no_sessions', 'googlemeet'), $data['nosessionshtml']);
-        $html = $output->render($page);
-        $this->assertStringNotContainsString('<table', $html);
-
         $sync = (object)['status' => service::STATUS_ERROR, 'message' => 'Quota <exceeded>'];
         $html = $output->render($this->page(true, [], $sync));
-        $this->assertStringContainsString('googlemeet-attendance-sessions', $html);
-        $this->assertStringNotContainsString('googlemeet-attendance-table', $html);
+        $this->assertStringNotContainsString('<table', $html);
         $this->assertStringContainsString(
             'googlemeet-status--danger">' . get_string('attendance_status_error', 'googlemeet')
                 . '</span> Quota &lt;exceeded&gt;',
             $html
         );
-        // The selected session is shown in bold, the others as links.
-        $this->assertMatchesRegularExpression('~<td class="cell c0"><strong>[^<]+</strong></td>~', $html);
     }
 }

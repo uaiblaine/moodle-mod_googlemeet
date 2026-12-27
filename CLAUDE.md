@@ -92,7 +92,7 @@ classes/rest.php             \core\oauth2\rest endpoints for Calendar/Drive/Meet
 classes/gemini_client.php    Gemini REST + File API upload (core \curl::put, see gotchas)
 classes/ai_service.php       analysis orchestration; classes/question_service.php practice questions
 classes/external.php         legacy WS class (mod_googlemeet_external); classes/external/* newer WS
-classes/local/               sync_manager, calendar_sync, attendance/*, ai_review, report_builder,
+classes/local/               sync_manager, calendar_sync, attendance/*, participation/*, ai_review, report_builder,
                              recording_cleanup (cascade delete, trash), reminders, impersonation,
                              recordings, recording_locator (Meet records, session windows, placement),
                              recording_sharing (the Drive link permission), recording_link + drive_videos
@@ -194,6 +194,10 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
   of a file takes the mark any row of it has (`recordings::row_from_file()`), one deleted for good included.
 - `classes/local/http.php` makes every outbound client of the plugin's own (certificate, https, time and size limits).
 - `classes/local/class_recordings.php` is the one answer to "is this a class students can see".
+- "Was this student present in this class?" is asked of `classes/local/attendance/presence.php` alone. A class not read, or before the
+  student was here, is never an absence.
+- The participation page is made of `participation/facts.php`, which leaves out once the people a viewer may not see; a column or a
+  filter somebody may not have is not in their `table`, so that nobody can sort, count, search or download by it. The page needs no script.
 - The activity declares FEATURE_GROUPS/GROUPINGS false: `cm->groupmode` is always 0, so group fences
   read the COURSE group mode (`report_builder::is_fenced()`).
 - `install.xml` must never declare `DEFAULT=""` on a `char NOT NULL` column: XMLDB prints a
@@ -221,7 +225,7 @@ are numbered in the `20260420XX` namespace above `2026042000` (the first is `202
 - A form help or setting description follows the fleet's help shape, in `en` and `pt_br`
   (`tests/help_texts_test.php`), and is changed in the same commit as the behaviour it describes.
 - Every `googlemeet/<name>` setting is read by code and named in the README (same test file).
-- en says "organiser", "session" on the teacher's side and "class" for a recorded one; pt_br says "aula",
+- en says "organiser", "session" on the teacher's side and "class" for a recorded one, and "class" for both in the participation; pt_br says "aula",
   "gravação", "organizador", "Google Agenda", "análise de IA" and "questões", and keeps "sessão" for a login.
 
 ## Testing notes

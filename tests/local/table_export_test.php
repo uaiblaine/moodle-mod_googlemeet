@@ -17,6 +17,9 @@
 namespace mod_googlemeet\local;
 
 use mod_googlemeet\local\attendance\report;
+use mod_googlemeet\local\participation\criteria;
+use mod_googlemeet\local\participation\facts;
+use mod_googlemeet\local\participation\table;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -30,7 +33,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 #[CoversClass(table_export::class)]
 #[CoversClass(report::class)]
-#[CoversClass(report_builder::class)]
+#[CoversClass(table::class)]
 final class table_export_test extends \advanced_testcase {
     /** @var string A name that is markup, holds an ampersand and points at another server. */
     private const HOSTILE = 'Ana & <img src="https://attacker.example/x.png"><b>Bold</b>';
@@ -41,13 +44,13 @@ final class table_export_test extends \advanced_testcase {
      * @return array[]
      */
     public static function table_provider(): array {
-        return ['attendance' => ['attendance'], 'viewing report' => ['viewing']];
+        return ['attendance' => ['attendance'], 'participation' => ['participation']];
     }
 
     /**
      * Build one export table.
      *
-     * @param string $which attendance or viewing.
+     * @param string $which attendance or participation.
      * @return array ['columns' => [...], 'rows' => [...]]
      */
     private function table(string $which): array {
@@ -56,21 +59,29 @@ final class table_export_test extends \advanced_testcase {
                 'meetname' => self::HOSTILE, 'roles' => self::HOSTILE, 'timejoined' => 0, 'timeleft' => 0,
                 'durationseconds' => 60, 'sessions' => 1]]);
         }
-        $user = $this->getDataGenerator()->create_user();
+        global $DB;
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $module = $generator->create_module('googlemeet', ['course' => $course->id]);
         // As another writer than the profile form left them: an import, a directory sync, an older version.
-        $user->firstname = $user->department = self::HOSTILE;
-        return report_builder::export_table([
-            'recordings' => [7 => (object)['id' => 7, 'name' => self::HOSTILE, 'createdtime' => 86400]],
-            'rows' => [['user' => $user, 'completed' => 0, 'lastaccess' => 0, 'cells' => [7 => [
-                'opened' => true, 'completed' => false, 'marked' => false, 'leftseconds' => 180, 'timemodified' => 0,
-            ]]]],
-        ], ['department']);
+        $DB->set_field('user', 'firstname', self::HOSTILE, ['id' => $generator->create_and_enrol($course, 'student')->id]);
+        $generator->get_plugin_generator('mod_googlemeet')->create_recording(
+            ['googlemeetid' => $module->id, 'name' => self::HOSTILE, 'createdtime' => 86400]
+        );
+        $this->setAdminUser();
+        $facts = new facts(
+            $DB->get_record('googlemeet', ['id' => $module->id], '*', MUST_EXIST),
+            get_coursemodule_from_instance('googlemeet', $module->id, $course->id, false, MUST_EXIST),
+            \context_module::instance($module->cmid)
+        );
+        // The map: the name of the recording is a heading, and the name of the student a cell.
+        return table::of($facts, new criteria(['view' => 'map']))->file();
     }
 
     /**
      * What the plugin sends in a data format.
      *
-     * @param string $which attendance or viewing.
+     * @param string $which attendance or participation.
      * @param string $dataformat Data format.
      * @return string
      */
@@ -88,7 +99,7 @@ final class table_export_test extends \advanced_testcase {
     /**
      * No cell or heading is markup in the HTML export; the CSV one keeps the plain text.
      *
-     * @param string $which attendance or viewing.
+     * @param string $which attendance or participation.
      */
     #[DataProvider('table_provider')]
     public function test_html_is_escaped_and_csv_is_plain(string $which): void {
@@ -98,8 +109,8 @@ final class table_export_test extends \advanced_testcase {
         $this->assertStringNotContainsString('<b>', $html);
         $this->assertStringContainsString('Ana &amp; &lt;img', $html);
         $this->assertStringNotContainsString('&amp;amp;', $html);
-        if ($which === 'viewing') {
-            $this->assertMatchesRegularExpression('~<th>Ana &amp; &lt;img[^<]*</th>~', $html);
+        if ($which === 'participation') {
+            $this->assertMatchesRegularExpression('~<th>[^<]* · Ana &amp; Bold</th>~', $html);
         }
 
         $csv = $this->export($which, 'csv');
@@ -110,7 +121,7 @@ final class table_export_test extends \advanced_testcase {
     /**
      * The cells core's PDF writer is handed hold no markup; its headings, which it prints as plain text, stay plain.
      *
-     * @param string $which attendance or viewing.
+     * @param string $which attendance or participation.
      */
     #[DataProvider('table_provider')]
     public function test_pdf_cells_are_escaped(string $which): void {

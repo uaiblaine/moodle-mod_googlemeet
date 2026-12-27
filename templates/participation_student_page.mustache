@@ -1,0 +1,64 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_googlemeet/participation_student_page
+
+    One student of the participation page, class by class, newest first. Every value is plain text.
+
+    Example context (json):
+    {
+        "backurl": "#", "name": "Ana Pérez", "profileurl": "#", "groups": "Morning",
+        "identity": [{"name": "Email address", "value": "ana@example.com"}], "last": "1/10/26, 10:00", "period": "",
+        "tiles": [{"label": "Live", "value": "1 of 2", "sub": "", "warning": false, "url": "", "hasmeter": true, "percent": 50}],
+        "haslive": true, "headings": [{"title": "Class"}], "hasrows": true,
+        "rows": [{"cells": [
+            {"title": "Class", "fixed": true, "class": "", "hasvalue": true, "value": "Tue. 22 Dec. 2026 19:00",
+             "url": "#", "strong": false, "sub": "Climate", "labels": [], "hasmeter": false, "percent": 0, "none": "",
+             "hasstrip": false, "strip": [], "striptext": "", "hasaction": false, "action": null}]}]
+    }
+}}
+<div class="googlemeet-part" id="googlemeet-participation">
+  <p><a href="{{backurl}}">{{#str}} participation_any_student, mod_googlemeet {{/str}}</a></p>
+  <h2>{{name}}</h2>
+  <dl class="googlemeet-part-about">
+    {{#groups}}<div><dt>{{#str}} group {{/str}}</dt><dd>{{groups}}</dd></div>{{/groups}}
+    {{#identity}}<div><dt>{{name}}</dt><dd>{{value}}</dd></div>{{/identity}}
+    <div><dt>{{#str}} participation_col_last, mod_googlemeet {{/str}}</dt><dd>{{last}}</dd></div>
+    {{#period}}<div><dt>{{#str}} participation_facet_period, mod_googlemeet {{/str}}</dt><dd>{{period}}</dd></div>{{/period}}
+    <div><dt class="visually-hidden">{{#str}} profile {{/str}}</dt><dd><a href="{{profileurl}}">{{#str}} viewprofile {{/str}}</a></dd></div>
+  </dl>
+  <div class="googlemeet-part-tiles">{{#tiles}}{{> mod_googlemeet/participation_tile }}{{/tiles}}</div>
+  {{^hasrows}}<div class="googlemeet-empty"><p class="googlemeet-empty-title">{{#str}} participation_empty_classes, mod_googlemeet {{/str}}</p></div>{{/hasrows}}
+  {{#hasrows}}
+  <div class="googlemeet-part-frame" tabindex="0" role="region" aria-label="{{name}}">
+    <table class="table googlemeet-part-grid">
+      <caption class="visually-hidden">{{name}}</caption>
+      <thead><tr>{{#headings}}<th scope="col">{{title}}</th>{{/headings}}</tr></thead>
+      <tbody>
+        {{#rows}}
+        <tr>
+          {{#cells}}
+          {{#fixed}}<th scope="row" class="googlemeet-part-fixed">{{> mod_googlemeet/participation_cell }}</th>{{/fixed}}
+          {{^fixed}}<td data-label="{{title}}">{{> mod_googlemeet/participation_cell }}</td>{{/fixed}}
+          {{/cells}}
+        </tr>
+        {{/rows}}
+      </tbody>
+    </table>
+  </div>
+  {{/hasrows}}
+</div>

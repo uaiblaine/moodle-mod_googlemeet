@@ -16,12 +16,13 @@
 
 namespace mod_googlemeet;
 
+use mod_googlemeet\local\participation\criteria;
+use mod_googlemeet\local\participation\facts;
 use mod_googlemeet\local\recording_progress;
-use mod_googlemeet\local\report_builder;
 use mod_googlemeet\output\hero;
+use mod_googlemeet\output\participation_student_page;
 use mod_googlemeet\output\recording_hub;
 use mod_googlemeet\output\recordings_list;
-use mod_googlemeet\output\report_page;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 defined('MOODLE_INTERNAL') || die();
@@ -40,7 +41,7 @@ require_once(__DIR__ . '/fixtures/offline_issuer.php');
 #[CoversClass(hero::class)]
 #[CoversClass(recording_hub::class)]
 #[CoversClass(recordings_list::class)]
-#[CoversClass(report_page::class)]
+#[CoversClass(participation_student_page::class)]
 final class progress_wording_test extends \advanced_testcase {
     use offline_issuer;
 
@@ -118,13 +119,11 @@ final class progress_wording_test extends \advanced_testcase {
         }
 
         $this->setUser($teacher);
-        $builder = new report_builder($googlemeet, $cm, $context);
-        $page = new report_page($builder->build(0), $googlemeet, $cm, $context, [
-            'groupid' => 0, 'groups' => [], 'inactive' => false, 'page' => 0, 'perpage' => 50,
-        ], []);
+        $facts = new facts($googlemeet, $cm, $context);
+        $page = new participation_student_page($facts, new criteria(), $facts->students()[$student->id]);
         $html = $render(function () use ($page): void {
             global $OUTPUT;
-            echo $OUTPUT->render_from_template('mod_googlemeet/report_page', $page->export_for_template($OUTPUT));
+            echo $OUTPUT->render_from_template('mod_googlemeet/participation_student_page', $page->export_for_template($OUTPUT));
         });
         $this->assertStringContainsString($left, $html);
         $this->assertDoesNotMatchRegularExpression('/>\s*39\s*%?\s*</', $html);

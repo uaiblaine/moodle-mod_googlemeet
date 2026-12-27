@@ -17,6 +17,9 @@
 namespace mod_googlemeet;
 
 use mod_googlemeet\local\practice_attempts;
+use mod_googlemeet\local\participation\criteria;
+use mod_googlemeet\local\participation\facts;
+use mod_googlemeet\local\participation\table;
 use mod_googlemeet\local\report_builder;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -79,9 +82,9 @@ final class report_group_scope_test extends \advanced_testcase {
 
         $builder = new report_builder($googlemeet, $cm, $context);
         $this->assertSame([], $builder->get_allowed_groups($course, (int)$teacher->id));
-        $this->assertSame(0, $builder->build(0)['totalstudents']);
-        $this->assertSame(0, $builder->build((int)$groupa->id)['totalstudents']);
-        $this->assertSame([], report_builder::export_table($builder->build(0))['rows']);
+        $this->assertSame([], $builder->get_students());
+        $this->assertSame([], $builder->get_students((int)$groupa->id));
+        $this->assertSame([], $this->table($googlemeet, $cm, $context)->file()['rows']);
     }
 
     /**
@@ -98,10 +101,10 @@ final class report_group_scope_test extends \advanced_testcase {
 
         $builder = new report_builder($googlemeet, $cm, $context);
         $this->assertSame([(int)$groupa->id], array_keys($builder->get_allowed_groups($course, (int)$teacher->id)));
-        $this->assertSame([(int)$studenta->id], array_keys($builder->build(0)['rows']));
-        $this->assertSame([(int)$studenta->id], array_keys($builder->build((int)$groupa->id)['rows']));
-        $this->assertArrayNotHasKey((int)$studentb->id, $builder->build((int)$groupb->id)['rows']);
-        $this->assertSame(0, $builder->build((int)$groupb->id)['totalstudents']);
+        $this->assertSame([(int)$studenta->id], array_keys($builder->get_students()));
+        $this->assertSame([(int)$studenta->id], array_keys($builder->get_students((int)$groupa->id)));
+        $this->assertSame([], $builder->get_students((int)$groupb->id));
+        $this->assertSame([(int)$studenta->id], array_keys($this->table($googlemeet, $cm, $context)->rows()));
     }
 
     /**
@@ -116,11 +119,11 @@ final class report_group_scope_test extends \advanced_testcase {
 
         $builder = new report_builder($googlemeet, $cm, $context);
         $this->assertSame([], $builder->get_allowed_groups($course, (int)$teacher->id));
-        $this->assertSame(0, $builder->build(0)['totalstudents']);
+        $this->assertSame([], $builder->get_students());
 
         $this->getDataGenerator()->create_group_member(['groupid' => $groupa->id, 'userid' => $teacher->id]);
-        $this->assertSame([(int)$studenta->id], array_keys($builder->build(0)['rows']));
-        $this->assertSame(0, $builder->build((int)$groupb->id)['totalstudents']);
+        $this->assertSame([(int)$studenta->id], array_keys($builder->get_students()));
+        $this->assertSame([], $builder->get_students((int)$groupb->id));
     }
 
     /**
@@ -133,7 +136,7 @@ final class report_group_scope_test extends \advanced_testcase {
         $this->setUser($teacher);
 
         $builder = new report_builder($googlemeet, $cm, $context);
-        $this->assertSame(0, $builder->build(0)['totalstudents']);
+        $this->assertSame([], $builder->get_students());
     }
 
     /**
@@ -146,7 +149,7 @@ final class report_group_scope_test extends \advanced_testcase {
         $this->setUser($teacher);
 
         $builder = new report_builder($googlemeet, $cm, $context);
-        $this->assertSame(3, $builder->build(0)['totalstudents']);
+        $this->assertCount(3, $builder->get_students());
     }
 
     /**
@@ -172,21 +175,22 @@ final class report_group_scope_test extends \advanced_testcase {
             $DB->set_field('course_modules', 'availability', $availability, ['id' => $cm->id]);
             rebuild_course_cache($course->id, true);
         };
-        $listed = function (int $groupid = 0) use ($googlemeet, $cm, $context): array {
-            return array_keys((new report_builder($googlemeet, $cm, $context))->build($groupid)['rows']);
+        $listed = function (string $group = '') use ($googlemeet, $cm, $context): array {
+            return array_keys($this->table($googlemeet, $cm, $context, ['group' => $group])->matching());
         };
+        $watched = fn(): int => array_sum(array_map(
+            static fn(\stdClass $row): int => $row->figures->recordings,
+            $this->table($googlemeet, $cm, $context)->rows()
+        ));
 
         $this->setUser($editing);
         $this->assertEqualsCanonicalizing([(int)$studenta->id, (int)$studentb->id, (int)$studentnone->id], $listed());
 
         $restrict((int)$groupa->id);
         $this->assertSame([(int)$studenta->id], $listed());
-        $this->assertSame([], $listed((int)$groupb->id));
-        $data = (new report_builder($googlemeet, $cm, $context))->build();
-        $this->assertSame(1, $data['totalstudents']);
-        $this->assertSame([(int)$studenta->id], $data['studentids']);
-        $this->assertSame(0, $data['recordingstats'][$recording->id]['completed']);
-        $this->assertCount(1, report_builder::export_table($data)['rows']);
+        $this->assertSame([(int)$studenta->id], $listed((string)$groupb->id), 'A group with nobody left is no filter.');
+        $this->assertSame(0, $watched());
+        $this->assertCount(1, $this->table($googlemeet, $cm, $context)->file()['rows']);
 
         // The counts beside each recording, for a teacher of both groups.
         $this->setUser($both);
@@ -195,8 +199,7 @@ final class report_group_scope_test extends \advanced_testcase {
         $this->setUser($editing);
         $restrict((int)$groupb->id);
         $this->assertSame([(int)$studentb->id], $listed());
-        $data = (new report_builder($googlemeet, $cm, $context))->build();
-        $this->assertSame(1, $data['recordingstats'][$recording->id]['completed']);
+        $this->assertSame(1, $watched());
     }
 
     /**
@@ -204,7 +207,7 @@ final class report_group_scope_test extends \advanced_testcase {
      * report's rows: a teacher fenced to group A reads nothing of group B, on any page.
      */
     public function test_question_statistics_follow_the_fence(): void {
-        global $DB, $PAGE;
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
         $this->configure_offline_issuer();
@@ -231,20 +234,11 @@ final class report_group_scope_test extends \advanced_testcase {
         $groupless = $gen->create_and_enrol($course, 'teacher');
         $editing = $gen->create_and_enrol($course, 'editingteacher');
 
-        $PAGE->set_url('/mod/googlemeet/report.php', ['id' => $cm->id]);
-        $attempts = function (int $groupid = 0) use ($googlemeet, $cm, $context): array {
-            $builder = new report_builder($googlemeet, $cm, $context);
-            $page = new output\report_page($builder->build($groupid), $googlemeet, $cm, $context, [
-                'groupid' => $groupid, 'groups' => [], 'inactive' => 0, 'page' => 0, 'perpage' => 50,
-            ], []);
-            $sections = $page->export_for_template($GLOBALS['PAGE']->get_renderer('core'))['failedsections'];
-            return array_column($sections[0]['items'] ?? [], 'detail');
-        };
-        $detail = fn(int $n, int $users) => get_string(
-            'report_failed_detail',
-            'googlemeet',
-            ['wrong' => $n, 'attempts' => $n, 'users' => $users]
-        );
+        // What each question of the page was answered: answers, wrong ones and students.
+        $attempts = fn(string $group = ''): array => array_values(array_map(
+            static fn(\stdClass $row): array => [$row->answers, $row->wrong, $row->students],
+            $this->table($googlemeet, $cm, $context, ['tab' => 'questions', 'group' => $group])->rows()
+        ));
         $counts = function () use ($googlemeet, $cm, $context, $recording): array {
             $PAGE = new \moodle_page();
             $PAGE->set_url('/mod/googlemeet/view.php', ['id' => $cm->id]);
@@ -265,8 +259,8 @@ final class report_group_scope_test extends \advanced_testcase {
         ));
 
         $this->setUser($fenced);
-        $this->assertSame([$detail(1, 1)], $attempts());
-        $this->assertSame([], $attempts((int)$groupb->id), 'Asking for the other group shows nothing.');
+        $this->assertSame([[1, 1, 1]], $attempts());
+        $this->assertSame([[1, 1, 1]], $attempts((string)$groupb->id), 'Asking for the other group widens nothing.');
         [$hub, $list] = $counts();
         $this->assertStringContainsString($label(1, 1), $hub);
         $this->assertStringContainsString(get_string('list_teacherstats_opened_one', 'googlemeet', 1), $list);
@@ -279,11 +273,24 @@ final class report_group_scope_test extends \advanced_testcase {
 
         // Control: a teacher with every group reads them all, or one group's when it is chosen.
         $this->setUser($editing);
-        $this->assertSame([$detail(3, 2)], $attempts());
-        $this->assertSame([$detail(2, 1)], $attempts((int)$groupb->id));
+        $this->assertSame([[3, 3, 2]], $attempts());
+        $this->assertSame([[2, 2, 1]], $attempts((string)$groupb->id));
         [$hub, $list] = $counts();
         $this->assertStringContainsString($label(3, 2), $hub);
         $this->assertStringContainsString(get_string('list_teacherstats_opened', 'googlemeet', 2), $list);
+    }
+
+    /**
+     * A table of the participation page, as the current user reads it.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $cm Course-module.
+     * @param \context_module $context Context of the activity.
+     * @param array $params Request parameters.
+     * @return table
+     */
+    private function table(\stdClass $googlemeet, \stdClass $cm, \context_module $context, array $params = []): table {
+        return table::of(new facts($googlemeet, $cm, $context), new criteria($params));
     }
 
     /**

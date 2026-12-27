@@ -632,24 +632,12 @@ function googlemeet_extend_settings_navigation(settings_navigation $settingsnav,
     }
     if (has_capability('mod/googlemeet:viewreports', $context)) {
         $googlemeetnode->add(
-            get_string('report_title', 'googlemeet'),
-            new moodle_url('/mod/googlemeet/report.php', ['id' => $cm->id]),
+            get_string('participation_title', 'googlemeet'),
+            new moodle_url('/mod/googlemeet/participation.php', ['id' => $cm->id]),
             navigation_node::TYPE_SETTING,
             null,
-            'mod_googlemeet_report',
+            'mod_googlemeet_participation',
             new pix_icon('i/report', '')
-        );
-    }
-    // Attendance read from Google Meet: shown when the site enables it; attendance.php explains a
-    // missing activity opt-in.
-    if (has_capability('mod/googlemeet:viewreports', $context) && \mod_googlemeet\local\attendance\scope::site_enabled()) {
-        $googlemeetnode->add(
-            get_string('attendance_title', 'googlemeet'),
-            new moodle_url('/mod/googlemeet/attendance.php', ['id' => $cm->id]),
-            navigation_node::TYPE_SETTING,
-            null,
-            'mod_googlemeet_attendance',
-            new pix_icon('i/users', '')
         );
     }
     $record = $settingsnav->get_page()->activityrecord;

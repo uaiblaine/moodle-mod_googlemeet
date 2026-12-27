@@ -34,6 +34,7 @@ use core_privacy\local\request\writer;
 use mod_googlemeet\local\google_account_links;
 use mod_googlemeet\local\google_accounts;
 use mod_googlemeet\local\meeting_guests;
+use mod_googlemeet\local\participation\column_choice;
 use mod_googlemeet\local\recording_format;
 
 /**
@@ -49,7 +50,7 @@ class provider implements
         // This plugin is a core_user_data_provider.
     \core_privacy\local\request\plugin\provider,
 
-        // This plugin stores user preferences (per recording: last jump, key points; site-wide: recordings layout).
+        // This plugin stores user preferences (per recording: last jump, key points; site-wide: recordings layout, columns).
     \core_privacy\local\request\user_preference_provider {
     /** @var string Prefix of the per-recording "last jump" user preference. */
     const LASTJUMP_PREFIX = 'mod_googlemeet_lastjump_';
@@ -282,6 +283,10 @@ class provider implements
         $collection->add_user_preference(
             self::RECORDINGSVIEW_PREFERENCE,
             'privacy:metadata:preference:recordingsview'
+        );
+        $collection->add_user_preference(
+            column_choice::PREFERENCE,
+            'privacy:metadata:preference:participationcolumns'
         );
 
         // Attendance read from the Google Meet REST API.
@@ -1040,6 +1045,15 @@ class provider implements
                 self::RECORDINGSVIEW_PREFERENCE,
                 $recordingsview,
                 get_string('privacy:metadata:preference:recordingsview', 'mod_googlemeet')
+            );
+        }
+        $columns = get_user_preferences(column_choice::PREFERENCE, null, $userid);
+        if ($columns !== null) {
+            writer::export_user_preference(
+                'mod_googlemeet',
+                column_choice::PREFERENCE,
+                $columns,
+                get_string('privacy:metadata:preference:participationcolumns', 'mod_googlemeet')
             );
         }
         $kppreferences = $DB->get_records_select(
