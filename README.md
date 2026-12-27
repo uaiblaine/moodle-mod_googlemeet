@@ -369,6 +369,7 @@ chmod +x /usr/local/bin/yt-dlp
 | `\mod_googlemeet\task\check_stale_recurrence` | Mondays 04:00 | Alert administrators about recurrences with no recordings |
 | `\mod_googlemeet\task\purge_trash` | daily 03:xx | Purge recordings a teacher trashed, after `trashretentiondays` |
 | `\mod_googlemeet\task\fetch_attendance` | every 30 min | Read attendance (does nothing while attendance is off) |
+| `\mod_googlemeet\task\forget_attendance_passes` | daily 04:xx | Empty each entry and exit of the attendance after `attendancepassdays` |
 
 Adhoc tasks: background Drive sync, recording enrichment (notes and transcripts), video analysis,
 question generation, new-recording notifications, Calendar update and delete.
@@ -466,7 +467,7 @@ activity modules.
 - AI (Gemini): `enableai` (default off), `geminiapikey`, `aimodel`, `aicontext`,
   `ai_autogenerate`, `requireaireview` (default on), `aisafetythreshold`, `aistuckminutes`,
   `subtitlelanguage`, `ytdlppath`.
-- Attendance: `attendanceenabled` (default off).
+- Attendance: `attendanceenabled` (default off), `attendancepassdays` (days each entry and exit is kept, default 180, 0 = always).
 
 The sync status page (*Site administration > Plugins > Activity modules > Google Meet sync
 status*, `moodle/site:config`) lists failed automatic syncs, stuck AI analyses, failed Calendar
@@ -513,7 +514,7 @@ deletes its rows in every table, its files and its recording preferences.
 | `googlemeet_recording_progress` | Per user and recording: seconds viewed, "Mark as viewed", last view time | The recording is purged, a course reset, or a privacy deletion |
 | `googlemeet_practice_attempts` | Per user: each practice answer and whether it was right | The recording is purged, a course reset, or a privacy deletion |
 | `googlemeet_sync_log` | Operational log of Drive and Calendar syncs and of question generations, e-mail addresses masked, no user ids | 60 days (purged when a new run is logged) |
-| `googlemeet_attendance` | Meet participants of a session: the matched Moodle user, display name, Google id, e-mail, join and leave times | A refetch of the session, a course reset, or a privacy deletion |
+| `googlemeet_attendance` | Meet participants of a session: the matched Moodle user, display name, Google id, e-mail, first join and last leave, each entry and exit (`spans`), and whether the user ran the class when it was read (`isstaff`) | A refetch of the session, a course reset, or a privacy deletion; `spans` is emptied after `attendancepassdays` days (180) |
 | `googlemeet_attendance_sync` | Per-session state of the attendance fetch (counts, last error) | The session or the activity is deleted |
 
 User preferences: `mod_googlemeet_lastjump_<recordingid>` (last jump point),

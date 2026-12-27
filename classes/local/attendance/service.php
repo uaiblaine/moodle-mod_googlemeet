@@ -66,6 +66,12 @@ class service {
     public const FETCH_DELAY = 30 * MINSECS;
     /** @var int Sessions that ended earlier than this are not queued automatically. */
     public const LOOKBACK = 7 * DAYSECS;
+    /** @var int Seconds after the start of a session from which Google, which keeps a meeting for 30 days, may lack one of it. */
+    public const MEETINGS_KEPT = 29 * DAYSECS;
+    /** @var int Default days the passes of each person are kept (googlemeet/attendancepassdays). */
+    public const DEFAULT_PASS_DAYS = 180;
+    /** @var string Message of a session read again when Google no longer has all of its meetings. */
+    public const MESSAGE_KEPT = 'Google no longer has every meeting of this session: the attendance read before was kept.';
     /** @var int Seconds a write waits for the activity's lock, which is never held during a call to Google. */
     public const LOCK_TIMEOUT = 10;
     /** @var int Seconds two joins may overlap and still be one person whose connection dropped and came back. */
@@ -170,6 +176,9 @@ class service {
     /**
      * Fetch rows due now, grouped by activity id.
      *
+     * A session already read is due only when its row names a next attempt: it is read once more for the passes it
+     * lacks ({@see self::complete()}).
+     *
      * @param int $now Current time.
      * @return array googlemeetid => sync rows (with eventdate and duration).
      */
@@ -181,7 +190,7 @@ class service {
                   JOIN {googlemeet_events} ge ON ge.id = s.eventid
                   JOIN {googlemeet} gm ON gm.id = s.googlemeetid
                  WHERE gm.attendanceenabled = 1
-                   AND s.status <> :done
+                   AND (s.status <> :done OR s.nextattempt > 0)
                    AND s.attempts < :max
                    AND s.nextattempt <= :now
               ORDER BY s.googlemeetid, ge.eventdate";
@@ -254,7 +263,8 @@ class service {
      * The state is read again under the lock. When it is no longer the one the attempt started from (a
      * new read was asked, the session was emptied by a reset or an erasure, the session or the opt-in
      * is gone) the attempt is dropped: it would undo what somebody did meanwhile. The counts change only with a
-     * read: attendance stored before a failed one stays, and so do its counts.
+     * read: attendance stored before a failed one stays, and so do its counts. So it does before a read that no longer
+     * finds every meeting of an old session ({@see self::lacks_meetings()}).
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass $sync Sync row the attempt started from.
@@ -297,6 +307,17 @@ class service {
             if (!$DB->get_field('googlemeet', 'attendanceenabled', ['id' => $googlemeet->id])) {
                 return $current->status;
             }
+            if ($current->status === self::STATUS_DONE) {
+                return self::complete($googlemeet, $current, $read, $now);
+            }
+            if (
+                in_array($status, [self::STATUS_DONE, self::STATUS_NODATA], true)
+                    && self::lacks_meetings($sync, (int)$current->conferences, (int)($read['conferences'] ?? 0), $now)
+            ) {
+                $read = null;
+                $status = self::STATUS_DONE;
+                $message = self::MESSAGE_KEPT;
+            }
             $counts = [];
             if ($read !== null) {
                 try {
@@ -319,6 +340,156 @@ class service {
             ]));
             return $status;
         });
+    }
+
+    /**
+     * Whether a read of an old session found fewer meetings than the one its attendance comes from.
+     *
+     * Google deletes each meeting 30 days after it ended, so a session of two loses one before the other. Storing such
+     * a read would delete whoever was only in the meeting that is gone. A session whose count is not known (restored
+     * from a backup) is taken for one that lost some.
+     *
+     * @param \stdClass $sync Sync row joined with eventdate.
+     * @param int $before Meetings of the read stored, 0 when not known.
+     * @param int $found Meetings of this read.
+     * @param int $now Current time.
+     * @return bool False for a session with no attendance to lose.
+     */
+    private static function lacks_meetings(\stdClass $sync, int $before, int $found, int $now): bool {
+        global $DB;
+
+        if ($now < (int)$sync->eventdate + self::MEETINGS_KEPT || ($before > 0 && $found >= $before)) {
+            return false;
+        }
+        return $DB->record_exists_select(
+            'googlemeet_attendance',
+            'eventid = :eventid AND matchedby <> :erased',
+            ['eventid' => (int)$sync->eventid, 'erased' => self::MATCH_ERASED]
+        );
+    }
+
+    /**
+     * End an attempt to complete a session already read, under the activity's lock.
+     *
+     * Nobody asked for it, so it changes nothing anybody sees: the session stays read, whoever was matched stays
+     * matched (a new match would lose who left the course since) and only what no read had kept is filled in.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $current The sync row stored.
+     * @param array|null $read What was read ({@see self::conclude()}), null when it failed.
+     * @param int $now Current time.
+     * @return string {@see self::STATUS_DONE}
+     */
+    private static function complete(\stdClass $googlemeet, \stdClass $current, ?array $read, int $now): string {
+        global $DB;
+
+        $next = $now + self::RETRY_INTERVAL;
+        if ($read !== null) {
+            try {
+                self::fill_passes($googlemeet, (int)$current->eventid, $read['participants']);
+                $next = 0;
+            } catch (\Throwable $e) {
+                mtrace('mod_googlemeet attendance: session #' . (int)$current->eventid . ' was not completed: ' .
+                    \mod_googlemeet\local\log_text::one_line($e->getMessage()));
+            }
+        }
+        $DB->update_record('googlemeet_attendance_sync', (object)[
+            'id' => $current->id,
+            'attempts' => (int)$current->attempts + 1,
+            'nextattempt' => $next,
+            // Enough to tell the state changed; the page shows this time as the one of the last read.
+            'timemodified' => (int)$current->timemodified + 1,
+        ]);
+        return self::STATUS_DONE;
+    }
+
+    /**
+     * Fill in the passes, and who ran the class, that the stored rows of a session lack.
+     *
+     * Only for a participant whose first join and last leave are the ones stored: otherwise the row and its passes
+     * would tell two stories.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param int $eventid Session id.
+     * @param array[] $participants Participants as {@see self::aggregate()} returns them.
+     * @return void
+     */
+    private static function fill_passes(\stdClass $googlemeet, int $eventid, array $participants): void {
+        global $DB;
+
+        $rows = $DB->get_records('googlemeet_attendance', ['eventid' => $eventid], 'id');
+        $same = static fn(array $p): string => self::person_key($p) . '|' . (int)$p['timejoined'] . '|' . (int)$p['timeleft'];
+        $lacking = [];
+        foreach ($rows as $row) {
+            if ($row->spans === null) {
+                $lacking[$same((array)$row)][] = (int)$row->id;
+            }
+        }
+        $changes = [];
+        foreach ($participants as $p) {
+            $key = $same($p);
+            if (!empty($lacking[$key])) {
+                $changes[array_shift($lacking[$key])]['spans'] = passes::encode($p['intervals']);
+            }
+        }
+        $ran = report::staff_of_rows($googlemeet, $rows);
+        foreach ($rows as $row) {
+            if ($row->userid && $row->isstaff === null) {
+                $changes[(int)$row->id]['isstaff'] = (int)isset($ran[$row->userid]);
+            }
+        }
+        foreach ($changes as $id => $change) {
+            $DB->update_record('googlemeet_attendance', (object)(['id' => $id] + $change));
+        }
+    }
+
+    /**
+     * Days the passes of each person are kept (0 = always).
+     *
+     * @return int
+     */
+    public static function pass_days(): int {
+        $value = get_config('googlemeet', 'attendancepassdays');
+        return is_number($value) && (int)$value >= 0 ? (int)$value : self::DEFAULT_PASS_DAYS;
+    }
+
+    /**
+     * Empty the passes older than the site keeps them; the first join, the last leave and the total stay.
+     *
+     * Their age is counted from the read, a time that nothing moves: a course reset moves the class and its times.
+     *
+     * An activity whose attendance somebody is writing waits for the next run.
+     *
+     * @param int $now Current time.
+     * @return int Activities emptied.
+     */
+    public static function forget_passes(int $now): int {
+        global $DB;
+
+        $days = self::pass_days();
+        if (!$days) {
+            return 0;
+        }
+        $old = 'spans IS NOT NULL AND timecreated < :cutoff';
+        $params = ['cutoff' => $now - $days * DAYSECS];
+        $emptied = 0;
+        foreach ($DB->get_fieldset_select('googlemeet_attendance', 'DISTINCT googlemeetid', $old, $params) as $googlemeetid) {
+            try {
+                self::with_lock((int)$googlemeetid, static fn() => $DB->set_field_select(
+                    'googlemeet_attendance',
+                    'spans',
+                    null,
+                    "googlemeetid = :googlemeetid AND $old",
+                    ['googlemeetid' => (int)$googlemeetid] + $params
+                ));
+                $emptied++;
+            } catch (\moodle_exception $e) {
+                if ($e->errorcode !== 'attendance_busy') {
+                    throw $e;
+                }
+            }
+        }
+        return $emptied;
     }
 
     /**
@@ -896,7 +1067,11 @@ class service {
      *
      * A student who joined with two accounts has a row for each, which a teacher can undo one by one;
      * the time both were in the room is counted in the first only, so the rows add up to the time the
-     * student was there. An erased person ({@see privacy::delete()}) is not stored again.
+     * student was there. Each row keeps the passes of its own account ({@see passes}). An erased person
+     * ({@see privacy::delete()}) is not stored again.
+     *
+     * Who ran the class is recorded with it, once: later nobody can tell a teacher who left or changed role from
+     * a student.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param int $eventid Session id.
@@ -943,6 +1118,8 @@ class service {
                 'timeleft' => (int)$p['timeleft'],
                 'durationseconds' => (int)$p['durationseconds'],
                 'sessions' => (int)$p['sessions'],
+                'spans' => passes::encode($p['intervals'] ?? []),
+                'isstaff' => null,
                 'timecreated' => $now,
                 'timemodified' => $now,
             ];
@@ -956,8 +1133,16 @@ class service {
                     $row->matchedby = $old->matchedby;
                     $row->timemodified = $old->timemodified;
                 }
+                if ((int)$old->userid === $row->userid) {
+                    $row->isstaff = $old->isstaff;
+                }
             }
             $rows[] = ['row' => $row, 'intervals' => $p['intervals'] ?? [], 'rank' => $decided ? 0 : 1];
+        }
+
+        $ran = report::staff_of_rows($googlemeet, array_column($rows, 'row'));
+        foreach ($rows as ['row' => $row]) {
+            $row->isstaff ??= $row->userid ? (int)isset($ran[$row->userid]) : null;
         }
 
         // The account a teacher linked comes first among a student's accounts, then the one that joined first.
@@ -1142,6 +1327,10 @@ class service {
         // The 'unlinked' value remembers the teacher's decision: later fetches keep it unmatched.
         $row->matchedby = $userid ? self::MATCH_MANUAL : self::MATCH_UNLINKED;
         $row->timemodified = time();
+        if ($userid !== $previous) {
+            // The day of the link is the closest to the class that can be asked.
+            $row->isstaff = $userid ? (int)isset(report::staff_of_rows($googlemeet, [$row])[$userid]) : null;
+        }
         $DB->update_record('googlemeet_attendance', $row);
         self::recount((int)$googlemeet->id, (int)$row->eventid);
         if ($previous && $previous !== $userid) {

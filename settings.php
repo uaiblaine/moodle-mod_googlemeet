@@ -375,4 +375,14 @@ if ($ADMIN->fulltree) {
         0
     );
     $settings->add($attendancesetting);
+
+    // Days each entry and exit is kept before forget_attendance_passes empties it (0 = always). Digits only: a
+    // negative number would read as "always".
+    $settings->add(new admin_setting_configtext(
+        'googlemeet/attendancepassdays',
+        get_string('attendancepassdays', 'googlemeet'),
+        get_string('attendancepassdays_desc', 'googlemeet'),
+        \mod_googlemeet\local\attendance\service::DEFAULT_PASS_DAYS,
+        '/^\d{1,5}$/'
+    ));
 }

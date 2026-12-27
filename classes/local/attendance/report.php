@@ -283,13 +283,14 @@ class report {
      * The staff, and whoever among the users of these attendance rows ran the class and left it since.
      *
      * Somebody no longer enrolled still counts as staff when they are the activity's organiser or
-     * hold one of {@see self::STAFF_CAPABILITIES} in it. Nothing recorded tells any other teacher who left from a student.
+     * hold one of {@see self::STAFF_CAPABILITIES} in it. This is the answer of today: what it was when a session was
+     * read is kept in the row (googlemeet_attendance.isstaff), and is not asked here.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass[] $rows Attendance rows (userid).
      * @return \stdClass[] As {@see self::staff()}.
      */
-    protected static function staff_of_rows(\stdClass $googlemeet, array $rows): array {
+    public static function staff_of_rows(\stdClass $googlemeet, array $rows): array {
         global $DB;
 
         $staff = self::staff($googlemeet);

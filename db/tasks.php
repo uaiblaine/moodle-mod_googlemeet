@@ -80,6 +80,16 @@ $tasks = [
         'dayofweek' => '*',
         'month' => '*',
     ],
+    // One query while nothing is older than googlemeet/attendancepassdays.
+    [
+        'classname' => 'mod_googlemeet\task\forget_attendance_passes',
+        'blocking' => 0,
+        'minute' => 'R',
+        'hour' => '4',
+        'day' => '*',
+        'dayofweek' => '*',
+        'month' => '*',
+    ],
     // One query while no activity has a guest list.
     [
         'classname' => 'mod_googlemeet\task\sync_guest_lists',

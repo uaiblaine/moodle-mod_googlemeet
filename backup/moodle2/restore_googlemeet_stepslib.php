@@ -599,9 +599,17 @@ class restore_googlemeet_activity_structure_step extends restore_activity_struct
         } else {
             $data->userid = 0;
         }
+        // The passes are counted from the first join, so they move with it.
+        $data->spans = \mod_googlemeet\local\attendance\passes::clean(
+            $data->spans ?? null,
+            (int)$data->timejoined,
+            (int)$data->timeleft
+        );
+        $data->isstaff = $data->userid && is_numeric($data->isstaff ?? null) ? (int)(bool)$data->isstaff : null;
         $data->timejoined = $this->apply_date_offset($data->timejoined);
         $data->timeleft = $this->apply_date_offset($data->timeleft);
-        $data->timecreated = $this->apply_date_offset($data->timecreated);
+        // When it was read, whatever the dates of the copy: the term of its passes is counted from it.
+        $data->timecreated = min((int)$data->timecreated, time());
         $data->timemodified = $this->apply_date_offset($data->timemodified);
         $DB->insert_record('googlemeet_attendance', $data);
     }

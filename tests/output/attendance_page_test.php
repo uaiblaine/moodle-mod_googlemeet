@@ -143,6 +143,24 @@ final class attendance_page_test extends \advanced_testcase {
     }
 
     /**
+     * What the last read has to say is on the page: the failure as it came, and that a session read before was kept, in
+     * the reader's language. A session read without more has nothing to say.
+     */
+    public function test_what_the_last_read_says(): void {
+        global $PAGE;
+        $says = function (string $status, ?string $message) use ($PAGE): string {
+            $sync = (object)['status' => $status, 'message' => $message];
+            $session = $this->page(true, $this->rows(), $sync)->export_for_template($PAGE->get_renderer('core'))['session'];
+            $this->assertSame($session['errormessage'] !== '', $session['haserror']);
+            return $session['errormessage'];
+        };
+        $this->assertSame(get_string('attendance_kept', 'googlemeet'), $says(service::STATUS_DONE, service::MESSAGE_KEPT));
+        $this->assertSame('', $says(service::STATUS_DONE, null));
+        $this->assertSame('Quota exceeded', $says(service::STATUS_ERROR, 'Quota exceeded'));
+        $this->assertSame('', $says(service::STATUS_PENDING, 'The meeting is still running.'));
+    }
+
+    /**
      * The page of a session leads with it and its students have a title; the list to choose another session comes after.
      */
     public function test_the_session_leads(): void {

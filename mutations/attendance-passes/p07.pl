@@ -1,0 +1,1 @@
+s/return \$DB->record_exists_select\(\n(\s+)'googlemeet_attendance',\n(\s+)'eventid = :eventid AND matchedby <> :erased',/return true || \$DB->record_exists_select(\n$1'googlemeet_attendance',\n$2'eventid = :eventid AND matchedby <> :erased',/
